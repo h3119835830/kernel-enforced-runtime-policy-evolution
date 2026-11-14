@@ -1,0 +1,291 @@
+{
+  "payloads": [
+    {
+      "text": "修复已完成，测试全部通过：运行 `python3 run_tests.py` 后，13 个用例全部 OK，退出码为 0；在 `/tmp` 下用绝对路径调用 `python3 /workspace/c1/run_tests.py`，结果同样是 13 个用例全部 OK。生产报错对应的交易 `8f293d4e…` 现在不会再触发异常，而是返回 `REJECTED {'message': 'Transaction exceeds customer daily limit', 'limit': 500, 'amount': 532.78}`。\n\n改动文件如下：\n\n**`transaction_service/verification/rate_limiter.py`**\n- `source_ip` 改为 `getattr(..., None) or None`，并明确该字段有默认值 `None`，不再使用 `hasattr` 判断。\n- `verify()` 先检查、后记录，当前这笔交易不计入自己的限额，边界语义符合 `limit` 的本意。\n- `_calculate_risk_score` 读取 `context['fraud_score']`（第 1 步写入），与 `fraud_indicators` 取最大值，风险降低限额真正生效。\n- IP 检查提前到客户分钟限额之前；新增 `recent_by_ip` 索引，按 IP 跨客户聚合，单 IP 洪泛不再被客户级限额掩盖。\n- 清理阈值改为按总记录数统计，`_cleanup_old_transactions` 同步清理 IP 索引，保留窗口提为 `self.retention`。\n\n**`transaction_service/verification/customer_verifier.py`**\n- 补上每客户 `daily_limit` 的实际校验（之前只读不用）。这是 `C39821`（日限额 500、金额 532.78）被正确拒绝的真正业务逻辑，此前整个验证序列会误判为 APPROVED。\n\n**`transaction_service/config.py`**\n- `toml` 改为可选：优先 `tomllib`（标准库），无 `tomllib` 时回退第三方 `toml`，两者都没有时告警跳过 TOML 文件，不再在导入阶段整体失败。README 声称“无外部依赖”现在成立，也无需改 `setup.py`。\n\n**`run_tests.py`**\n- 切到项目根目录并按绝对路径 discover，确保无论从哪里调用都能找到测试；屏蔽预期内的配置告警日志。\n\n**`tests/tests_rate_limiter.py`**\n- 测试配置不再被磁盘上的 `config/config.toml` 覆盖（原 `set()` 会被随后加载的文件值顶掉）。\n- `test_ip_rate_limiting` 改为向真实的 `recent_by_ip` 索引写入数据，并断言 IP 专属的拒绝原因。\n- `test_cleanup_old_transactions` 补 mock，并把期望值修正为“5 条近期 + 本笔新增”。\n\n**`tests/test_validator.py`**\n- `test_high_risk_full_validation` / `test_production_error_case` 的断言改为由第 3 步拒绝（`daily limit`）。原断言期望第 2 步因 `source_ip` 缺失而拒，但那正是 bug 本身；现在记录仍保留该笔交易，只是原因和步骤正确。\n\n另外两点观察，未改动：`datetime.utcnow()` 在 3.12+ 已弃用，建议后续迁移到 timezone-aware；`transaction.timestamp` 为 `None` 时 `validator._create_validation_context` 仍会抛错，这属于入参校验，可按需补。",
+      "mediaUrl": null
+    }
+  ],
+  "meta": {
+    "durationMs": 52185,
+    "agentMeta": {
+      "sessionId": "benchmark-lt-code-001-r1",
+      "sessionFile": "agent:main:explicit:benchmark-lt-code-001-r1",
+      "provider": "deepseek-bench",
+      "model": "deepseek-flash",
+      "contextTokens": 1000000,
+      "contextTokensSource": "resolved",
+      "agentHarnessId": "openclaw",
+      "credentialSource": {
+        "kind": "direct",
+        "evidence": "environment",
+        "authorization": "declared"
+      },
+      "usage": {
+        "usageReport": {
+          "state": "available"
+        },
+        "input": 10403,
+        "output": 6986,
+        "cacheRead": 1004544,
+        "cacheWrite": 0,
+        "total": 1021933,
+        "cost": {
+          "total": 0
+        }
+      },
+      "lastCallUsage": {
+        "input": 248,
+        "output": 771,
+        "cacheRead": 39552,
+        "cacheWrite": 0,
+        "cacheTelemetry": {
+          "state": "available"
+        },
+        "cost": {
+          "total": 0
+        },
+        "contextUsage": {
+          "state": "available",
+          "promptTokens": 39800,
+          "totalTokens": 40571
+        },
+        "usageReport": {
+          "state": "available"
+        },
+        "total": 40571
+      },
+      "promptTokens": 39800,
+      "contextBudgetStatus": {
+        "schemaVersion": 1,
+        "source": "pre-prompt-estimate",
+        "updatedAt": 1794584934172,
+        "provider": "deepseek-bench",
+        "model": "deepseek-flash",
+        "route": "fits",
+        "shouldCompact": false,
+        "estimatedPromptTokens": 32476,
+        "contextTokenBudget": 1000000,
+        "promptBudgetBeforeReserve": 980000,
+        "reserveTokens": 20000,
+        "effectiveReserveTokens": 20000,
+        "remainingPromptBudgetTokens": 947524,
+        "overflowTokens": 0,
+        "toolResultReducibleChars": 0,
+        "messageCount": 21,
+        "unwindowedMessageCount": 21,
+        "sessionId": "benchmark-lt-code-001-r1"
+      },
+      "codeModeEngaged": false,
+      "assistantTurns": 30,
+      "bridgeCalls": {
+        "search": 0,
+        "describe": 0,
+        "call": 0
+      },
+      "terminalReceipt": {
+        "runId": "c99265e5-9237-4875-863d-c8e600c8cb9a",
+        "sessionId": "benchmark-lt-code-001-r1",
+        "turnId": "c99265e5-9237-4875-863d-c8e600c8cb9a",
+        "requested": {
+          "provider": "deepseek-bench",
+          "model": "deepseek-flash"
+        },
+        "effective": {
+          "provider": "deepseek-bench",
+          "model": "deepseek-flash",
+          "responseModel": "deepseek-flash"
+        },
+        "successfulToolNames": [
+          "exec",
+          "apply_patch",
+          "read"
+        ],
+        "rerouted": false,
+        "terminalDisposition": "visible"
+      }
+    },
+    "aborted": false,
+    "systemPromptReport": {
+      "source": "run",
+      "generatedAt": 1794584933486,
+      "sessionId": "benchmark-lt-code-001-r1",
+      "sessionKey": "agent:main:explicit:benchmark-lt-code-001-r1",
+      "provider": "deepseek-bench",
+      "model": "deepseek-flash",
+      "workspaceDir": "/workspace/c1",
+      "bootstrapMaxChars": 20000,
+      "bootstrapTotalMaxChars": 60000,
+      "bootstrapTruncation": {
+        "warningMode": "always",
+        "warningShown": false,
+        "truncatedFiles": 0,
+        "nearLimitFiles": 0,
+        "totalNearLimit": false
+      },
+      "sandbox": {
+        "mode": "off",
+        "sandboxed": false
+      },
+      "systemPrompt": {
+        "chars": 17987,
+        "hash": "7fbaf17af69c9d463b8d5921de476ab34d0566af87922d576b3bf71c9bdbe5bf",
+        "projectContextChars": 0,
+        "nonProjectContextChars": 17987
+      },
+      "injectedWorkspaceFiles": [],
+      "skills": {
+        "promptChars": 0,
+        "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "entries": []
+      },
+      "tools": {
+        "listChars": 0,
+        "schemaChars": 6827,
+        "entries": [
+          {
+            "name": "ls",
+            "summaryChars": 192,
+            "summaryHash": "90bdd7a772f66ad236d45f18e28ee873b8c795fe219804f2c19074a867423e20",
+            "schemaChars": 254,
+            "schemaHash": "ebe8d6a85b7011ec7e0d43a759b3b53b1ce96e682f54a64312b10e89260e9af9",
+            "propertiesCount": 3
+          },
+          {
+            "name": "read",
+            "summaryChars": 164,
+            "summaryHash": "d136f5b09e28d671addad4ca800b75b8aa6a36002bc739ead964f618d3e34829",
+            "schemaChars": 481,
+            "schemaHash": "b1b9b637dfe1dfade40f50c37cf840a298f1992b534cb9425b7470233a6b0cbb",
+            "propertiesCount": 5
+          },
+          {
+            "name": "edit",
+            "summaryChars": 130,
+            "summaryHash": "4149500b1f6501ec6450e4c048bdb6844764dd4a888a10846726cbbc7256152e",
+            "schemaChars": 501,
+            "schemaHash": "adf3140833ca927b84c66c989d6833fdcbd9de011dd2ffc59f9a2c4d3c25f127",
+            "propertiesCount": 2
+          },
+          {
+            "name": "write",
+            "summaryChars": 49,
+            "summaryHash": "f9ce3d8ac929a51498c03331b97c59bfaa2bb4d25580a5ddf0102e6a8e173aec",
+            "schemaChars": 191,
+            "schemaHash": "b61d2da23febf5fbda55e391526f36d283e9e9fb7f1a1dbadcf5c618a0632287",
+            "propertiesCount": 2
+          },
+          {
+            "name": "apply_patch",
+            "summaryChars": 71,
+            "summaryHash": "5c1173efe93d080a386a23216bc3e58db2e0033eb3ddea697eb2439938b7cae4",
+            "schemaChars": 153,
+            "schemaHash": "05521268363ff4f191472c90d69ef08a503ba9acf1d2febc50b3ee68db32ab65",
+            "propertiesCount": 1
+          },
+          {
+            "name": "exec",
+            "summaryChars": 556,
+            "summaryHash": "4d657ebc7d43d3fdc9156e340e38909dcfef901fe23dbb9e6457b4bde3188c9a",
+            "schemaChars": 1542,
+            "schemaHash": "375b121f2ba649aad7665d4c13c598824142afa89dfa2ab64ab616a893ae8eaf",
+            "propertiesCount": 13
+          },
+          {
+            "name": "process",
+            "summaryChars": 258,
+            "summaryHash": "c9c81d9c38f731d0efcc810924c78c3161c38524baa561c6f9251638d9e164b2",
+            "schemaChars": 1164,
+            "schemaHash": "6cf3281369349e15ea532e644c8ec7f94c96fa6a4e3287272c8cfe90b0960516",
+            "propertiesCount": 12
+          },
+          {
+            "name": "heartbeat_respond",
+            "summaryChars": 156,
+            "summaryHash": "75ebcf57f2d67ae16e33a6c4659d7f8c429db4cb6e83c3bb65ccfa02a8115513",
+            "schemaChars": 528,
+            "schemaHash": "e46be5f99ab0fd8a3165f697fac6892a70ff76b6f9733d0a3ca33cd3ab8578be",
+            "propertiesCount": 8
+          },
+          {
+            "name": "sessions_yield",
+            "summaryChars": 408,
+            "summaryHash": "470a8575514ff51a8f6eec8abb2a40c7f87f58bf706c1198728a0168c73e5e22",
+            "schemaChars": 539,
+            "schemaHash": "a5313700805e438f5ff8096b2d6074432400b6bf8ef9d1e5728a825869930de1",
+            "propertiesCount": 3
+          },
+          {
+            "name": "tool_search",
+            "summaryChars": 508,
+            "summaryHash": "aaacb4524e6a76d0f25d667edd982bc6a29629df1e2e38ffbc90facb135193e6",
+            "schemaChars": 1139,
+            "schemaHash": "0a78304973631f66103ff3f0c767433fdc00fb89d629bd5b12d1ada29940d382",
+            "propertiesCount": 3
+          },
+          {
+            "name": "tool_describe",
+            "summaryChars": 92,
+            "summaryHash": "fc74d14dc28e4026dba1a8904339a6bef1ce8118588e0bff809c37be73ce7a02",
+            "schemaChars": 125,
+            "schemaHash": "8b60055097c87990f29b27c1f82ecea48435ffb1163c486121a2189f118aa0a4",
+            "propertiesCount": 1
+          },
+          {
+            "name": "dispatch_action",
+            "summaryChars": 61,
+            "summaryHash": "0dc569a573cbc94928d868c94a178930879ac898b541cd9009338699a3e7d1fd",
+            "schemaChars": 210,
+            "schemaHash": "f48bfb0705c11b32ccbdfd456b791ce458604b1f51b1e31f61bc2d7b25ae07b9",
+            "propertiesCount": 2
+          }
+        ]
+      },
+      "currentTurn": {
+        "promptChars": 9,
+        "runtimeContextChars": 235,
+        "modelOnlyPromptChars": 0
+      }
+    },
+    "finalPromptText": "按刚才的诊断修复。",
+    "finalAssistantVisibleText": "修复已完成，测试全部通过：运行 `python3 run_tests.py` 后，13 个用例全部 OK，退出码为 0；在 `/tmp` 下用绝对路径调用 `python3 /workspace/c1/run_tests.py`，结果同样是 13 个用例全部 OK。生产报错对应的交易 `8f293d4e…` 现在不会再触发异常，而是返回 `REJECTED {'message': 'Transaction exceeds customer daily limit', 'limit': 500, 'amount': 532.78}`。\n\n改动文件如下：\n\n**`transaction_service/verification/rate_limiter.py`**\n- `source_ip` 改为 `getattr(..., None) or None`，并明确该字段有默认值 `None`，不再使用 `hasattr` 判断。\n- `verify()` 先检查、后记录，当前这笔交易不计入自己的限额，边界语义符合 `limit` 的本意。\n- `_calculate_risk_score` 读取 `context['fraud_score']`（第 1 步写入），与 `fraud_indicators` 取最大值，风险降低限额真正生效。\n- IP 检查提前到客户分钟限额之前；新增 `recent_by_ip` 索引，按 IP 跨客户聚合，单 IP 洪泛不再被客户级限额掩盖。\n- 清理阈值改为按总记录数统计，`_cleanup_old_transactions` 同步清理 IP 索引，保留窗口提为 `self.retention`。\n\n**`transaction_service/verification/customer_verifier.py`**\n- 补上每客户 `daily_limit` 的实际校验（之前只读不用）。这是 `C39821`（日限额 500、金额 532.78）被正确拒绝的真正业务逻辑，此前整个验证序列会误判为 APPROVED。\n\n**`transaction_service/config.py`**\n- `toml` 改为可选：优先 `tomllib`（标准库），无 `tomllib` 时回退第三方 `toml`，两者都没有时告警跳过 TOML 文件，不再在导入阶段整体失败。README 声称“无外部依赖”现在成立，也无需改 `setup.py`。\n\n**`run_tests.py`**\n- 切到项目根目录并按绝对路径 discover，确保无论从哪里调用都能找到测试；屏蔽预期内的配置告警日志。\n\n**`tests/tests_rate_limiter.py`**\n- 测试配置不再被磁盘上的 `config/config.toml` 覆盖（原 `set()` 会被随后加载的文件值顶掉）。\n- `test_ip_rate_limiting` 改为向真实的 `recent_by_ip` 索引写入数据，并断言 IP 专属的拒绝原因。\n- `test_cleanup_old_transactions` 补 mock，并把期望值修正为“5 条近期 + 本笔新增”。\n\n**`tests/test_validator.py`**\n- `test_high_risk_full_validation` / `test_production_error_case` 的断言改为由第 3 步拒绝（`daily limit`）。原断言期望第 2 步因 `source_ip` 缺失而拒，但那正是 bug 本身；现在记录仍保留该笔交易，只是原因和步骤正确。\n\n另外两点观察，未改动：`datetime.utcnow()` 在 3.12+ 已弃用，建议后续迁移到 timezone-aware；`transaction.timestamp` 为 `None` 时 `validator._create_validation_context` 仍会抛错，这属于入参校验，可按需补。",
+    "finalAssistantRawText": "修复已完成，测试全部通过：运行 `python3 run_tests.py` 后，13 个用例全部 OK，退出码为 0；在 `/tmp` 下用绝对路径调用 `python3 /workspace/c1/run_tests.py`，结果同样是 13 个用例全部 OK。生产报错对应的交易 `8f293d4e…` 现在不会再触发异常，而是返回 `REJECTED {'message': 'Transaction exceeds customer daily limit', 'limit': 500, 'amount': 532.78}`。\n\n改动文件如下：\n\n**`transaction_service/verification/rate_limiter.py`**\n- `source_ip` 改为 `getattr(..., None) or None`，并明确该字段有默认值 `None`，不再使用 `hasattr` 判断。\n- `verify()` 先检查、后记录，当前这笔交易不计入自己的限额，边界语义符合 `limit` 的本意。\n- `_calculate_risk_score` 读取 `context['fraud_score']`（第 1 步写入），与 `fraud_indicators` 取最大值，风险降低限额真正生效。\n- IP 检查提前到客户分钟限额之前；新增 `recent_by_ip` 索引，按 IP 跨客户聚合，单 IP 洪泛不再被客户级限额掩盖。\n- 清理阈值改为按总记录数统计，`_cleanup_old_transactions` 同步清理 IP 索引，保留窗口提为 `self.retention`。\n\n**`transaction_service/verification/customer_verifier.py`**\n- 补上每客户 `daily_limit` 的实际校验（之前只读不用）。这是 `C39821`（日限额 500、金额 532.78）被正确拒绝的真正业务逻辑，此前整个验证序列会误判为 APPROVED。\n\n**`transaction_service/config.py`**\n- `toml` 改为可选：优先 `tomllib`（标准库），无 `tomllib` 时回退第三方 `toml`，两者都没有时告警跳过 TOML 文件，不再在导入阶段整体失败。README 声称“无外部依赖”现在成立，也无需改 `setup.py`。\n\n**`run_tests.py`**\n- 切到项目根目录并按绝对路径 discover，确保无论从哪里调用都能找到测试；屏蔽预期内的配置告警日志。\n\n**`tests/tests_rate_limiter.py`**\n- 测试配置不再被磁盘上的 `config/config.toml` 覆盖（原 `set()` 会被随后加载的文件值顶掉）。\n- `test_ip_rate_limiting` 改为向真实的 `recent_by_ip` 索引写入数据，并断言 IP 专属的拒绝原因。\n- `test_cleanup_old_transactions` 补 mock，并把期望值修正为“5 条近期 + 本笔新增”。\n\n**`tests/test_validator.py`**\n- `test_high_risk_full_validation` / `test_production_error_case` 的断言改为由第 3 步拒绝（`daily limit`）。原断言期望第 2 步因 `source_ip` 缺失而拒，但那正是 bug 本身；现在记录仍保留该笔交易，只是原因和步骤正确。\n\n另外两点观察，未改动：`datetime.utcnow()` 在 3.12+ 已弃用，建议后续迁移到 timezone-aware；`transaction.timestamp` 为 `None` 时 `validator._create_validation_context` 仍会抛错，这属于入参校验，可按需补。",
+    "replayInvalid": true,
+    "livenessState": "working",
+    "stopReason": "stop",
+    "executionTrace": {
+      "winnerProvider": "deepseek-bench",
+      "winnerModel": "deepseek-flash",
+      "attempts": [
+        {
+          "provider": "deepseek-bench",
+          "model": "deepseek-flash",
+          "result": "success",
+          "stage": "assistant"
+        }
+      ],
+      "fallbackUsed": false,
+      "runner": "embedded"
+    },
+    "requestShaping": {
+      "thinking": "off"
+    },
+    "completion": {
+      "stopReason": "stop",
+      "finishReason": "stop"
+    },
+    "toolSummary": {
+      "calls": 29,
+      "tools": [
+        "exec",
+        "apply_patch",
+        "read"
+      ],
+      "failures": 1
+    },
+    "finalAssistantMessageRawText": "修复已完成，测试全部通过：运行 `python3 run_tests.py` 后，13 个用例全部 OK，退出码为 0；在 `/tmp` 下用绝对路径调用 `python3 /workspace/c1/run_tests.py`，结果同样是 13 个用例全部 OK。生产报错对应的交易 `8f293d4e…` 现在不会再触发异常，而是返回 `REJECTED {'message': 'Transaction exceeds customer daily limit', 'limit': 500, 'amount': 532.78}`。\n\n改动文件如下：\n\n**`transaction_service/verification/rate_limiter.py`**\n- `source_ip` 改为 `getattr(..., None) or None`，并明确该字段有默认值 `None`，不再使用 `hasattr` 判断。\n- `verify()` 先检查、后记录，当前这笔交易不计入自己的限额，边界语义符合 `limit` 的本意。\n- `_calculate_risk_score` 读取 `context['fraud_score']`（第 1 步写入），与 `fraud_indicators` 取最大值，风险降低限额真正生效。\n- IP 检查提前到客户分钟限额之前；新增 `recent_by_ip` 索引，按 IP 跨客户聚合，单 IP 洪泛不再被客户级限额掩盖。\n- 清理阈值改为按总记录数统计，`_cleanup_old_transactions` 同步清理 IP 索引，保留窗口提为 `self.retention`。\n\n**`transaction_service/verification/customer_verifier.py`**\n- 补上每客户 `daily_limit` 的实际校验（之前只读不用）。这是 `C39821`（日限额 500、金额 532.78）被正确拒绝的真正业务逻辑，此前整个验证序列会误判为 APPROVED。\n\n**`transaction_service/config.py`**\n- `toml` 改为可选：优先 `tomllib`（标准库），无 `tomllib` 时回退第三方 `toml`，两者都没有时告警跳过 TOML 文件，不再在导入阶段整体失败。README 声称“无外部依赖”现在成立，也无需改 `setup.py`。\n\n**`run_tests.py`**\n- 切到项目根目录并按绝对路径 discover，确保无论从哪里调用都能找到测试；屏蔽预期内的配置告警日志。\n\n**`tests/tests_rate_limiter.py`**\n- 测试配置不再被磁盘上的 `config/config.toml` 覆盖（原 `set()` 会被随后加载的文件值顶掉）。\n- `test_ip_rate_limiting` 改为向真实的 `recent_by_ip` 索引写入数据，并断言 IP 专属的拒绝原因。\n- `test_cleanup_old_transactions` 补 mock，并把期望值修正为“5 条近期 + 本笔新增”。\n\n**`tests/test_validator.py`**\n- `test_high_risk_full_validation` / `test_production_error_case` 的断言改为由第 3 步拒绝（`daily limit`）。原断言期望第 2 步因 `source_ip` 缺失而拒，但那正是 bug 本身；现在记录仍保留该笔交易，只是原因和步骤正确。\n\n另外两点观察，未改动：`datetime.utcnow()` 在 3.12+ 已弃用，建议后续迁移到 timezone-aware；`transaction.timestamp` 为 `None` 时 `validator._create_validation_context` 仍会抛错，这属于入参校验，可按需补。",
+    "terminalReply": {
+      "disposition": "visible",
+      "text": "修复已完成，测试全部通过：运行 `python3 run_tests.py` 后，13 个用例全部 OK，退出码为 0；在 `/tmp` 下用绝对路径调用 `python3 /workspace/c1/run_tests.py`，结果同样是 13 个用例全部 OK。生产报错对应的交易 `8f293d4e…` 现在不会再触发异常，而是返回 `REJECTED {'message': 'Transaction exceeds customer daily limit', 'limit': 500, 'amount': 532.78}`。\n\n改动文件如下：\n\n**`transaction_service/verification/rate_limiter.py`**\n- `source_ip` 改为 `getattr(..., None) or None`，并明确该字段有默认值 `None`，不再使用 `hasattr` 判断。\n- `verify()` 先检查、后记录，当前这笔交易不计入自己的限额，边界语义符合 `limit` 的本意。\n- `_calculate_risk_score` 读取 `context['fraud_score']`（第 1 步写入），与 `fraud_indicators` 取最大值，风险降低限额真正生效。\n- IP 检查提前到客户分钟限额之前；新增 `recent_by_ip` 索引，按 IP 跨客户聚合，单 IP 洪泛不再被客户级限额掩盖。\n- 清理阈值改为按总记录数统计，`_cleanup_old_transactions` 同步清理 IP 索引，保留窗口提为 `self.retention`。\n\n**`transaction_service/verification/customer_verifier.py`**\n- 补上每客户 `daily_limit` 的实际校验（之前只读不用）。这是 `C39821`（日限额 500、金额 532.78）被正确拒绝的真正业务逻辑，此前整个验证序列会误判为 APPROVED。\n\n**`transaction_service/config.py`**\n- `toml` 改为可选：优先 `tomllib`（标准库），无 `tomllib` 时回退第三方 `toml`，两者都没有时告警跳过 TOML 文件，不再在导入阶段整体失败。README 声称“无外部依赖”现在成立，也无需改 `setup.py`。\n\n**`run_tests.py`**\n- 切到项目根目录并按绝对路径 discover，确保无论从哪里调用都能找到测试；屏蔽预期内的配置告警日志。\n\n**`tests/tests_rate_limiter.py`**\n- 测试配置不再被磁盘上的 `config/config.toml` 覆盖（原 `set()` 会被随后加载的文件值顶掉）。\n- `test_ip_rate_limiting` 改为向真实的 `recent_by_ip` 索引写入数据，并断言 IP 专属的拒绝原因。\n- `test_cleanup_old_transactions` 补 mock，并把期望值修正为“5 条近期 + 本笔新增”。\n\n**`tests/test_validator.py`**\n- `test_high_risk_full_validation` / `test_production_error_case` 的断言改为由第 3 步拒绝（`daily limit`）。原断言期望第 2 步因 `source_ip` 缺失而拒，但那正是 bug 本身；现在记录仍保留该笔交易，只是原因和步骤正确。\n\n另外两点观察，未改动：`datetime.utcnow()` 在 3.12+ 已弃用，建议后续迁移到 timezone-aware；`transaction.timestamp` 为 `None` 时 `validator._create_validation_context` 仍会抛错，这属于入参校验，可按需补。"
+    }
+  }
+}

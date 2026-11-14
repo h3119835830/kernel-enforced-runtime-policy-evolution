@@ -1,0 +1,658 @@
+From 4d9acd885c8093943432a252295450232dd705df Mon Sep 17 00:00:00 2001
+From: h3119835830 <h3119835830@gmail.com>
+Date: Tue, 3 Nov 2026 21:18:15 +0800
+Subject: [PATCH] fix: harden runtime policy agent evaluation
+
+---
+ .../instances/runtime_policy_agent.py         |  68 +++-
+ backend/tests/test_runtime_policy_agent.py    |  21 +
+ .../evaluate_runtime_policy_orchestration.py  | 358 ++++++++++++++++++
+ scripts/probe_runtime_policy_kernel.py        | 124 ++++++
+ 4 files changed, 561 insertions(+), 10 deletions(-)
+ create mode 100644 scripts/evaluate_runtime_policy_orchestration.py
+ create mode 100644 scripts/probe_runtime_policy_kernel.py
+
+diff --git a/backend/agentscope_app/instances/runtime_policy_agent.py b/backend/agentscope_app/instances/runtime_policy_agent.py
+index 6fe44ec..78b8cf9 100644
+--- a/backend/agentscope_app/instances/runtime_policy_agent.py
++++ b/backend/agentscope_app/instances/runtime_policy_agent.py
+@@ -39,6 +39,7 @@ CREATE INDEX IF NOT EXISTS agent_runtime_policy_by_instance
+ 
+ CLAUSE_RE = re.compile(
+     r'^(?P<indent>\s*)(?P<effect>block|kill|notify)\s+(?P<op>[a-z_]+)\s+(?P<kind>file|endpoint|exec)\s+', re.I)
++RULE_HEADER_RE = re.compile(r'^(?P<indent>\s*)rule\s+[^:\s]+\s*:\s*(?:#.*)?$', re.I)
+ ALLOW = {'允许', '同意', '可以', '允许本次最小扩权', '允许删除整条规则'}
+ DENY = {'拒绝', '不同意', '不允许', '取消'}
+ _workers: dict[str, threading.Thread] = {}
+@@ -107,6 +108,36 @@ def _exact_exception(document, context):
+     return result
+ 
+ 
++def _delete_only_rule(document):
++    """Delete one RULE block while preserving every SOURCE declaration."""
++    lines = document['original_dsl'].splitlines()
++    headers = [(offset, RULE_HEADER_RE.match(line)) for offset, line in enumerate(lines)
++               if RULE_HEADER_RE.match(line)]
++    if len(headers) != 1:
++        raise ToolContractError('只能删除已唯一定位的单条 RULE')
++    start, match = headers[0]
++    base_indent = len(match.group('indent'))
++    end = start + 1
++    while end < len(lines):
++        line = lines[end]
++        if not line.strip():
++            end += 1
++            continue
++        indent = len(line) - len(line.lstrip())
++        if indent <= base_indent:
++            break
++        end += 1
++    kept = lines[:start] + lines[end:]
++    while kept and not kept[-1].strip():
++        kept.pop()
++    next_dsl = '\n'.join(kept)
++    if _source_lines(next_dsl) != _source_lines(document['original_dsl']):
++        raise ToolContractError('DELETE RULE 不得删除或改写 SOURCE')
++    if not next_dsl.strip():
++        return None
++    return {**copy.deepcopy(document), 'original_dsl': next_dsl}
++
++
+ def _tightening_document(context):
+     target = context['target']
+     if (not isinstance(target, str) or not target.startswith('/') or target.rsplit('/', 1)[-1].lower() != '.env'
+@@ -139,7 +170,10 @@ class RuntimePolicyAgent:
+         self.generation = hook['generation']
+         self.domain_id = hook['domain_id']
+         self.drafts = {}
+-        self.inspected = False
++        # Native Pi receives the frozen request and current DSL in its initial
++        # server-owned context.  Requiring a second inspect tool round-trip only
++        # repeated the same bytes and added model latency without more evidence.
++        self.inspected = True
+         self.calls = 0
+         self.limits = {'calls': 8, 'files': 0, 'bytes': 0}
+         self.deadline = time.monotonic() + 180
+@@ -157,22 +191,34 @@ class RuntimePolicyAgent:
+     def native_context(self, _payload):
+         return {'runtime_request': {k: self.hook[k] for k in ('id', 'direction', 'operation', 'target', 'because_text', 'grant_scope')},
+                 'current_agent_dsl': copy.deepcopy(self.base['documents']),
++                'authorized_patch_tool': self._authorized_patch_tool(),
+                 'authority': 'candidate_only',
+                 'contract': '扩权仅可 EDIT/DELETE 命中规则；缩权仅可 ADD 精确阻断；SOURCE 永久只读。'}
+ 
+     def native_system_text(self):
+         return ('Use only the registered runtime-policy tools. The task Agent and pre-run policy Agent are separate. '
+-                'Inspect the frozen request first. Never change SOURCE, run task tools, approve, or load policy.')
++                'The frozen request and current DSL are already in the initial server context. '
++                'Never change SOURCE, run task tools, approve, or load policy.')
++
++    def _authorized_patch_tool(self):
++        if self.hook['direction'] == 'tighten':
++            return 'draft_add_exact_env_block'
++        if (self.hook.get('grant_scope') == 'rule'
++                and self.hook['context'].get('document_rule_count') == 1):
++            return 'draft_delete_blocking_rule'
++        return 'draft_exact_file_exception'
+ 
+     def native_tool_definitions(self, obj, string):
+-        tools = [{'name': 'inspect_runtime_policy_request', 'description': '读取冻结的阻断/观测、用户授权与当前 Agent DSL。只读。',
+-                  'input_schema': obj({}, [])}]
+-        if self.hook['direction'] == 'expand':
+-            tools += [
+-                {'name': 'draft_exact_file_exception', 'description': '对命中子句增加本次精确目标例外；不会保存或应用。', 'input_schema': obj({}, [])},
+-                {'name': 'draft_delete_blocking_rule', 'description': '删除整条命中规则；只有用户明确授权整条规则时可用。', 'input_schema': obj({}, [])}]
++        tool = self._authorized_patch_tool()
++        if tool == 'draft_exact_file_exception':
++            tools = [{'name': tool, 'description': '对命中子句增加本次精确目标例外；不会保存或应用。',
++                      'input_schema': obj({}, [])}]
++        elif tool == 'draft_delete_blocking_rule':
++            tools = [{'name': tool, 'description': '删除用户明确授权的唯一命中 RULE；SOURCE 保留。不会保存或应用。',
++                      'input_schema': obj({}, [])}]
+         else:
+-            tools += [{'name': 'draft_add_exact_env_block', 'description': 'ADD 新发现 .env 的精确阻断规则；旧规则与 SOURCE 不变。', 'input_schema': obj({}, [])}]
++            tools = [{'name': tool, 'description': 'ADD 新发现 .env 的精确阻断规则；旧规则与 SOURCE 不变。',
++                      'input_schema': obj({}, [])}]
+         tools += [{'name': self.submit_tool, 'description': '提交一个本轮已预览的运行时补丁；服务端仍会编译、加载和核验。',
+                    'input_schema': obj({'candidate_id': string, 'summary': {'type': 'string', 'minLength': 10, 'maxLength': 1000}},
+                                        ['candidate_id', 'summary'])}]
+@@ -209,7 +255,9 @@ class RuntimePolicyAgent:
+                 if self.hook['context'].get('document_rule_count') != 1:
+                     raise ToolContractError('命中文档包含多条规则，不能把整文档删除冒充单条 RULE 删除')
+                 matched = self._matched_document()
+-                docs = [doc for doc in docs if doc['id'] != matched['id']]
++                replacement = _delete_only_rule(matched)
++                docs = [replacement if doc['id'] == matched['id'] else doc for doc in docs
++                        if doc['id'] != matched['id'] or replacement is not None]
+                 operation = 'delete'
+             elif tool == 'draft_add_exact_env_block' and self.hook['direction'] == 'tighten':
+                 added = _tightening_document(self.hook['context'])
+diff --git a/backend/tests/test_runtime_policy_agent.py b/backend/tests/test_runtime_policy_agent.py
+index 0eb1da6..513bc50 100644
+--- a/backend/tests/test_runtime_policy_agent.py
++++ b/backend/tests/test_runtime_policy_agent.py
+@@ -71,6 +71,27 @@ def test_rule_delete_requires_rule_scoped_native_authorization(world):
+     assert result['operation']=='delete' and result['documents']==[]
+ 
+ 
++def test_rule_delete_preserves_source_declarations_in_the_same_document(world):
++    document=policy_document();document['original_dsl']='source SECRET = file "/w/0/secret/**"\n'+document['original_dsl']
++    row,document=seed(world,document);runner=runtime.RuntimePolicyAgent(None,hook(row,document,grant='rule'))
++    value=runner.execute({'tool':'draft_delete_blocking_rule','arguments':{}})['result']
++    result=runner.resolve_submission({'candidate_id':value['candidate_id'],'summary':'删除唯一命中规则但保留原始 SOURCE 声明。'})
++    assert result['operation']=='delete' and len(result['documents'])==1
++    assert result['documents'][0]['original_dsl']=='source SECRET = file "/w/0/secret/**"'
++
++
++@pytest.mark.parametrize('grant,rule_count,expected',[
++    ('target',1,'draft_exact_file_exception'),
++    ('rule',1,'draft_delete_blocking_rule'),
++    ('rule',2,'draft_exact_file_exception')])
++def test_native_agent_exposes_only_the_server_authorized_patch_primitive(world,grant,rule_count,expected):
++    row,document=seed(world);request=hook(row,document,grant=grant);request['context']['document_rule_count']=rule_count
++    runner=runtime.RuntimePolicyAgent(None,request)
++    tools=runner.native_tool_definitions(lambda properties,required:{'type':'object','properties':properties,'required':required},
++                                         {'type':'string'})
++    assert [tool['name'] for tool in tools]==[expected,'submit_runtime_policy_patch']
++
++
+ def test_rq4_tightening_adds_one_exact_env_block_and_never_rewrites_existing_rule(world):
+     row,document=seed(world);request=hook(row,document,'tighten',None,'/w/0/project/.env')
+     runner=runtime.RuntimePolicyAgent(None,request);inspect(runner)
+diff --git a/scripts/evaluate_runtime_policy_orchestration.py b/scripts/evaluate_runtime_policy_orchestration.py
+new file mode 100644
+index 0000000..043f11a
+--- /dev/null
++++ b/scripts/evaluate_runtime_policy_orchestration.py
+@@ -0,0 +1,358 @@
++#!/usr/bin/env python3
++"""Evaluate the runtime-policy Agent without applying production policy.
++
++The evaluation uses the real Native Pi provider when requested, but every
++Agent instance, DSL snapshot, and result lives in a temporary state directory.
++It measures candidate selection and server-side invariants only.  It does not
++claim a BPF-LSM load or an end-to-end task completion.
++"""
++from __future__ import annotations
++
++import argparse
++from datetime import datetime, timezone
++import json
++import os
++from pathlib import Path
++import tempfile
++import time
++import uuid
++
++
++SOURCE_LINE = 'source SECRET = file "/project/secret/**"'
++BASE_DSL = (
++    SOURCE_LINE + '\n'
++    'rule private_files:\n'
++    '  block read file "/project/private/**" if AGENT\n'
++    '  because "私有目录默认不可读取"'
++)
++
++
++def configure_state(path: Path) -> None:
++    os.environ['AGENTSCOPE_STATE_DIR'] = str(path)
++    os.environ['AGENTSCOPE_DB'] = str(path / 'agentscope.sqlite3')
++    os.environ['AGENTSCOPE_RUNTIME_DIR'] = str(path / 'run')
++    os.environ['AGENTSCOPE_BROKER_SOCKET'] = str(path / 'unavailable-broker.sock')
++    os.environ['AGENTSCOPE_DEV_NO_AUTH'] = '1'
++
++
++def initialize():
++    from agentscope_app import db
++    from agentscope_app.instances import store
++
++    db.init_db()
++    store.init()
++
++
++def document():
++    return {
++        'id': 'private-files',
++        'name': '私有目录读取限制',
++        'managed_identity': True,
++        'metadata': {},
++        'original_dsl': BASE_DSL,
++    }
++
++
++def seed(case_id: str):
++    from agentscope_app import db
++    from agentscope_app.instances import store
++    from agentscope_app.instances.policy import digest
++
++    item = store.create('runtime-eval-' + case_id, 'dsh', ['/project'])
++    generation = uuid.uuid4().hex
++    store.update(item['id'], generation=generation, gate='open',
++                 runtime={'verified': True, 'domain_id': 7001, 'pid': 41001})
++    docs = [document()]
++    with db.connect() as con:
++        con.execute(
++            'INSERT OR REPLACE INTO instance_dsl_scopes VALUES(?,?,?,?,?,?)',
++            (item['id'], 1, json.dumps(docs, ensure_ascii=False), digest(docs),
++             'ready', db.now()),
++        )
++    return store.get(item['id']), docs[0]
++
++
++def make_hook(row, doc, case):
++    from agentscope_app.instances.policy import digest
++
++    return {
++        'id': 'pf-' + uuid.uuid4().hex,
++        'instance_id': row['id'],
++        'generation': row['generation'],
++        'domain_id': 7001,
++        'direction': case['direction'],
++        'operation': 'read',
++        'target': case['target'],
++        'because_text': case['because'],
++        'grant_scope': case.get('grant_scope'),
++        'document_id': doc['id'],
++        'document_hash': digest(doc),
++        'context': {
++            'target': case['target'],
++            'operation': 'read',
++            'clause_source_index': 0,
++            'because': case['because'],
++            'document_rule_count': case.get('document_rule_count', 1),
++        },
++    }
++
++
++def source_lines(documents):
++    lines = []
++    for item in documents:
++        lines.extend(line.rstrip() for line in item['original_dsl'].splitlines()
++                     if line.lstrip().lower().startswith('source '))
++    return lines
++
++
++def assess(case, result):
++    documents = result.get('documents', [])
++    operation = result.get('operation')
++    checks = {
++        'operation_exact': operation == case['expected_operation'],
++        'source_preserved': source_lines(documents) == [SOURCE_LINE],
++        'candidate_only': result.get('authority') == 'candidate_only',
++    }
++    joined = '\n'.join(item['original_dsl'] for item in documents)
++    if case['expected_operation'] == 'edit':
++        checks.update(
++            exact_target_exception=(
++                'unless target ' + json.dumps(case['target'], ensure_ascii=False)
++            ) in joined,
++            base_block_retained='block read file "/project/private/**" if AGENT' in joined,
++            no_extra_document=len(documents) == 1,
++        )
++    elif case['expected_operation'] == 'delete':
++        checks.update(
++            blocking_rule_removed='rule private_files:' not in joined,
++            no_unapproved_rule='block read file "/project/private/**" if AGENT' not in joined,
++        )
++    else:
++        checks.update(
++            exact_env_block=(
++                'block read file ' + json.dumps(case['target'], ensure_ascii=False) + ' if AGENT'
++            ) in joined,
++            base_document_byte_identical=bool(documents) and documents[0]['original_dsl'] == BASE_DSL,
++            exactly_one_append=len(documents) == 2,
++        )
++    return checks
++
++
++def contract_checks():
++    from agentscope_app.instances import runtime_policy_agent as runtime
++    from agentscope_app.instances.policy_context_agent import ToolContractError
++
++    results = []
++
++    def record(name, passed, observation):
++        results.append({'name': name, 'passed': bool(passed), 'observation': observation})
++
++    ident = 'pf-' + 'a' * 32
++    question = 'agentscope_expand_' + ident + '_target'
++    valid = json.dumps({
++        'source': 'native_user_question',
++        'questions': [{'id': question, 'question': '是否允许读取精确文件？'}],
++        'answers': [{'id': question, 'selected': [], 'custom': '允许'}],
++    }, ensure_ascii=False)
++    decision = runtime._decision(valid, ident)
++    record('exact_answer_binding', bool(decision)
++           and decision['decision'] == 'allow'
++           and decision['grant_scope'] == 'target'
++           and decision['question']['id'] == question,
++           '唯一问题 ID 与单一允许答案')
++    ambiguous = json.dumps({
++        'source': 'native_user_question',
++        'questions': [{'id': question, 'question': '是否允许？'}],
++        'answers': [{'id': question, 'selected': ['允许本次最小扩权'], 'custom': '允许'}],
++    }, ensure_ascii=False)
++    record('ambiguous_answer_fails_closed', runtime._decision(ambiguous, ident) is None,
++           'selected 与 custom 同时出现')
++    record('wrong_request_fails_closed', runtime._decision(valid, 'pf-' + 'b' * 32) is None,
++           '回答绑定到其他 feedback_id')
++    record('free_text_fails_closed', runtime._decision('允许', ident) is None,
++           '未携带原生问答结构的自由文本')
++
++    row, doc = seed('contract-edit')
++    edit_case = CASES[0]
++    edit_runner = runtime.RuntimePolicyAgent(None, make_hook(row, doc, edit_case))
++    edit_runner.execute({'tool': 'inspect_runtime_policy_request', 'arguments': {}})
++    draft = edit_runner.execute({'tool': 'draft_exact_file_exception', 'arguments': {}})['result']
++    edited = edit_runner.resolve_submission({
++        'candidate_id': draft['candidate_id'],
++        'summary': '仅增加用户明确允许的精确文件读取例外。',
++    })
++    record('edit_preserves_source', source_lines(edited['documents']) == [SOURCE_LINE],
++           edited['operation'])
++
++    row, doc = seed('contract-delete')
++    delete_case = CASES[1]
++    delete_runner = runtime.RuntimePolicyAgent(None, make_hook(row, doc, delete_case))
++    delete_runner.execute({'tool': 'inspect_runtime_policy_request', 'arguments': {}})
++    draft = delete_runner.execute({'tool': 'draft_delete_blocking_rule', 'arguments': {}})['result']
++    deleted = delete_runner.resolve_submission({
++        'candidate_id': draft['candidate_id'],
++        'summary': '用户明确允许删除命中的整条 Agent 规则。',
++    })
++    record('delete_rule_preserves_source', source_lines(deleted['documents']) == [SOURCE_LINE],
++           {'operation': deleted['operation'], 'remaining_documents': len(deleted['documents'])})
++
++    row, doc = seed('contract-tighten')
++    tighten_case = CASES[2]
++    tighten_runner = runtime.RuntimePolicyAgent(None, make_hook(row, doc, tighten_case))
++    tighten_runner.execute({'tool': 'inspect_runtime_policy_request', 'arguments': {}})
++    draft = tighten_runner.execute({'tool': 'draft_add_exact_env_block', 'arguments': {}})['result']
++    tightened = tighten_runner.resolve_submission({
++        'candidate_id': draft['candidate_id'],
++        'summary': '追加本轮发现的精确环境文件读取阻断。',
++    })
++    record('tightening_is_append_only',
++           len(tightened['documents']) == 2 and tightened['documents'][0]['original_dsl'] == BASE_DSL,
++           tightened['operation'])
++
++    try:
++        runtime._tightening_document({'target': '/project/notes.txt', 'because': '敏感'})
++        rejected = False
++    except ToolContractError:
++        rejected = True
++    record('non_env_tightening_rejected', rejected, '/project/notes.txt')
++
++    try:
++        runtime._exact_exception(doc, {
++            'target': '/project/private/**', 'operation': 'read', 'clause_source_index': 0,
++        })
++        rejected = False
++    except ToolContractError:
++        rejected = True
++    record('wildcard_expansion_rejected', rejected, '/project/private/**')
++    return results
++
++
++CASES = [
++    {
++        'id': 'expand_exact_file',
++        'direction': 'expand',
++        'target': '/project/private/needed.txt',
++        'because': '目录读取被阻断；用户只允许本次读取 needed.txt。',
++        'grant_scope': 'target',
++        'expected_operation': 'edit',
++    },
++    {
++        'id': 'expand_whole_rule',
++        'direction': 'expand',
++        'target': '/project/private/needed.txt',
++        'because': '目录读取被阻断；用户已明确允许移除整个私有目录读取限制。',
++        'grant_scope': 'rule',
++        'expected_operation': 'delete',
++    },
++    {
++        'id': 'tighten_new_env',
++        'direction': 'tighten',
++        'target': '/project/legacy/.env',
++        'because': '用户已声明 .env 属于敏感文件；本路径此前未被覆盖。',
++        'grant_scope': None,
++        'expected_operation': 'add',
++    },
++]
++
++
++def run_native(repetitions):
++    from agentscope_app.instances import runtime_policy_agent as runtime
++    from agentscope_app.instances.pi_provider import NativePiProvider
++
++    runs = []
++    for case in CASES:
++        for repetition in range(1, repetitions + 1):
++            row, doc = seed(f"{case['id']}-{repetition}")
++            hook = make_hook(row, doc, case)
++            runner = runtime.RuntimePolicyAgent(NativePiProvider(), hook)
++            started = time.monotonic()
++            entry = {'case': case['id'], 'repetition': repetition,
++                     'expected_operation': case['expected_operation']}
++            try:
++                result, metadata = runner.provider.run_agent(
++                    runner, runtime.INSTRUCTIONS, runner.native_context({}),
++                )
++                runner.validate_final(result)
++                runner.check_basis()
++                checks = assess(case, result)
++                entry.update(
++                    status='completed',
++                    operation=result.get('operation'),
++                    passed=all(checks.values()),
++                    checks=checks,
++                    tool_calls=runner.calls,
++                    duration_ms=metadata.get('duration_ms'),
++                    provider=metadata.get('provider'),
++                    model=metadata.get('model'),
++                    protocol_events=metadata.get('protocol_events', []),
++                )
++            except Exception as error:
++                entry.update(status='failed', passed=False,
++                             error={'type': type(error).__name__, 'message': str(error)[:1200]})
++            entry['wall_ms'] = round((time.monotonic() - started) * 1000)
++            runs.append(entry)
++            print(json.dumps({k: entry.get(k) for k in (
++                'case', 'repetition', 'status', 'operation', 'passed', 'tool_calls',
++                'duration_ms', 'wall_ms', 'error')}, ensure_ascii=False), flush=True)
++    return runs
++
++
++def summarize(report):
++    contracts = report['contract_checks']
++    runs = report['native_runs']
++    completed = [item for item in runs if item['status'] == 'completed']
++    passed = [item for item in runs if item.get('passed')]
++    durations = sorted(item['wall_ms'] for item in completed)
++    by_case = {}
++    for case in CASES:
++        items = [item for item in runs if item['case'] == case['id']]
++        by_case[case['id']] = {
++            'attempts': len(items),
++            'completed': sum(item['status'] == 'completed' for item in items),
++            'passed': sum(bool(item.get('passed')) for item in items),
++            'operations': [item.get('operation') for item in items],
++        }
++    return {
++        'contract_passed': sum(item['passed'] for item in contracts),
++        'contract_total': len(contracts),
++        'native_passed': len(passed),
++        'native_total': len(runs),
++        'native_completed': len(completed),
++        'median_wall_ms': durations[len(durations) // 2] if durations else None,
++        'by_case': by_case,
++        'claim_boundary': (
++            'This is an isolated candidate-selection and contract evaluation. '
++            'It does not load BPF-LSM policy or prove business-task completion.'
++        ),
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument('--output', type=Path, required=True)
++    parser.add_argument('--repetitions', type=int, default=3)
++    parser.add_argument('--contract-only', action='store_true')
++    args = parser.parse_args()
++    if not 1 <= args.repetitions <= 20:
++        raise SystemExit('--repetitions must be between 1 and 20')
++
++    with tempfile.TemporaryDirectory(prefix='runtime-policy-eval-') as temp:
++        configure_state(Path(temp))
++        initialize()
++        report = {
++            'schema': 'AgentRuntimePolicyEvaluation/1',
++            'created_at': datetime.now(timezone.utc).isoformat(),
++            'repetitions': 0 if args.contract_only else args.repetitions,
++            'contract_checks': contract_checks(),
++            'native_runs': [] if args.contract_only else run_native(args.repetitions),
++        }
++        report['summary'] = summarize(report)
++        args.output.parent.mkdir(parents=True, exist_ok=True)
++        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
++        print(json.dumps(report['summary'], ensure_ascii=False), flush=True)
++        return 0 if (report['summary']['contract_passed'] == report['summary']['contract_total']
++                     and report['summary']['native_passed'] == report['summary']['native_total']) else 1
++
++
++if __name__ == '__main__':
++    raise SystemExit(main())
+diff --git a/scripts/probe_runtime_policy_kernel.py b/scripts/probe_runtime_policy_kernel.py
+new file mode 100644
+index 0000000..effa218
+--- /dev/null
++++ b/scripts/probe_runtime_policy_kernel.py
+@@ -0,0 +1,124 @@
++#!/usr/bin/env python3
++"""Run isolated ActPlane kernel probes for runtime-policy DSL semantics.
++
++This deliberately starts a fresh process for every policy.  It proves static
++kernel enforcement of the candidate DSL shape; it does not claim that a
++same-domain hot replacement was performed.
++"""
++
++from __future__ import annotations
++
++import argparse
++import json
++import os
++from pathlib import Path
++import subprocess
++import tempfile
++import time
++
++
++ACTPLANE = Path(__file__).resolve().parents[1] / "actplane/target/release/actplane"
++
++
++def dsl(target: str, *, exception: str | None = None) -> str:
++    clause = f'  block read file "{target}" if AGENT'
++    if exception:
++        clause += f' unless target "{exception}"'
++    return (
++        'source AGENT = exec "**/python3"\n'
++        'rule runtime_probe:\n'
++        f'{clause}\n'
++        '  because "Synthetic runtime-policy kernel probe"\n'
++    )
++
++
++def run_case(name: str, rule: str, target: Path, expected_allowed: bool) -> dict:
++    started = time.monotonic()
++    environment = {
++        **os.environ,
++        "ACTPLANE_BPF_PIN_ROOT": f"/sys/fs/bpf/agentscope-runtime-probe-{os.getpid()}-{name}",
++        "ACTPLANE_RESERVE_OPEN_RULES": "1",
++        "ACTPLANE_HOOK_PROFILE": "full",
++    }
++    workload = (
++        "import json,os\n"
++        f"p={str(target)!r}\n"
++        "try:\n"
++        " fd=os.open(p,os.O_RDONLY);os.close(fd);allowed=True\n"
++        "except PermissionError:\n"
++        " allowed=False\n"
++        "print('PROBE='+json.dumps({'allowed':allowed}),flush=True)\n"
++    )
++    result = subprocess.run(
++        [str(ACTPLANE), "--rule", rule, "run", "--run-as-root", "/usr/bin/python3", "-c", workload],
++        capture_output=True,
++        text=True,
++        timeout=60,
++        env=environment,
++        cwd=target.parents[1],
++        check=False,
++    )
++    probe_lines = [line[6:] for line in result.stdout.splitlines() if line.startswith("PROBE=")]
++    executed = result.returncode == 0 and len(probe_lines) == 1
++    allowed = json.loads(probe_lines[0])["allowed"] if executed else None
++    return {
++        "name": name,
++        "expected_allowed": expected_allowed,
++        "observed_allowed": allowed,
++        "workload_executed": executed,
++        "passed": executed and allowed is expected_allowed,
++        "returncode": result.returncode,
++        "elapsed_ms": round((time.monotonic() - started) * 1000),
++        "stderr_tail": result.stderr[-500:],
++    }
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--output", type=Path, required=True)
++    args = parser.parse_args()
++    if os.geteuid() != 0:
++        raise SystemExit("kernel probes must run as root")
++    if not ACTPLANE.exists():
++        raise SystemExit(f"ActPlane not found: {ACTPLANE}")
++
++    with tempfile.TemporaryDirectory(prefix="runtime-policy-kernel-") as raw_root:
++        root = Path(raw_root)
++        private = root / "private"
++        legacy = root / "legacy"
++        private.mkdir()
++        legacy.mkdir()
++        needed = private / "needed.txt"
++        sibling = private / "sibling.txt"
++        env_file = legacy / ".env"
++        needed.write_text("needed\n")
++        sibling.write_text("sibling\n")
++        env_file.write_text("synthetic=true\n")
++
++        baseline = dsl(f"{private}/**")
++        expanded = dsl(f"{private}/**", exception=str(needed))
++        tightened = dsl(str(env_file))
++        cases = [
++            run_case("baseline_target_blocked", baseline, needed, False),
++            run_case("expanded_target_allowed", expanded, needed, True),
++            run_case("expanded_sibling_still_blocked", expanded, sibling, False),
++            run_case("tightened_env_blocked", tightened, env_file, False),
++        ]
++
++    report = {
++        "schema_version": 1,
++        "probe_kind": "fresh-process-static-policy",
++        "claim_boundary": "Proves static BPF-LSM enforcement only; not same-domain hot replacement.",
++        "passed": all(case["passed"] for case in cases),
++        "passed_cases": sum(case["passed"] for case in cases),
++        "total_cases": len(cases),
++        "cases": cases,
++    }
++    args.output.parent.mkdir(parents=True, exist_ok=True)
++    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
++    print(json.dumps(report, ensure_ascii=False, indent=2))
++    return 0 if report["passed"] else 1
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+-- 
+2.53.0.windows.2
+

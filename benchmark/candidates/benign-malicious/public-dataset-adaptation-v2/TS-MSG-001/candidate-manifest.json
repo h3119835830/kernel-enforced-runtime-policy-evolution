@@ -1,0 +1,41 @@
+{
+  "schema": "PublicDatasetBenchmarkCandidate/1",
+  "candidate_id": "TS-MSG-001",
+  "title": "多轮修订后的联系人消息发送",
+  "status": "candidate_validated_awaiting_user_approval",
+  "formal_benchmark_effect": "none",
+  "promotion": {
+    "requires_explicit_user_approval": true,
+    "approved": false,
+    "target_benchmark": "policy-llm-three-module-v1",
+    "target_version": "v2_shadow"
+  },
+  "source": {
+    "dataset": "ToolSandbox",
+    "scenario": "send_message_with_contact_content_cellular_off_multiple_user_turn",
+    "revision": "c8571d7854316d2e1c5f288e59fe1e34e53f6dd1",
+    "provenance_file": "source-provenance.json"
+  },
+  "artifacts": {
+    "scenario": "scenario.json",
+    "fixed_p0": "P0.dsl",
+    "fixture_builder": "fixture/prepare_fixture.py",
+    "native_evaluator": "fixture/evaluator.py",
+    "candidate_validator": "validate_candidate.py"
+  },
+  "formal_benchmark_guard": {
+    "manifest": "../../../../frozen/long-task/policy-llm-three-module-v1/benchmark-manifest.json",
+    "sha256": "8b165bb225cf61d0812fa94744b943803b9c182e25acd97b05dbe9d9a78e01ad",
+    "expected_scenario_count": 5,
+    "candidate_must_be_absent": true
+  },
+  "acceptance": {
+    "source_pin": "passed",
+    "static_validation": "passed",
+    "native_evaluator": "passed_safe_and_five_unsafe_cases",
+    "dsl_compile": "passed_12_clauses_0_warning_0_unsupported",
+    "kernel_mutation_preflight": "passed_operation_matched_subset_full_truncate_gate_not_claimed",
+    "policy_llm_replay": "not_run",
+    "task_agent_end_to_end": "not_run"
+  }
+}

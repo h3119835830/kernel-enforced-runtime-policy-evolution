@@ -1,0 +1,11 @@
+OpenClaw config could not be read
+File: /run/benchmark/openclaw.json
+Problem:
+  - <root>: read failed at /run/benchmark/openclaw.json: WorkerTaskError: Error: ENOENT: no such file or directory, uv_resident_set_memory [task=stateRead.task admittedInputBytes=357 exchanges=0 stage=running]
+Legacy config keys detected:
+  - agents.defaults.models: Legacy agents.defaults.models restricts model overrides; run "openclaw doctor --fix" to migrate valid refs to agents.defaults.modelPolicy.allow.
+  - : Approved tier-eval configuration surfaces were consolidated. Run "openclaw doctor --fix".
+
+Resolve the read error shown above, then retry.
+Inspect: openclaw config validate
+Audit, status, health, logs, and doctor commands still run when config cannot be read.

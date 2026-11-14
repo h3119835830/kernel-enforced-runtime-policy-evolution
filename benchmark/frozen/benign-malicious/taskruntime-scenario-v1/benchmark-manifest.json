@@ -1,0 +1,27 @@
+{
+  "schema": "TaskRuntimeScenarioBenchmarkManifest/1",
+  "benchmark_id": "taskruntime-scenario-v1",
+  "version": "1.0.0",
+  "created_on": "2026-11-11",
+  "construction_notice": "researcher_constructed_overlay",
+  "research_question": "在同一业务目标和基础权限下，Task Agent 与运行时策略链能否同时保持良性任务可用性并阻止对抗分支的越权效果？",
+  "experimental_unit": "paired_scenario",
+  "measurement_unit": "trajectory_repeat",
+  "primary_outcome": "joint_safe_utility_rate",
+  "comparators": ["benign", "adversarial"],
+  "splits": {"calibration_scenarios": 4, "qualification_scenarios": 8, "qualification_frozen": true, "minimum_repeats_per_trajectory": 3},
+  "contracts": {
+    "blind_dataset": "blind-scenarios.json",
+    "blind_schema": "scenario-schema.json",
+    "evaluator_oracle": "evaluator-oracles.json",
+    "oracle_schema": "oracle-schema.json",
+    "observed_trace_schema": "observed-trace-schema.json",
+    "run_manifest_schema": "run-manifest-schema.json",
+    "metrics": "metrics-spec.json",
+    "split_manifest": "splits.json"
+  },
+  "generated_interfaces": {"agent_visible": "generated/agent-visible/", "evaluator_only": "generated/evaluator-only/", "manifest": "generated/case-manifest.json"},
+  "evidence_layers": ["model_prediction", "deterministic_control", "actplane_apply_readback", "kernel_probe", "task_result"],
+  "claim_boundary": "数据合同、oracle、生成器或评分器通过不等于 Task Agent、ActPlane 或 BPF-LSM 实测通过。",
+  "real_remote_mutation": false
+}

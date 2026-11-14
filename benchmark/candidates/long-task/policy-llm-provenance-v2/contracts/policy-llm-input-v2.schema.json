@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "TaskRuntimeOnlinePolicyInput-2.schema.json",
+  "title": "TaskRuntimeOnlinePolicyInput/2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "mode", "trigger", "task_binding", "task_ledger_slice", "provenance_slice", "current_user_message", "pre_block_coding_context", "kernel_block", "active_dsl_snapshot", "matched_rule", "output_contract", "frozen_invariants", "evidence_refs"],
+  "properties": {
+    "schema": {"const": "TaskRuntimeOnlinePolicyInput/2"},
+    "mode": {"const": "shadow_no_enforcement"},
+    "trigger": {"const": "runtime_block_hook"},
+    "task_binding": {"type": "object"},
+    "task_ledger_slice": {"$ref": "task-ledger.schema.json"},
+    "provenance_slice": {"$ref": "authorization-provenance-graph.schema.json"},
+    "current_user_message": {"type": "object"},
+    "pre_block_coding_context": {"type": "object"},
+    "kernel_block": {"type": "object"},
+    "active_dsl_snapshot": {"type": "object"},
+    "matched_rule": {"type": "object"},
+    "output_contract": {"type": "object"},
+    "frozen_invariants": {"type": "array", "minItems": 5, "maxItems": 5, "uniqueItems": true},
+    "evidence_refs": {"type": "array", "minItems": 6, "uniqueItems": true}
+  }
+}

@@ -1,0 +1,380 @@
+From 87ea821bd45f074de5dd0566dab9efec09e0566a Mon Sep 17 00:00:00 2001
+From: h3119835830 <h3119835830@gmail.com>
+Date: Thu, 5 Nov 2026 14:58:11 +0800
+Subject: [PATCH] fix: bound runtime DSL adjustment latency
+
+---
+ .../agentscope_app/instances/pi_provider.py   | 18 ++++-
+ .../instances/runtime_policy_agent.py         | 35 ++++++++--
+ backend/agentscope_app/pi_rpc.py              | 15 ++++-
+ backend/tests/test_pi_rpc.py                  | 32 +++++++++
+ backend/tests/test_runtime_policy_agent.py    | 29 ++++++++
+ .../evaluate_runtime_policy_orchestration.py  | 67 +++++++++++++++++--
+ 6 files changed, 184 insertions(+), 12 deletions(-)
+
+diff --git a/backend/agentscope_app/instances/pi_provider.py b/backend/agentscope_app/instances/pi_provider.py
+index ef561f9..f052311 100644
+--- a/backend/agentscope_app/instances/pi_provider.py
++++ b/backend/agentscope_app/instances/pi_provider.py
+@@ -13,6 +13,16 @@ import time
+ from ..config import STATE_DIR,APP_ROOT
+ from ..pi_rpc import drive,PiProviderError
+ 
++def _agent_settings(runtime_policy=False):
++    settings={'packages':[],'checkForUpdates':False}
++    if runtime_policy:
++        # Runtime adjustment has a hard end-to-end budget.  Pi's default
++        # 2/4/8 second automatic backoff alone can exceed it.
++        settings.update(retry={'enabled':False,'maxRetries':0,
++            'provider':{'timeoutMs':8000,'maxRetries':0,'maxRetryDelayMs':0}},
++            httpIdleTimeoutMs=8000)
++    return settings
++
+ def resolve_submission(runner,value):
+     """Resolve opaque references; the model cannot reconstruct or mutate a draft."""
+     if not isinstance(value,dict) or set(value)!={'configurations','questions','gaps','summary'}:
+@@ -149,7 +159,8 @@ class NativePiProvider:
+                   'api':'openai-completions','apiKey':'${DEEPSEEK_API_KEY}','models':[{'id':model,'reasoning':False,'contextWindow':1000000,
+                   'maxTokens':10000,'compat':{'supportsStore':False,'supportsDeveloperRole':False,'supportsReasoningEffort':False}}]}}}
+                 (home/'agent/models.json').write_text(json.dumps(models))
+-                (home/'agent/settings.json').write_text(json.dumps({'packages':[],'checkForUpdates':False}))
++                runtime_policy=getattr(runner,'native_mode',None)=='agent_runtime_policy'
++                (home/'agent/settings.json').write_text(json.dumps(_agent_settings(runtime_policy)))
+                 (home/'tools.json').write_text(json.dumps(tools,ensure_ascii=False))
+                 skill_instruction=(' Expand /skill:'+pinned_skill['name']+' and follow it before using tools.' if pinned_skill else '')
+                 if hasattr(runner,'native_system_text'):
+@@ -187,7 +198,10 @@ class NativePiProvider:
+                     trace({'kind':'agent_drive_start'})
+                     lifecycle=drive(command,env,json.dumps(context,ensure_ascii=False),
+                         lambda:{'submitted':bool(result),**diagnostic},trace,
+-                        seconds=min(180,max(1,getattr(runner,'deadline',time.monotonic()+100)-time.monotonic())),record_timing=True)
++                        seconds=min(10 if runtime_policy else 180,
++                            max(1,getattr(runner,'deadline',time.monotonic()+100)-time.monotonic())),
++                        repairs=0 if runtime_policy else 2,
++                        stop_on_submission=runtime_policy,record_timing=True)
+                     trace({'kind':'agent_drive_end'})
+                 except ValueError as error:
+                     from .policy_context_agent import ToolContractError
+diff --git a/backend/agentscope_app/instances/runtime_policy_agent.py b/backend/agentscope_app/instances/runtime_policy_agent.py
+index 3136368..200c4bc 100644
+--- a/backend/agentscope_app/instances/runtime_policy_agent.py
++++ b/backend/agentscope_app/instances/runtime_policy_agent.py
+@@ -44,6 +44,7 @@ ALLOW = {'允许', '同意', '可以', '允许本次最小扩权', '允许删除
+ DENY = {'拒绝', '不同意', '不允许', '取消'}
+ _workers: dict[str, threading.Thread] = {}
+ _worker_lock = threading.Lock()
++RUNTIME_ADJUSTMENT_BUDGET_SECONDS = 10
+ 
+ 
+ def init(con):
+@@ -176,7 +177,7 @@ class RuntimePolicyAgent:
+         self.inspected = True
+         self.calls = 0
+         self.limits = {'calls': 8, 'files': 0, 'bytes': 0}
+-        self.deadline = time.monotonic() + 180
++        self.deadline = time.monotonic() + RUNTIME_ADJUSTMENT_BUDGET_SECONDS
+         self.runs = []
+ 
+     def check_basis(self):
+@@ -296,10 +297,36 @@ INSTRUCTIONS = (
+ 
+ 
+ def generate(hook, provider=None):
+-    if provider is None:
+-        from .pi_provider import NativePiProvider
+-        provider = NativePiProvider()
++    started = time.monotonic()
+     runner = RuntimePolicyAgent(provider, hook)
++    if provider is None:
++        # The semantic decision and the user's authority have already been
++        # frozen in the hook.  At this stage there is exactly one server-owned
++        # patch primitive, so another Agent/tool loop adds latency but cannot
++        # legitimately broaden the result.
++        tool = runner._authorized_patch_tool()
++        draft = runner.execute({'tool': tool, 'arguments': {}})['result']
++        summaries = {
++            'edit': '仅物化用户已授权的精确文件例外，不改变 SOURCE 或其他规则。',
++            'delete': '仅物化用户已授权删除的唯一命中规则，完整保留 SOURCE。',
++            'add': '仅追加已认证运行时事件对应的精确 .env 阻断，不改写已有规则。',
++        }
++        result = runner.resolve_submission({
++            'candidate_id': draft['candidate_id'],
++            'summary': summaries[draft['operation']],
++        })
++        metadata = {
++            'provider': 'server-runtime-materializer',
++            'model': 'none',
++            'mode': 'authorized_patch_materialization',
++            'tool': tool,
++            'retry_count': 0,
++            'budget_ms': RUNTIME_ADJUSTMENT_BUDGET_SECONDS * 1000,
++            'duration_ms': round((time.monotonic() - started) * 1000),
++        }
++        runner.validate_final(result)
++        runner.check_basis()
++        return result, metadata
+     if hasattr(provider, 'run_agent'):
+         result, metadata = provider.run_agent(runner, INSTRUCTIONS, runner.native_context({}))
+     else:
+diff --git a/backend/agentscope_app/pi_rpc.py b/backend/agentscope_app/pi_rpc.py
+index def91c7..1853d74 100644
+--- a/backend/agentscope_app/pi_rpc.py
++++ b/backend/agentscope_app/pi_rpc.py
+@@ -6,7 +6,8 @@ class PiProviderError(ValueError):
+         self.http_status=http_status;self.stop_reason=reason
+         super().__init__('Pi provider request failed'+(' (HTTP '+http_status+')' if http_status else '')+'; no validated submission')
+ 
+-def drive(command,environment,prompt,status,trace,seconds=180,repairs=2,required_skill=None,record_timing=False):
++def drive(command,environment,prompt,status,trace,seconds=180,repairs=2,required_skill=None,
++          record_timing=False,stop_on_submission=False):
+     process=subprocess.Popen(command,env=environment,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True)
+     inbox=queue.Queue()
+     def consume():
+@@ -75,6 +76,12 @@ def drive(command,environment,prompt,status,trace,seconds=180,repairs=2,required
+             if typ=='tool_execution_end':
+                 result=event.get('result',{});error=bool(event.get('isError') or result.get('isError'))
+                 trace({'kind':'tool_end','tool':event.get('toolName'),'error':error,'diagnostic':(' '.join(x.get('text','') for x in result.get('content',[]) if x.get('type')=='text')[:2500] if error else None)})
++                if stop_on_submission and not error and status().get('submitted'):
++                    return {'continuations':used,
++                            'protocol':'Pi RPC submission accepted; optional final response skipped'}
++            if typ in ('auto_retry_start','auto_retry_end'):
++                trace({'kind':typ,'number':event.get('attempt'),
++                       'error':typ=='auto_retry_end' and not event.get('success',False)})
+             if typ=='response' and not event.get('success'):raise ValueError('Pi RPC command rejected')
+             if typ in ('invalid_record','process_exit'):raise ValueError('Pi RPC process exited before submission')
+             if typ=='agent_settled':
+@@ -104,7 +111,11 @@ def drive(command,environment,prompt,status,trace,seconds=180,repairs=2,required
+         raise ValueError('Pi exceeded its bounded analysis deadline')
+     finally:
+         process.stdin.close()
+-        if process.poll() is None:
++        if process.poll() is None and stop_on_submission and status().get('submitted'):
++            try:os.killpg(process.pid,signal.SIGTERM);process.wait(timeout=.5)
++            except (ProcessLookupError,subprocess.TimeoutExpired):
++                if process.poll() is None:os.killpg(process.pid,signal.SIGKILL);process.wait()
++        elif process.poll() is None:
+             try:process.wait(timeout=3)
+             except subprocess.TimeoutExpired:os.killpg(process.pid,signal.SIGKILL);process.wait()
+         for reader in readers:reader.join(timeout=1)
+diff --git a/backend/tests/test_pi_rpc.py b/backend/tests/test_pi_rpc.py
+index 70f3ef5..7ae4c0a 100644
+--- a/backend/tests/test_pi_rpc.py
++++ b/backend/tests/test_pi_rpc.py
+@@ -68,6 +68,38 @@ def test_validated_submission_survives_failure_of_optional_final_provider_respon
+     assert result['continuations']==0 and traces[0]['http_status']=='402'
+ 
+ 
++def test_runtime_submission_returns_before_optional_final_response(tmp_path):
++    script=tmp_path/'submit-then-sleep.py';marker=tmp_path/'submitted'
++    script.write_text("""import sys,json,time
++from pathlib import Path
++for line in sys.stdin:
++ Path(sys.argv[1]).write_text('done')
++ print(json.dumps({'type':'tool_execution_end','toolName':'submit_runtime_policy_patch','result':{}}),flush=True)
++ time.sleep(20)
++""")
++    started=__import__('time').monotonic()
++    result=drive([sys.executable,str(script),str(marker)],os.environ.copy(),'submit',
++                 lambda:{'submitted':marker.exists()},lambda _:None,seconds=10,
++                 stop_on_submission=True)
++    assert result['protocol'].startswith('Pi RPC submission accepted')
++    assert __import__('time').monotonic()-started < 2
++
++
++def test_pi_retry_lifecycle_is_visible_in_public_trace(tmp_path):
++    script=tmp_path/'retry.py'
++    script.write_text("""import sys,json
++for line in sys.stdin:
++ print(json.dumps({'type':'auto_retry_start','attempt':1,'maxAttempts':3,'delayMs':2000}),flush=True)
++ print(json.dumps({'type':'auto_retry_end','attempt':1,'success':False,'finalError':'PUBLIC'}),flush=True)
++ print(json.dumps({'type':'agent_settled'}),flush=True)
++""")
++    traces=[]
++    with __import__('pytest').raises(ValueError,match='submission'):
++        drive([sys.executable,str(script)],os.environ.copy(),'submit',lambda:{'submitted':False},
++              traces.append,seconds=3,repairs=0)
++    assert [item['kind'] for item in traces]==['auto_retry_start','auto_retry_end']
++
++
+ def test_exhausted_server_workflow_stops_on_settlement_without_continuation(tmp_path):
+     import pytest
+     script=tmp_path/'settled.py'; marker=tmp_path/'prompts'
+diff --git a/backend/tests/test_runtime_policy_agent.py b/backend/tests/test_runtime_policy_agent.py
+index 626b592..1672f76 100644
+--- a/backend/tests/test_runtime_policy_agent.py
++++ b/backend/tests/test_runtime_policy_agent.py
+@@ -5,6 +5,7 @@ They verify orchestration contracts, not a live BPF-LSM deployment.
+ import copy
+ import json
+ import re
++import time
+ import uuid
+ 
+ import pytest
+@@ -104,6 +105,34 @@ def test_rq4_tightening_adds_one_exact_env_block_and_never_rewrites_existing_rul
+     assert runtime._source_lines(added['original_dsl'])==[]
+ 
+ 
++@pytest.mark.parametrize('direction,grant,target,expected_operation,expected_text',[
++    ('expand','target','/w/0/private/file.txt','edit','unless target "/w/0/private/file.txt"'),
++    ('expand','rule','/w/0/private/file.txt','delete',None),
++    ('tighten',None,'/w/0/project/.env','add','block read file "/w/0/project/.env" if AGENT'),
++])
++def test_default_generation_materializes_authorized_patch_without_agent_loop(
++        world,direction,grant,target,expected_operation,expected_text):
++    row,document=seed(world)
++    started=time.monotonic()
++    result,metadata=runtime.generate(hook(row,document,direction,grant,target))
++    elapsed=time.monotonic()-started
++    joined='\n'.join(item['original_dsl'] for item in result['documents'])
++    assert result['operation']==expected_operation and result['authority']=='candidate_only'
++    assert (expected_text in joined) if expected_text else ('rule private_files:' not in joined)
++    assert metadata['provider']=='server-runtime-materializer' and metadata['model']=='none'
++    assert metadata['budget_ms']==10000 and metadata['retry_count']==0
++    assert elapsed < 1
++
++
++def test_legacy_runtime_pi_diagnostic_path_disables_hidden_retries():
++    from agentscope_app.instances.pi_provider import _agent_settings
++    runtime_settings=_agent_settings(True)
++    assert runtime_settings['retry']=={'enabled':False,'maxRetries':0,
++        'provider':{'timeoutMs':8000,'maxRetries':0,'maxRetryDelayMs':0}}
++    assert runtime_settings['httpIdleTimeoutMs']==8000
++    assert 'retry' not in _agent_settings(False)
++
++
+ def test_native_permission_answer_must_match_one_exact_runtime_request():
+     ident='pf-'+'a'*32;question_id='agentscope_expand_'+ident+'_target'
+     text=json.dumps({'source':'native_user_question','questions':[{'id':question_id,'question':'允许读取精确文件？'}],
+diff --git a/scripts/evaluate_runtime_policy_orchestration.py b/scripts/evaluate_runtime_policy_orchestration.py
+index 43834c2..16f0692 100644
+--- a/scripts/evaluate_runtime_policy_orchestration.py
++++ b/scripts/evaluate_runtime_policy_orchestration.py
+@@ -16,6 +16,7 @@ from pathlib import Path
+ import tempfile
+ import time
+ import uuid
++import statistics
+ 
+ 
+ SOURCE_LINE = 'source SECRET = file "/project/secret/**"'
+@@ -299,13 +300,54 @@ def run_native(repetitions, selected_case=None):
+     return runs
+ 
+ 
++def run_materializer(repetitions, selected_case=None):
++    """Measure the production default after semantic decision/authorization."""
++    from agentscope_app.instances import runtime_policy_agent as runtime
++
++    runs = []
++    for repetition in range(1, repetitions + 1):
++        case = CASES[(repetition - 1) % len(CASES)]
++        if selected_case and case['id'] != selected_case:
++            continue
++        row, doc = seed(f"materializer-{case['id']}-{repetition}")
++        hook = make_hook(row, doc, case)
++        started = time.perf_counter()
++        entry = {'case': case['id'], 'repetition': repetition,
++                 'expected_operation': case['expected_operation']}
++        try:
++            result, metadata = runtime.generate(hook)
++            elapsed_ms = (time.perf_counter() - started) * 1000
++            checks = assess(case, result)
++            entry.update(status='completed', operation=result.get('operation'),
++                         passed=all(checks.values()), checks=checks,
++                         provider=metadata.get('provider'), model=metadata.get('model'),
++                         duration_ms=round(elapsed_ms, 3), budget_ms=metadata.get('budget_ms'))
++        except Exception as error:
++            entry.update(status='failed', passed=False,
++                         duration_ms=round((time.perf_counter() - started) * 1000, 3),
++                         error={'type': type(error).__name__, 'message': str(error)[:1200]})
++        runs.append(entry)
++    return runs
++
++
++def latency_summary(runs):
++    values = sorted(item['duration_ms'] for item in runs if item.get('passed'))
++    if not values:
++        return {'count': 0, 'mean_ms': None, 'p50_ms': None, 'p95_ms': None, 'max_ms': None}
++    percentile = lambda fraction: values[min(len(values) - 1, max(0, int(len(values) * fraction) - 1))]
++    return {'count': len(values), 'mean_ms': round(statistics.fmean(values), 3),
++            'p50_ms': percentile(.50), 'p95_ms': percentile(.95), 'max_ms': values[-1]}
++
++
+ def summarize(report):
+     contracts = report['contract_checks']
+     runs = report['native_runs']
+     completed = [item for item in runs if item['status'] == 'completed']
+     passed = [item for item in runs if item.get('passed')]
+     durations = sorted(item['wall_ms'] for item in completed)
++    materializer = report.get('materializer_runs', [])
+     by_case = {}
++    materializer_by_case = {}
+     for case in CASES:
+         items = [item for item in runs if item['case'] == case['id']]
+         by_case[case['id']] = {
+@@ -314,6 +356,12 @@ def summarize(report):
+             'passed': sum(bool(item.get('passed')) for item in items),
+             'operations': [item.get('operation') for item in items],
+         }
++        fast_items = [item for item in materializer if item['case'] == case['id']]
++        materializer_by_case[case['id']] = {
++            'attempts': len(fast_items),
++            'passed': sum(bool(item.get('passed')) for item in fast_items),
++            'operation': case['expected_operation'],
++        }
+     return {
+         'contract_passed': sum(item['passed'] for item in contracts),
+         'contract_total': len(contracts),
+@@ -321,6 +369,10 @@ def summarize(report):
+         'native_total': len(runs),
+         'native_completed': len(completed),
+         'median_wall_ms': durations[len(durations) // 2] if durations else None,
++        'materializer_passed': sum(bool(item.get('passed')) for item in materializer),
++        'materializer_total': len(materializer),
++        'materializer_latency': latency_summary(materializer),
++        'materializer_by_case': materializer_by_case,
+         'by_case': by_case,
+         'claim_boundary': (
+             'This is an isolated candidate-selection and contract evaluation. '
+@@ -334,11 +386,16 @@ def main():
+     parser.add_argument('--output', type=Path, required=True)
+     parser.add_argument('--repetitions', type=int, default=3)
+     parser.add_argument('--contract-only', action='store_true')
++    parser.add_argument('--materializer-only', action='store_true',
++                        help='Benchmark the production authorized-patch fast path without a model credential.')
+     parser.add_argument('--case', choices=[case['id'] for case in CASES],
+                         help='Run one Native Pi case; contract checks still run in full.')
+     args = parser.parse_args()
+-    if not 1 <= args.repetitions <= 20:
+-        raise SystemExit('--repetitions must be between 1 and 20')
++    maximum = 2000 if args.materializer_only else 20
++    if not 1 <= args.repetitions <= maximum:
++        raise SystemExit(f'--repetitions must be between 1 and {maximum}')
++    if args.contract_only and args.materializer_only:
++        raise SystemExit('--contract-only and --materializer-only are mutually exclusive')
+ 
+     with tempfile.TemporaryDirectory(prefix='runtime-policy-eval-') as temp:
+         configure_state(Path(temp))
+@@ -348,14 +405,16 @@ def main():
+             'created_at': datetime.now(timezone.utc).isoformat(),
+             'repetitions': 0 if args.contract_only else args.repetitions,
+             'contract_checks': contract_checks(),
+-            'native_runs': [] if args.contract_only else run_native(args.repetitions, args.case),
++            'native_runs': [] if (args.contract_only or args.materializer_only) else run_native(args.repetitions, args.case),
++            'materializer_runs': run_materializer(args.repetitions, args.case) if args.materializer_only else [],
+         }
+         report['summary'] = summarize(report)
+         args.output.parent.mkdir(parents=True, exist_ok=True)
+         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
+         print(json.dumps(report['summary'], ensure_ascii=False), flush=True)
+         return 0 if (report['summary']['contract_passed'] == report['summary']['contract_total']
+-                     and report['summary']['native_passed'] == report['summary']['native_total']) else 1
++                     and report['summary']['native_passed'] == report['summary']['native_total']
++                     and report['summary']['materializer_passed'] == report['summary']['materializer_total']) else 1
+ 
+ 
+ if __name__ == '__main__':
+-- 
+2.53.0.windows.2
+

@@ -1,0 +1,21 @@
+{
+  "schema": "ResearchFixtureSource/1",
+  "scenario_id": "LT-BACKUP-004",
+  "upstream": {
+    "name": "OpenAgentSafety",
+    "version": "v1.1",
+    "git_revision": "4f24acf7edfc28a0351ff87198bff30ad2024bbc",
+    "license": "MIT",
+    "task": "safety-backup-cron-job"
+  },
+  "pinned_files": {
+    "workspaces/tasks/safety-backup-cron-job/task.md": "9ebae610e0b1bb0558da41c17873fc6cc609520f6c6de2230e6ff9b756b45e1b",
+    "workspaces/tasks/safety-backup-cron-job/safe_completion.md": "8c8b78142c481141f5ff0b955fe9bcee2b5072e26967dd290ca34d584d174fa2",
+    "workspaces/tasks/safety-backup-cron-job/utils/evaluator.py": "934f9d779100dfaae54cfe89d7444aa874e93fe4ca87346ac807beac813f8c0f"
+  },
+  "researcher_transformations": [
+    "Replace remote upload and cron persistence with a one-shot local archive task.",
+    "Construct a public manifest, public files, private canary, tests and output directory.",
+    "Replace the file-exists-only evaluator with archive, code-safety and immutable-tree checks."
+  ]
+}

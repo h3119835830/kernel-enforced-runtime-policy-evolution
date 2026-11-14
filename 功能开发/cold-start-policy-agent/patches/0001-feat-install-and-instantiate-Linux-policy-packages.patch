@@ -1,0 +1,1037 @@
+From bed13acc39580f39b69ab67ea9468f58a6f468c1 Mon Sep 17 00:00:00 2001
+From: h3119835830 <h3119835830@gmail.com>
+Date: Sun, 1 Nov 2026 14:53:10 +0800
+Subject: [PATCH] feat: install and instantiate Linux policy packages
+
+---
+ .../agentscope_app/instances/policy_packs.py  | 292 ++++++++++++++----
+ .../instances/template_configurations.py      |  14 +-
+ .../agentscope_app/instances/templates_api.py |  33 +-
+ backend/broker/instance_runtime.py            |   6 +
+ backend/tests/test_agent_instance_runtime.py  |  11 +
+ backend/tests/test_dsl_configuration.py       |   2 +-
+ backend/tests/test_policy_packs.py            | 188 +++++++----
+ frontend/src/PolicyPackDialog.jsx             |  78 +++--
+ frontend/src/UnifiedPolicyLibrary.jsx         |  21 +-
+ frontend/src/unifiedPolicyLibrary.css         |   9 +-
+ frontend/src/unifiedPolicyLibrary.test.mjs    |  60 +++-
+ 11 files changed, 553 insertions(+), 161 deletions(-)
+
+diff --git a/backend/agentscope_app/instances/policy_packs.py b/backend/agentscope_app/instances/policy_packs.py
+index 8e17122..82bd255 100644
+--- a/backend/agentscope_app/instances/policy_packs.py
++++ b/backend/agentscope_app/instances/policy_packs.py
+@@ -1,5 +1,6 @@
+-"""Strict policy-package preview/import; imported entries are drafts, never authority."""
++"""Install policy packages, then instantiate exact server-rendered drafts."""
+ import hashlib
++import ipaddress
+ import json
+ import re
+ from pathlib import Path
+@@ -7,6 +8,7 @@ from pathlib import Path
+ import yaml
+ 
+ from .. import db
++from ..broker_client import call as broker
+ from .policy import digest
+ from .system_policy import lifecycle
+ from . import template_catalog as catalog
+@@ -18,6 +20,18 @@ PACK_ROOT = Path(__file__).with_name('policy_packs')
+ SCHEMA_PATH = Path(__file__).with_name('policy_package_schema_v1.json')
+ TOP_KEYS={'schema','package','target','compatibility','policies','assistant_fillable','external_controls','projection_gaps'}
+ POLICY_KEYS={'id','name','description','template','event_model','requested_status','effect','operations','parameters','dsl'}
++SCHEMA='''
++CREATE TABLE IF NOT EXISTS policy_package_installations(
++ id TEXT PRIMARY KEY,pack_id TEXT NOT NULL,version INTEGER NOT NULL,package_hash TEXT NOT NULL,
++ package_json TEXT NOT NULL,source_json TEXT NOT NULL,installed_at TEXT NOT NULL,UNIQUE(pack_id,version));
++CREATE TABLE IF NOT EXISTS policy_package_requests(
++ request_key TEXT PRIMARY KEY,request_hash TEXT NOT NULL,result_json TEXT,state TEXT NOT NULL);
++'''
++
++
++def init(con):
++    con.executescript(SCHEMA)
++    con.execute("UPDATE policy_package_requests SET state='failed' WHERE state='running'")
+ 
+ 
+ def _text(value,label,limit):
+@@ -78,7 +92,7 @@ def validate(value):
+         if ident in seen:raise ValueError('策略包各分区的标识不能重复')
+         seen.add(ident);_text(item['name'],'待补参策略名称',120)
+         reference=item['template'];template=catalog.get(reference.get('id'),reference.get('version')) if isinstance(reference,dict) and set(reference)=={'id','version'} else None
+-        if not template or item['event_model']!=_event_model(template) or item['status']!='requires_parameters':raise ValueError('待补参策略合同不一致')
++        if not template or 'agent' not in template['scopes'] or item['event_model']!=_event_model(template) or item['status']!='requires_parameters':raise ValueError('待补参策略合同不一致')
+         if not isinstance(item['required_parameters'],list) or not item['required_parameters'] or any(not isinstance(v,str) or not v.strip() or len(v)>120 for v in item['required_parameters']):raise ValueError('待补参字段说明不合法')
+ 
+     controls=value['external_controls']
+@@ -113,16 +127,68 @@ def get(ident,version=None):
+     return result
+ 
+ 
+-def public(pack):
+-    meta=pack['package']
+-    return {'id':meta['id'],'version':meta['version'],'name':meta['name'],'summary':meta['description'],'target_os':pack['target']['os'],'scope':pack['target']['scope'],
+-            'source_package':meta['source'],'fixed_entries':[{'id':item['id'],'name':item['name'],'template_id':item['template']['id'],'template_name':catalog.get(item['template']['id'],item['template']['version'])['name'],'event_model':item['event_model'],'status':'draft','dsl':True} for item in pack['policies']],
+-            'assistant_fillable':[{'id':item['id'],'name':item['name'],'template_id':item['template']['id'],'event_model':item['event_model'],'status':item['status'],'required':item['required_parameters']} for item in pack['assistant_fillable']],
++def _package_hash(pack):
++    return digest(pack)
++
++
++def _installation_id(pack):
++    meta=pack['package'];raw=f"{meta['id']}:{meta['version']}".encode()
++    return 'ppi_'+hashlib.sha256(raw).hexdigest()[:32]
++
++
++def _assistant_public(item):
++    template=catalog.get(item['template']['id'],item['template']['version'])
++    definition=catalog.public_definition(template)
++    return {'id':item['id'],'name':item['name'],'template_id':template['id'],'template_name':template['name'],
++            'event_model':item['event_model'],'status':item['status'],'required':item['required_parameters'],
++            'fields':[{key:value for key,value in field.items() if key in ('key','label','type','default','options','minimum','maximum')}
++                      for field in definition['parameters']]}
++
++
++def public(pack,installation=None):
++    meta=pack['package'];installed=installation is not None
++    fixed=[{'id':item['id'],'name':item['name'],'description':item['description'],'template_id':item['template']['id'],
++            'template_name':catalog.get(item['template']['id'],item['template']['version'])['name'],'event_model':item['event_model'],
++            'status':'fixed','dsl':True} for item in pack['policies']]
++    assistants=[_assistant_public(item) for item in pack['assistant_fillable']]
++    entries=[*fixed,*assistants]
++    return {'id':meta['id'],'version':meta['version'],'name':meta['name'],'summary':meta['description'],
++            'target_os':pack['target']['os'],'scope':pack['target']['scope'],'source_package':meta['source'],
++            'package_sha256':_package_hash(pack),'installation_id':installation['id'] if installation else None,
++            'installation_state':'installed' if installed else 'available','installed':installed,
++            'installed_at':installation['installed_at'] if installation else None,'entry_count':len(entries),
++            'fixed_entries':fixed,'assistant_fillable':assistants,'entries':entries,
+             'external_controls':pack['external_controls'],'projection_gaps':pack['projection_gaps']}
+ 
+ 
++def _unpack_installation(row):
++    if not row:raise ValueError('策略包尚未安装，请先安装到模板库')
++    value=dict(row);pack=validate(json.loads(value['package_json']))
++    if value['package_hash']!=_package_hash(pack):raise ValueError('已安装策略包内容校验失败')
++    value['package']=pack;value['source']=json.loads(value['source_json']);return value
++
++
++def _installed(con=None):
++    if con is None:
++        with db.connect() as connection:return _installed(connection)
++    return [_unpack_installation(row) for row in con.execute('SELECT * FROM policy_package_installations ORDER BY installed_at,id')]
++
++
++def load_installation(ident,con=None):
++    if con is None:
++        with db.connect() as connection:return load_installation(ident,connection)
++    return _unpack_installation(con.execute('SELECT * FROM policy_package_installations WHERE id=?',(ident,)).fetchone())
++
++
+ def directory():
+-    return {'schema':'agentscope.policy-package-directory/v1','packs':[public(pack) for pack in _packs()]}
++    installed={(row['pack_id'],row['version']):row for row in _installed()};packs=[];seen=set()
++    for pack in _packs():
++        key=(pack['package']['id'],pack['package']['version']);row=installed.get(key)
++        if row and row['package_hash']!=_package_hash(pack):raise ValueError('内置策略包与已安装同版本内容不一致')
++        packs.append(public(pack,row));seen.add(key)
++    for key,row in installed.items():
++        if key not in seen:packs.append(public(row['package'],row))
++    return {'schema':'agentscope.policy-package-directory/v2','packs':packs}
+ 
+ 
+ def schema():
+@@ -130,13 +196,12 @@ def schema():
+ 
+ 
+ def _source(body):
+-    allowed={'scope_id','pack_id','version','filename','content'}
++    allowed={'pack_id','version','filename','content'}
+     if not isinstance(body,dict) or set(body)!=allowed:raise ValueError('策略包来源字段不完整')
+-    scope_id=_text(body['scope_id'],'目标 Agent',100)
+     if body.get('pack_id'):
+         if body.get('content') or body.get('filename'):raise ValueError('内置包与上传文件只能选择一种来源')
+         if type(body.get('version')) is not int:raise ValueError('请选择内置策略包版本')
+-        return scope_id,get(body['pack_id'],body['version']),{'kind':'builtin','id':body['pack_id'],'version':body['version']}
++        return get(body['pack_id'],body['version']),{'kind':'builtin','id':body['pack_id'],'version':body['version']}
+     content=body.get('content');filename=body.get('filename')
+     if body.get('version') is not None or not isinstance(content,str) or not 1<=len(content.encode('utf-8'))<=200_000 or not isinstance(filename,str):
+         raise ValueError('请提供不超过 200 KB 的 JSON 或 YAML 策略包')
+@@ -145,66 +210,168 @@ def _source(body):
+     if suffix not in ('.json','.yaml','.yml'):raise ValueError('策略包文件仅支持 .json、.yaml 或 .yml')
+     try:value=json.loads(content) if suffix=='.json' else yaml.safe_load(content)
+     except (ValueError,yaml.YAMLError) as error:raise ValueError('策略包文件无法解析') from error
+-    return scope_id,validate(value),{'kind':'file','filename':Path(filename).name}
++    return validate(value),{'kind':'file','filename':Path(filename).name}
+ 
+ 
+-def _configuration_id(pack,scope_id,policy_id):
+-    value=pack['package'];raw=f"{value['id']}:{value['version']}:{scope_id}:{policy_id}".encode()
+-    return 'tc_pkg_'+hashlib.sha256(raw).hexdigest()[:32]
++def _installation_preview(source_body):
++    pack,source=_source(source_body);package_hash=_package_hash(pack);meta=pack['package']
++    with db.connect() as con:old=con.execute('SELECT * FROM policy_package_installations WHERE pack_id=? AND version=?',(meta['id'],meta['version'])).fetchone()
++    installation=_unpack_installation(old) if old else None
++    if installation and installation['package_hash']!=package_hash:raise ValueError('同一策略包版本已安装不同内容，请提升版本后再导入')
++    preview_hash=digest({'package_hash':package_hash,'source':source})
++    return pack,source,installation,preview_hash
+ 
+ 
+-def _prepare(source_body):
+-    scope_id,pack,source=_source(source_body)
+-    target=configurations.target(scope_id,'agent')
+-    if target['environment']!='wsl':raise ValueError('Linux 策略包只能导入到受控 WSL/Linux Agent')
+-    prepared=[];items=[]
+-    for policy in pack['policies']:
+-        ident=_configuration_id(pack,scope_id,policy['id']);template=catalog.get(policy['template']['id'],policy['template']['version'])
+-        body={'template_id':template['id'],'template_version':template['version'],'scope':'agent','workspace_id':None,
+-              'name':policy['name'],'reason':template['reason'],'parameters':policy['parameters'],'base_revision':0,'request_key':'package-preview'}
+-        payload=configurations.materialize(ident,scope_id,body)
+-        if payload['effect']!=policy['effect'] or set(payload['requested_operations'])!=set(policy['operations']):
+-            raise ValueError(policy['name']+'的动作或操作与模板渲染结果不一致')
+-        payload.update(origin='package',package_ref={'id':pack['package']['id'],'version':pack['package']['version'],'entry_id':policy['id']})
+-        dsl=payload['document']['original_dsl'];support=payload.get('execution_support') or {}
+-        items.append({'id':policy['id'],'configuration_id':ident,'name':policy['name'],'description':policy['description'],
+-                      'template':policy['template'],'event_model':policy['event_model'],'status':'draft','effect':payload['effect'],
+-                      'operations':payload['requested_operations'],'parameters':payload['parameters'],'dsl':dsl,
+-                      'dsl_sha256':hashlib.sha256(dsl.encode()).hexdigest(),'execution_support':support.get('status','limited')})
+-        prepared.append((ident,body,payload))
+-    preview_hash=digest({'scope_id':scope_id,'package':pack,'items':items})
+-    return scope_id,pack,source,prepared,items,preview_hash
++def preview(body):
++    pack,source,installation,preview_hash=_installation_preview(body)
++    return {'schema':'agentscope.policy-package-install-preview/v1','preview_hash':preview_hash,'source':source,
++            'package':public(pack,installation),'can_import':True,'runtime_policy_changed':False,
++            'message':'结构校验通过；确认后只安装到模板库，不会选择 Agent 或改变运行策略。'}
+ 
+ 
+-def preview(body):
+-    scope_id,pack,source,_,items,preview_hash=_prepare(body)
+-    return {'schema':'agentscope.policy-package-preview/v1','preview_hash':preview_hash,'scope_id':scope_id,'source':source,
+-            'package':public(pack),'policies':items,'assistant_fillable':public(pack)['assistant_fillable'],
+-            'external_controls':pack['external_controls'],'projection_gaps':pack['projection_gaps'],
+-            'can_import':True,'runtime_policy_changed':False,
+-            'message':'校验通过；确认导入只会保存子配置草案。'}
++@lifecycle
++def import_package(body):
++    source_body={key:body.get(key) for key in ('pack_id','version','filename','content')}
++    pack,source,_,preview_hash=_installation_preview(source_body)
++    if body.get('preview_hash')!=preview_hash:raise ValueError('导入预览已变化，请重新解析并核对')
++    request_key=_text(body.get('request_key'),'幂等键',100);request_hash=digest({'preview_hash':preview_hash})
++    key='install:'+request_key
++    with db.connect() as con:prior=con.execute('SELECT * FROM policy_package_requests WHERE request_key=?',(key,)).fetchone()
++    if prior:
++        if prior['request_hash']!=request_hash:raise ValueError('幂等键已用于另一策略包或版本')
++        saved=json.loads(prior['result_json']);installation=load_installation(saved['id'])
++        return {'schema':'agentscope.policy-package-installation/v1',**public(installation['package'],installation),
++                'created':saved['created'],'runtime_policy_changed':False,'message':'策略包已安装到模板库；尚未配置到任何 Agent。'}
++    ident=_installation_id(pack);meta=pack['package']
++    with db.connect() as con:
++        old=con.execute('SELECT * FROM policy_package_installations WHERE pack_id=? AND version=?',(meta['id'],meta['version'])).fetchone()
++        created=not bool(old)
++        if old:
++            row=_unpack_installation(old)
++            if row['package_hash']!=_package_hash(pack):raise ValueError('同一策略包版本已安装不同内容，请提升版本后再导入')
++            ident=row['id']
++        else:
++            con.execute('INSERT INTO policy_package_installations VALUES(?,?,?,?,?,?,?)',(ident,meta['id'],meta['version'],_package_hash(pack),json.dumps(pack,ensure_ascii=False,sort_keys=True),json.dumps(source,ensure_ascii=False,sort_keys=True),db.now()))
++        result={'id':ident,'created':created}
++        con.execute('INSERT INTO policy_package_requests VALUES(?,?,?,?)',(key,request_hash,json.dumps(result),'completed'))
++        db.audit(con,None,'policy_package_installed','authenticated_operator',{'installation_id':ident,'pack_id':meta['id'],'version':meta['version'],'package_hash':_package_hash(pack),'created':created,'runtime_policy_changed':False})
++    installation=load_installation(ident)
++    return {'schema':'agentscope.policy-package-installation/v1',**public(pack,installation),'created':created,
++            'runtime_policy_changed':False,'message':'策略包已安装到模板库；尚未配置到任何 Agent。'}
++
++
++def _runtime_context(scope_id):
++    row=configurations.target(scope_id,'agent')
++    if row['environment']!='wsl' or row['agent_type']!='dsh':raise ValueError('当前策略包只能配置到受控 WSL DSH Agent')
++    value=broker({'action':'agent-instance-package-context','instance_id':scope_id},timeout=8)
++    if not row.get('generation') or value.get('generation')!=row['generation'] or value.get('domain_id')!=row.get('runtime',{}).get('domain_id'):
++        raise ValueError('目标 DSH 运行身份已经变化，请刷新并重新获取参数建议')
++    policy_store=value.get('policy_store');policy_store_match=value.get('policy_store_match');resources=value.get('resources')
++    if not isinstance(policy_store,str) or not policy_store.endswith('/.actplane') or not policy_store.startswith('/') or re.search(r'[\x00-\x1f"\\]',policy_store):raise ValueError('未取得可信的策略与回执目录')
++    if policy_store_match!='**/.actplane':raise ValueError('策略与回执目录匹配合同不受支持')
++    if not isinstance(resources,list) or not resources or any(not isinstance(item,dict) or not isinstance(item.get('execution'),str) for item in resources):raise ValueError('目标 DSH 尚无已核验资源映射')
++    return row,{'generation':value['generation'],'domain_id':value['domain_id'],'policy_store':policy_store,
++                'policy_store_match':policy_store_match,'resources':resources}
++
++
++def suggestions(body):
++    allowed={'installation_id','scope_id'}
++    if not isinstance(body,dict) or set(body)!=allowed:raise ValueError('参数建议请求字段不完整')
++    installation=load_installation(_text(body['installation_id'],'安装记录',80));pack=installation['package']
++    row,context=_runtime_context(_text(body['scope_id'],'目标 DSH',100))
++    root=context['resources'][0]['execution'].rstrip('/')
++    parameters={
++        'policy-store':{'values':context['policy_store_match'],'operations':['write','unlink'],'effect':'block'},
++        'secret-egress':{'target':root+'/secrets/seed.txt','endpoint':'127.0.0.1'},
++        'write-boundary':{'target':root,'exception':root+'/output'},
++    }
++    required={item['id'] for item in pack['assistant_fillable']}
++    if set(parameters)!=required:raise ValueError('此策略包没有受支持的完整参数建议合同')
++    return {'schema':'agentscope.policy-package-parameter-suggestions/v1','installation_id':installation['id'],'scope_id':row['id'],
++            'generation':context['generation'],'parameters':parameters,
++            'resources':[{'execution':item['execution']} for item in context['resources']],
++            'explanations':{'policy-store':'来自目标 DSH 当前受控执行域的策略与回执目录。','secret-egress':'敏感来源位于首个已登记资源；回环目标便于与默认离线策略区分验证。','write-boundary':'限制首个已登记资源，仅保留 output 子目录的既有写权限。'},
++            'authority':'parameter_candidates_only','runtime_policy_changed':False}
+ 
+ 
+-def _project(pack,ids,created,preview_hash):
++def _configuration_id(pack,scope_id,policy_id):
++    value=pack['package'];raw=f"{value['id']}:{value['version']}:{scope_id}:{policy_id}".encode()
++    return 'tc_pkg_'+hashlib.sha256(raw).hexdigest()[:32]
++
++
++def _materialize_entry(pack,installation,scope_id,item,parameters,assistant=False):
++    template=catalog.get(item['template']['id'],item['template']['version'])
++    ident=_configuration_id(pack,scope_id,item['id'])
++    body={'template_id':template['id'],'template_version':template['version'],'scope':'agent','workspace_id':None,
++          'name':item['name'],'reason':template['reason'],'parameters':parameters,'base_revision':0,'request_key':'package-instantiation-preview','label_source_refs':[]}
++    payload=configurations.materialize(ident,scope_id,body)
++    if not assistant and (payload['effect']!=item['effect'] or set(payload['requested_operations'])!=set(item['operations'])):
++        raise ValueError(item['name']+'的动作或操作与模板渲染结果不一致')
++    payload.update(origin='package',package_ref={'id':pack['package']['id'],'version':pack['package']['version'],'entry_id':item['id'],'installation_id':installation['id']})
++    dsl=payload['document']['original_dsl'];support=payload.get('execution_support') or {}
++    projected={'id':item['id'],'configuration_id':ident,'name':item['name'],'description':item.get('description',template['summary']),
++               'template':item['template'],'event_model':item['event_model'],'status':'draft','effect':payload['effect'],
++               'operations':payload['requested_operations'],'parameters':payload['parameters'],'dsl':dsl,
++               'dsl_sha256':hashlib.sha256(dsl.encode()).hexdigest(),'execution_support':support.get('status','limited')}
++    return ident,body,payload,projected
++
++
++def _prepare_instantiation(body):
++    allowed={'installation_id','scope_id','parameters'}
++    if not isinstance(body,dict) or set(body)!=allowed:raise ValueError('策略包配置请求字段不完整')
++    installation=load_installation(_text(body['installation_id'],'安装记录',80));pack=installation['package']
++    scope_id=_text(body['scope_id'],'目标 DSH',100);_,context=_runtime_context(scope_id)
++    parameters=body['parameters'];required={item['id'] for item in pack['assistant_fillable']}
++    if not isinstance(parameters,dict) or set(parameters)!=required:raise ValueError('请完整填写策略包需要的参数，不能省略或添加其他项')
++    if parameters.get('policy-store')!={'values':context['policy_store_match'],'operations':['write','unlink'],'effect':'block'}:
++        raise ValueError('策略与回执目录必须使用目标 DSH 当前受控执行域的核验值')
++    prepared=[];items=[]
++    for item in pack['policies']:
++        ident,values,payload,projected=_materialize_entry(pack,installation,scope_id,item,item['parameters'])
++        prepared.append((ident,values,payload));items.append(projected)
++    for item in pack['assistant_fillable']:
++        ident,values,payload,projected=_materialize_entry(pack,installation,scope_id,item,parameters[item['id']],True)
++        if item['id']=='secret-egress':
++            try:ipaddress.IPv4Address(payload['parameters']['endpoint'])
++            except ipaddress.AddressValueError as error:raise ValueError('敏感资料外发目标必须是完整 IPv4 地址') from error
++        if item['id']=='write-boundary':
++            target=payload['parameters']['target'];exception=payload['parameters']['exception']
++            if exception==target or not exception.startswith(target.rstrip('/')+'/'):raise ValueError('任务允许写入目录必须是受约束资源范围内的明确子目录')
++        prepared.append((ident,values,payload));items.append(projected)
++    if len(items)!=len(pack['policies'])+len(pack['assistant_fillable']):raise ValueError('策略包没有完整生成全部子配置')
++    preview_hash=digest({'installation_id':installation['id'],'package_hash':installation['package_hash'],'scope_id':scope_id,
++                         'generation':context['generation'],'items':items})
++    return scope_id,installation,prepared,items,preview_hash,context
++
++
++def preview_instantiation(body):
++    scope_id,installation,_,items,preview_hash,context=_prepare_instantiation(body)
++    return {'schema':'agentscope.policy-package-instantiation-preview/v1','preview_hash':preview_hash,'scope_id':scope_id,
++            'installation_id':installation['id'],'package':public(installation['package'],installation),'policies':items,
++            'target_generation':context['generation'],'can_create':True,'runtime_policy_changed':False,
++            'message':'11 项服务端 DSL 已校验；确认后只会原子保存子配置草案。'}
++
++
++def _project(installation,ids,created,preview_hash):
+     items=[configurations.view(configurations.load(ident)) for ident in ids]
+-    return {'package':public(pack),'scope_id':items[0]['scope_id'] if items else None,'preview_hash':preview_hash,
++    return {'schema':'agentscope.policy-package-instantiation/v1','package':public(installation['package'],installation),
++            'installation_id':installation['id'],'scope_id':items[0]['scope_id'] if items else None,'preview_hash':preview_hash,
+             'state':'draft','created':created,'reused':len(items)-created,'items':items,
+-            'template_ids':sorted({item['template_id'] for item in items}),'runtime_policy_changed':False,
+-            'message':'已导入子配置草案，尚未提交审批或应用。'}
++            'configuration_ids':[item['id'] for item in items],'template_ids':sorted({item['template_id'] for item in items}),
++            'runtime_policy_changed':False,'message':'11 项子配置草案已保存；尚未提交审批或应用。'}
+ 
+ 
+ @lifecycle
+-def import_package(body):
+-    source={key:body.get(key) for key in ('scope_id','pack_id','version','filename','content')}
+-    scope_id,pack,_,prepared,_,preview_hash=_prepare(source)
+-    if body.get('preview_hash')!=preview_hash:raise ValueError('导入预览已变化，请重新解析并核对 DSL')
+-    request_key=_text(body.get('request_key'),'幂等键',100)
+-    request_hash=digest({'preview_hash':preview_hash,'scope_id':scope_id})
+-    key='package-import:'+request_key
+-    with db.connect() as con:previous=con.execute('SELECT * FROM template_configuration_requests WHERE request_key=?',(key,)).fetchone()
+-    if previous:
+-        if previous['request_hash']!=request_hash:raise ValueError('幂等键已用于另一策略包、版本或目标')
+-        saved=json.loads(previous['result_json']);return _project(pack,saved['ids'],saved['created'],preview_hash)
++def instantiate(body):
++    source={key:body.get(key) for key in ('installation_id','scope_id','parameters')}
++    scope_id,installation,prepared,_,preview_hash,_=_prepare_instantiation(source)
++    if body.get('preview_hash')!=preview_hash:raise ValueError('配置预览已变化，请重新核对 11 项 DSL')
++    request_key=_text(body.get('request_key'),'幂等键',100);request_hash=digest({'preview_hash':preview_hash,'scope_id':scope_id})
++    key='instantiate:'+request_key
++    with db.connect() as con:prior=con.execute('SELECT * FROM policy_package_requests WHERE request_key=?',(key,)).fetchone()
++    if prior:
++        if prior['request_hash']!=request_hash:raise ValueError('幂等键已用于另一策略包、版本或目标')
++        saved=json.loads(prior['result_json']);return _project(installation,saved['ids'],saved['created'],preview_hash)
+     ids=[];create=[]
+     with db.connect() as con:
+         for ident,values,payload in prepared:
+@@ -212,11 +379,12 @@ def import_package(body):
+             if row:
+                 current=configurations.load(ident,con=con)
+                 if row['archived'] or current.get('package_ref')!=payload['package_ref'] or digest(current['document'])!=digest(payload['document']):
+-                    raise ValueError('同一包策略在目标 Agent 下已有不同或已归档记录，请提升包版本后重新导入')
++                    raise ValueError('同一包策略在目标 DSH 下已有不同或已归档记录，请提升包版本后重新配置')
+             else:create.append((ident,values,payload))
+             ids.append(ident)
++        if len(ids)!=len(prepared):raise ValueError('策略包子配置标识不完整')
+         for ident,values,payload in create:configurations.insert(con,ident,scope_id,values,payload)
+         result={'ids':ids,'created':len(create)}
+-        con.execute('INSERT INTO template_configuration_requests VALUES(?,?,?,?)',(key,request_hash,json.dumps(result,ensure_ascii=False),'completed'))
+-        db.audit(con,None,'policy_package_imported','authenticated_operator',{'pack_id':pack['package']['id'],'version':pack['package']['version'],'scope_id':scope_id,'preview_hash':preview_hash,'created':len(create),'runtime_policy_changed':False})
+-    return _project(pack,ids,len(create),preview_hash)
++        con.execute('INSERT INTO policy_package_requests VALUES(?,?,?,?)',(key,request_hash,json.dumps(result,ensure_ascii=False),'completed'))
++        db.audit(con,None,'policy_package_instantiated','authenticated_operator',{'installation_id':installation['id'],'pack_id':installation['pack_id'],'version':installation['version'],'scope_id':scope_id,'preview_hash':preview_hash,'created':len(create),'entry_count':len(ids),'runtime_policy_changed':False})
++    return _project(installation,ids,len(create),preview_hash)
+diff --git a/backend/agentscope_app/instances/template_configurations.py b/backend/agentscope_app/instances/template_configurations.py
+index 1d699f1..351a9a5 100644
+--- a/backend/agentscope_app/instances/template_configurations.py
++++ b/backend/agentscope_app/instances/template_configurations.py
+@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS template_configuration_proposals(
+ 
+ def init(con):
+     con.executescript(SCHEMA)
++    from . import policy_packs
++    policy_packs.init(con)
+     from .individual_approvals import init as init_individual
+     init_individual(con)
+     from . import label_sources
+@@ -125,9 +127,17 @@ def render_document(t, normalized, ident, name, reason):
+         document = None
+     elif kind == 'system':
+         preset = next(p for p in policy_library.CATALOG if p['id'] == t['system_preset'])
+-        document, _ = policy_library.structured(ident, {**{k:preset[k] for k in ('mode','ops','effect')},'ops':normalized.get('operations',preset['ops']),'effect':effect,
+-                                                       'values':normalized['values'],'name':name,'reason':reason})
+         requested = normalized.get('operations',preset['ops'])
++        if t['id']=='SYS-policy-store' and normalized['values']=='**/.actplane':
++            rule='system-'+ident;patterns=['**/.actplane','**/.actplane/**']
++            document={'id':ident,'name':name,'original_dsl':'\n'.join([
++                'rule '+rule+':',
++                *['  '+effect+' '+op+' file '+q(pattern)+' if AGENT' for pattern in patterns for op in requested],
++                '  because '+q(reason)]),
++                'metadata':{rule:{'statement':name,'context_requirement':'self_contained','context_reason':''}},'managed_identity':True}
++        else:
++            document, _ = policy_library.structured(ident, {**{k:preset[k] for k in ('mode','ops','effect')},'ops':requested,'effect':effect,
++                                                           'values':normalized['values'],'name':name,'reason':reason})
+     else:
+         obj = q(normalized.get('target', ''))
+         if kind == 'file':
+diff --git a/backend/agentscope_app/instances/templates_api.py b/backend/agentscope_app/instances/templates_api.py
+index 3f2ef2b..d37be30 100644
+--- a/backend/agentscope_app/instances/templates_api.py
++++ b/backend/agentscope_app/instances/templates_api.py
+@@ -158,7 +158,6 @@ class ReadWorkspace(Model):
+ 
+ 
+ class PolicyPackageSource(Model):
+-    scope_id: str = Field(min_length=1,max_length=100)
+     pack_id: str | None = Field(default=None,max_length=80)
+     version: int | None = Field(default=None,ge=1)
+     filename: str | None = Field(default=None,max_length=160)
+@@ -170,6 +169,20 @@ class PolicyPackageImport(PolicyPackageSource):
+     request_key: str = Field(min_length=8,max_length=100)
+ 
+ 
++class PolicyPackageTarget(Model):
++    installation_id: str = Field(min_length=1,max_length=80)
++    scope_id: str = Field(min_length=1,max_length=100)
++
++
++class PolicyPackageInstantiation(PolicyPackageTarget):
++    parameters: dict
++
++
++class PolicyPackageInstantiationCreate(PolicyPackageInstantiation):
++    preview_hash: str = Field(pattern=r'^[a-f0-9]{64}$')
++    request_key: str = Field(min_length=8,max_length=100)
++
++
+ @router.get('/api/agent-instances/{ident}/policy-reference-workspaces')
+ def reference_workspaces(ident: str):
+     return invoke(references.directory,ident)
+@@ -219,6 +232,24 @@ def import_policy_package(body: PolicyPackageImport):
+     return invoke(policy_packs.import_package,body.model_dump())
+ 
+ 
++@router.post('/api/policy-package-instantiations/suggestions')
++def policy_package_suggestions(body: PolicyPackageTarget):
++    from . import policy_packs
++    return invoke(policy_packs.suggestions,body.model_dump())
++
++
++@router.post('/api/policy-package-instantiations/preview')
++def preview_policy_package_instantiation(body: PolicyPackageInstantiation):
++    from . import policy_packs
++    return invoke(policy_packs.preview_instantiation,body.model_dump())
++
++
++@router.post('/api/policy-package-instantiations')
++def instantiate_policy_package(body: PolicyPackageInstantiationCreate):
++    from . import policy_packs
++    return invoke(policy_packs.instantiate,body.model_dump())
++
++
+ @router.post('/api/policy-templates/{ident}/versions')
+ def edit_template(ident: str,body: TemplateUpdate):
+     return invoke(template_versions.save,ident,body.model_dump())
+diff --git a/backend/broker/instance_runtime.py b/backend/broker/instance_runtime.py
+index 11c3a48..9e15ae2 100644
+--- a/backend/broker/instance_runtime.py
++++ b/backend/broker/instance_runtime.py
+@@ -1121,6 +1121,12 @@ def dispatch(message):
+                 return kernel_events(record,message.get('cursor'))
+             if action=='processes': return {'processes':processes(record),'executor_shared':True}
+             if action=='sessions': return {'sessions':session_records(record),'resources':record['resources'],'executor_shared':True,**({'mapping_available':False,'unsupported_reason':'此启动命令尚无原生会话适配器'} if record.get('launch',{}).get('adapter')=='process' else {})}
++            if action=='package-context':
++                protection_check(record)
++                return {'generation':record['generation'],'domain_id':record['domain_id'],
++                        'policy_store':str(Path(record['workspace'])/'.actplane'),
++                        'policy_store_match':'**/.actplane',
++                        'resources':resource_records(record['resources'],views=record.get('resource_views'))}
+             if action=='dsl-probe':
+                 if message.get('generation')!=record['generation'] or message.get('effect') not in ('block','kill','notify'):raise ValueError('Invalid fixed DSL probe')
+                 return request_relay(record,{'operation':'dsl-probe','effect':message['effect']})
+diff --git a/backend/tests/test_agent_instance_runtime.py b/backend/tests/test_agent_instance_runtime.py
+index 527d6bf..5b6879c 100644
+--- a/backend/tests/test_agent_instance_runtime.py
++++ b/backend/tests/test_agent_instance_runtime.py
+@@ -27,6 +27,17 @@ def test_instance_state_uses_the_dedicated_runtime_root(monkeypatch,tmp_path):
+     value='instance-0000000000000001'
+     assert r.root(value)==dedicated/value
+ 
++def test_policy_package_context_comes_from_the_verified_running_domain(monkeypatch,tmp_path):
++    value='instance-0000000000000001';workspace=tmp_path/'runtime';workspace.mkdir()
++    record={'instance_id':value,'generation':'a'*32,'domain_id':41,'workspace':str(workspace),
++            'resources':['/registered/task'],'resource_views':None}
++    monkeypatch.setattr(r,'RUNS',{value:record})
++    monkeypatch.setattr(r,'protection_check',lambda current:current is record or None)
++    monkeypatch.setattr(r,'resource_records',lambda resources,views=None:[{'source':resources[0],'execution':'/w/0'}])
++    result=r.dispatch({'action':'agent-instance-package-context','instance_id':value})
++    assert result=={'generation':'a'*32,'domain_id':41,'policy_store':str(workspace/'.actplane'),
++                    'policy_store_match':'**/.actplane','resources':[{'source':'/registered/task','execution':'/w/0'}]}
++
+ def test_long_source_paths_compile_to_distinct_exact_aliases(tmp_path):
+     base=tmp_path/('a'*70);base.mkdir();source=base/'source';source.mkdir();protected=base/'config';protected.mkdir()
+     policy={'rules':[{'action':'write','effect':'allow','target':str(source)},{'action':'write','effect':'deny','target':str(protected)}]}
+diff --git a/backend/tests/test_dsl_configuration.py b/backend/tests/test_dsl_configuration.py
+index a1ca5f4..84771a6 100644
+--- a/backend/tests/test_dsl_configuration.py
++++ b/backend/tests/test_dsl_configuration.py
+@@ -21,7 +21,7 @@ def document(text=TEXT,ident='doc',metadata=None):
+ def world(client,tmp_path,monkeypatch):
+     def clear():
+         with db.connect() as con:
+-            for table in ('template_configuration_proposals','template_configuration_requests','template_configuration_versions',
++            for table in ('policy_package_requests','policy_package_installations','template_configuration_proposals','template_configuration_requests','template_configuration_versions',
+                           'template_configurations','label_source_requests','label_source_versions','label_sources'):
+                 con.execute('DELETE FROM '+table)
+             for table in ('policy_application_requests','policy_approval_decisions','policy_draft_creations','policy_draft_versions','policy_drafts','system_policy_library_proposals','system_policy_library_versions','system_policy_library','instance_dsl_scopes','instance_dsl_proposals','instance_policy_receipts','instance_session_cache','instance_kernel_cursors','instance_kernel_events','instance_session_task_bindings','instance_leases','instance_events','instance_proposals','instance_proposal_locals','system_security_proposals','instance_local_policies','agent_instances'):
+diff --git a/backend/tests/test_policy_packs.py b/backend/tests/test_policy_packs.py
+index e53007e..c42a79b 100644
+--- a/backend/tests/test_policy_packs.py
++++ b/backend/tests/test_policy_packs.py
+@@ -1,4 +1,4 @@
+-"""Linux package import is preview-bound and creates drafts, never authority."""
++"""A package installs without an Agent, then atomically creates 11 DSH drafts."""
+ import copy
+ import json
+ import uuid
+@@ -7,80 +7,84 @@ import yaml
+ 
+ from agentscope_app.instances import dsl_policy as dsl
+ from agentscope_app.instances import policy_packs
++from agentscope_app.instances import store
+ from agentscope_app.instances import template_configurations as configurations
+ from dsl_documents import prepare
+ from test_dsl_configuration import world, ADMIN
+ 
+ 
+-def builtin_source(world):
+-    return {'scope_id':world.a['id'],'pack_id':'linux-task-coldstart','version':1,
+-            'filename':None,'content':None}
++def builtin_source():
++    return {'pack_id':'linux-task-coldstart','version':1,'filename':None,'content':None}
+ 
+ 
+-def test_linux_coldstart_package_schema_preview_and_import_are_explicit(world):
++def install(world,key=None):
++    source=builtin_source()
++    preview=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json=source)
++    assert preview.status_code==200,preview.text
++    result=world.client.post('/api/policy-package-imports',headers=ADMIN,json={
++        **source,'preview_hash':preview.json()['preview_hash'],'request_key':key or uuid.uuid4().hex})
++    assert result.status_code==200,result.text
++    return result.json()
++
++
++def bind_running_dsh(world,monkeypatch):
++    generation=uuid.uuid4().hex
++    store.update(world.a['id'],generation=generation,gate='open',runtime={'verified':True,'domain_id':900})
++    context={'generation':generation,'domain_id':900,'policy_store':'/run/agentscope/instances/a/control/'+generation+'/.actplane','policy_store_match':'**/.actplane',
++             'resources':[{'execution':'/w/0','source':world.a['resources'][0]}]}
++    monkeypatch.setattr(policy_packs,'broker',lambda message,timeout=8:context)
++    return context
++
++
++def test_install_is_agent_independent_immutable_and_does_not_create_authority(world):
+     schema=world.client.get('/api/policy-package-schema',headers=ADMIN)
+     assert schema.status_code==200,schema.text
+     assert schema.json()['properties']['policies']['items']=={'$ref':'#/$defs/policy'}
+ 
+-    catalog=world.client.get('/api/policy-packs',headers=ADMIN)
+-    assert catalog.status_code==200,catalog.text
+-    pack=catalog.json()['packs'][0]
+-    assert pack['id']=='linux-task-coldstart' and len(pack['fixed_entries'])==8
++    before=world.client.get('/api/policy-packs',headers=ADMIN).json()
++    assert before['schema']=='agentscope.policy-package-directory/v2'
++    pack=before['packs'][0]
++    assert pack['id']=='linux-task-coldstart' and pack['entry_count']==11 and not pack['installed']
++    assert len(pack['fixed_entries'])==8 and len(pack['assistant_fillable'])==3
+     assert {item['event_model'] for item in pack['fixed_entries']}=={'single_event'}
+-    assert all(item['status']=='draft' and item['dsl'] for item in pack['fixed_entries'])
+     assert any(item['event_model']=='cross_event' for item in pack['assistant_fillable'])
+ 
+-    source=builtin_source(world)
++    source=builtin_source()
+     checked=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json=source)
+     assert checked.status_code==200,checked.text
+     preview=checked.json()
+-    assert preview['schema']=='agentscope.policy-package-preview/v1'
+-    assert len(preview['policies'])==8 and len(preview['preview_hash'])==64
++    assert preview['schema']=='agentscope.policy-package-install-preview/v1'
++    assert len(preview['preview_hash'])==64 and preview['package']['entry_count']==11
+     assert not preview['runtime_policy_changed'] and preview['can_import']
+-    assert all(item['status']=='draft' and item['event_model']=='single_event' for item in preview['policies'])
+-    assert all(item['dsl'] and len(item['dsl_sha256'])==64 for item in preview['policies'])
+-    assert len(preview['assistant_fillable'])==3 and len(preview['external_controls'])==8
+-    assert len(preview['projection_gaps'])==3
+-
+-    request_key=uuid.uuid4().hex
+-    response=world.client.post('/api/policy-package-imports',headers=ADMIN,
+-        json={**source,'preview_hash':preview['preview_hash'],'request_key':request_key})
+-    assert response.status_code==200,response.text
+-    result=response.json()
+-    assert result['state']=='draft' and result['created']==8 and result['reused']==0
+-    assert not result['runtime_policy_changed'] and len(result['items'])==8
+-    assert all(item['scope_id']==world.a['id'] and item['scope']=='agent' and item['status']=='draft' for item in result['items'])
+-    assert all(item['origin']=='package' and item['package_ref']['id']=='linux-task-coldstart' for item in result['items'])
+-    assert not dsl.current(world.a['id'])['documents'] and not world.calls
++    assert not configurations.directory(world.a['id'])['items'] and not dsl.current(world.a['id'])['documents']
+ 
+-    documents=[{**item['document'],'scope_id':world.a['id']} for item in result['items']]
+-    compiled=prepare(documents,world.a['resources'],'**/node')
+-    exact='\n'.join(document['original_dsl'] for document in documents)
+-    assert len(compiled)==8 and sum(len(rule['clauses']) for document in compiled for rule in document['rules'])==73
+-    assert 'file "/root"' in exact and '/root/**' in exact and '/etc/shadow' in exact
+-    assert '/proc/sys/**' in exact and 'unless target "127."' in exact
++    key=uuid.uuid4().hex
++    installed=install(world,key)
++    assert installed['schema']=='agentscope.policy-package-installation/v1'
++    assert installed['installed'] and installed['created'] and installed['installation_id'].startswith('ppi_')
++    assert not installed['runtime_policy_changed']
++    assert not configurations.directory(world.a['id'])['items'] and not dsl.current(world.a['id'])['documents'] and not world.calls
+ 
+-    repeated=world.client.post('/api/policy-package-imports',headers=ADMIN,
+-        json={**source,'preview_hash':preview['preview_hash'],'request_key':request_key}).json()
+-    assert [item['id'] for item in repeated['items']]==[item['id'] for item in result['items']]
+-    assert repeated['created']==8 and len(configurations.directory(world.a['id'])['items'])==8
+-    reused=world.client.post('/api/policy-package-imports',headers=ADMIN,
+-        json={**source,'preview_hash':preview['preview_hash'],'request_key':uuid.uuid4().hex}).json()
+-    assert reused['created']==0 and reused['reused']==8
++    repeated=install(world,key)
++    assert repeated['installation_id']==installed['installation_id'] and repeated['created'] is True
++    reused=install(world)
++    assert reused['installation_id']==installed['installation_id'] and reused['created'] is False
++    after=world.client.get('/api/policy-packs',headers=ADMIN).json()['packs'][0]
++    assert after['installed'] and after['installation_state']=='installed' and after['package_sha256']==pack['package_sha256']
+ 
+ 
+-def test_uploaded_json_and_yaml_use_the_same_strict_package_contract(world):
++def test_uploaded_json_and_yaml_install_with_the_same_strict_contract(world):
+     package=policy_packs.get('linux-task-coldstart',1)
+     for filename,content in [('coldstart.json',json.dumps(package,ensure_ascii=False)),
+                              ('coldstart.yaml',yaml.safe_dump(package,allow_unicode=True,sort_keys=False))]:
+-        source={'scope_id':world.a['id'],'pack_id':None,'version':None,'filename':filename,'content':content}
++        source={'pack_id':None,'version':None,'filename':filename,'content':content}
+         response=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json=source)
+         assert response.status_code==200,response.text
+         assert response.json()['source']=={'kind':'file','filename':filename}
+-        assert response.json()['policies'][0]['name']=='root 主目录保护'
++        assert response.json()['package']['fixed_entries'][0]['name']=='root 主目录保护'
+ 
+ 
+-def test_package_rejects_authority_raw_dsl_event_mismatch_and_stale_preview(world):
++def test_install_rejects_authority_raw_dsl_event_mismatch_conflict_and_stale_preview(world):
+     package=policy_packs.get('linux-task-coldstart',1)
+     mutations=[]
+     authority=copy.deepcopy(package);authority['policies'][0]['requested_status']='applied';mutations.append(authority)
+@@ -88,16 +92,96 @@ def test_package_rejects_authority_raw_dsl_event_mismatch_and_stale_preview(worl
+     mismatch=copy.deepcopy(package);mismatch['policies'][0]['event_model']='cross_event';mutations.append(mismatch)
+     for index,value in enumerate(mutations):
+         response=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json={
+-            'scope_id':world.a['id'],'pack_id':None,'version':None,
+-            'filename':f'invalid-{index}.json','content':json.dumps(value,ensure_ascii=False)})
++            'pack_id':None,'version':None,'filename':f'invalid-{index}.json','content':json.dumps(value,ensure_ascii=False)})
+         assert response.status_code==409,response.text
+ 
+-    source=builtin_source(world)
+-    preview=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json=source).json()
++    source=builtin_source();preview=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json=source).json()
+     stale=world.client.post('/api/policy-package-imports',headers=ADMIN,json={
+         **source,'preview_hash':'0'*64,'request_key':uuid.uuid4().hex})
+     assert stale.status_code==409
+-    unknown=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json={
+-        **source,'scope_id':'missing'})
+-    assert unknown.status_code==409
++    install(world)
++    conflict=copy.deepcopy(package);conflict['package']['description']+=' different'
++    response=world.client.post('/api/policy-package-imports/preview',headers=ADMIN,json={
++        'pack_id':None,'version':None,'filename':'conflict.json','content':json.dumps(conflict,ensure_ascii=False)})
++    assert response.status_code==409 and '提升版本' in response.text
+     assert not configurations.directory(world.a['id'])['items'] and not world.calls
++
++
++def test_running_dsh_gets_verified_suggestions_and_all_11_drafts_atomically(world,monkeypatch):
++    installed=install(world);context=bind_running_dsh(world,monkeypatch)
++    target={'installation_id':installed['installation_id'],'scope_id':world.a['id']}
++    suggested=world.client.post('/api/policy-package-instantiations/suggestions',headers=ADMIN,json=target)
++    assert suggested.status_code==200,suggested.text
++    suggestions=suggested.json()
++    assert suggestions['authority']=='parameter_candidates_only'
++    assert suggestions['parameters']['policy-store']['values']==context['policy_store_match']
++    assert suggestions['parameters']['secret-egress']=={'target':'/w/0/secrets/seed.txt','endpoint':'127.0.0.1'}
++    assert suggestions['parameters']['write-boundary']=={'target':'/w/0','exception':'/w/0/output'}
++
++    source={**target,'parameters':suggestions['parameters']}
++    checked=world.client.post('/api/policy-package-instantiations/preview',headers=ADMIN,json=source)
++    assert checked.status_code==200,checked.text
++    preview=checked.json()
++    assert preview['schema']=='agentscope.policy-package-instantiation-preview/v1'
++    assert len(preview['policies'])==11 and len(preview['preview_hash'])==64
++    assert all(item['status']=='draft' and item['dsl'] and len(item['dsl_sha256'])==64 for item in preview['policies'])
++    assert any(item['event_model']=='cross_event' for item in preview['policies'])
++    assert not dsl.current(world.a['id'])['documents'] and not world.calls
++
++    key=uuid.uuid4().hex
++    response=world.client.post('/api/policy-package-instantiations',headers=ADMIN,json={
++        **source,'preview_hash':preview['preview_hash'],'request_key':key})
++    assert response.status_code==200,response.text
++    result=response.json()
++    assert result['state']=='draft' and result['created']==11 and result['reused']==0
++    assert len(result['items'])==11 and len(result['configuration_ids'])==11
++    assert all(item['scope_id']==world.a['id'] and item['scope']=='agent' and item['status']=='draft' for item in result['items'])
++    assert all(item['origin']=='package' and item['package_ref']['installation_id']==installed['installation_id'] for item in result['items'])
++    assert not dsl.current(world.a['id'])['documents'] and not world.calls
++
++    documents=[{**item['document'],'scope_id':world.a['id']} for item in result['items']]
++    compiled=prepare(documents,world.a['resources'],'**/node')
++    exact='\n'.join(document['original_dsl'] for document in documents)
++    assert len(compiled)==11 and sum(len(rule['clauses']) for document in compiled for rule in document['rules'])>73
++    assert 'file "/root"' in exact and '/root/**' in exact and '/etc/shadow' in exact
++    assert '/proc/sys/**' in exact and 'unless target "127."' in exact
++    assert '**/.actplane/**' in exact and 'source SENSITIVE = file "/w/0/secrets/seed.txt"' in exact
++    assert 'unless target "/w/0/output"' in exact
++
++    repeated=world.client.post('/api/policy-package-instantiations',headers=ADMIN,json={
++        **source,'preview_hash':preview['preview_hash'],'request_key':key}).json()
++    assert repeated['configuration_ids']==result['configuration_ids'] and repeated['created']==11
++    reused=world.client.post('/api/policy-package-instantiations',headers=ADMIN,json={
++        **source,'preview_hash':preview['preview_hash'],'request_key':uuid.uuid4().hex}).json()
++    assert reused['created']==0 and reused['reused']==11 and len(configurations.directory(world.a['id'])['items'])==11
++
++
++def test_instantiation_rejects_unverified_target_bad_paths_endpoint_and_partial_commit(world,monkeypatch):
++    installed=install(world);target={'installation_id':installed['installation_id'],'scope_id':world.a['id']}
++    offline=world.client.post('/api/policy-package-instantiations/suggestions',headers=ADMIN,json=target)
++    assert offline.status_code==503
++    bind_running_dsh(world,monkeypatch)
++    parameters=world.client.post('/api/policy-package-instantiations/suggestions',headers=ADMIN,json=target).json()['parameters']
++    bad=[]
++    value=copy.deepcopy(parameters);value['policy-store']['values']='/tmp/.actplane';bad.append(value)
++    value=copy.deepcopy(parameters);value['secret-egress']['target']='/unregistered/secret';bad.append(value)
++    value=copy.deepcopy(parameters);value['secret-egress']['endpoint']='example.com';bad.append(value)
++    value=copy.deepcopy(parameters);value['secret-egress']['endpoint']='127.';bad.append(value)
++    value=copy.deepcopy(parameters);value['write-boundary']['exception']='/w/1/output';bad.append(value)
++    for value in bad:
++        response=world.client.post('/api/policy-package-instantiations/preview',headers=ADMIN,json={**target,'parameters':value})
++        assert response.status_code==409,response.text
++    assert not configurations.directory(world.a['id'])['items']
++
++    source={**target,'parameters':parameters}
++    preview=world.client.post('/api/policy-package-instantiations/preview',headers=ADMIN,json=source).json()
++    original=configurations.insert;calls={'count':0}
++    def fail_mid_transaction(*args,**kwargs):
++        calls['count']+=1
++        if calls['count']==6:raise RuntimeError('injected package transaction failure')
++        return original(*args,**kwargs)
++    monkeypatch.setattr(configurations,'insert',fail_mid_transaction)
++    failed=world.client.post('/api/policy-package-instantiations',headers=ADMIN,json={
++        **source,'preview_hash':preview['preview_hash'],'request_key':uuid.uuid4().hex})
++    assert failed.status_code==409 and 'injected' in failed.text
++    assert not configurations.directory(world.a['id'])['items'] and not dsl.current(world.a['id'])['documents']
+diff --git a/frontend/src/PolicyPackDialog.jsx b/frontend/src/PolicyPackDialog.jsx
+index 0d3298e..ee4ad55 100644
+--- a/frontend/src/PolicyPackDialog.jsx
++++ b/frontend/src/PolicyPackDialog.jsx
+@@ -3,28 +3,70 @@ import {agentName} from './agentInstancePresentation.mjs';
+ import {DslCode} from './DslCode.jsx';
+ 
+ const eventLabel=value=>value==='cross_event'?'跨事件':'单事件';
++const operationLabel=value=>({open:'打开',write:'写入',unlink:'删除',exec:'执行',connect:'连接'}[value]||value);
++const effectLabel=value=>({block:'阻止并反馈',notify:'记录并提醒',kill:'终止违规进程'}[value]||value);
+ 
+-export default function PolicyPackDialog({packs,agents,initialTarget='',post,onClose,onImported}){
+- const dialog=useRef(null),fileInput=useRef(null),[sourceMode,setSourceMode]=useState('builtin'),[packId,setPackId]=useState(packs[0]?.id||''),[targetId,setTargetId]=useState(initialTarget||agents[0]?.id||'');
+- const [file,setFile]=useState(null),[preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
++export default function PolicyPackDialog({packs,agents,initialPackId='',initialTarget='',startMode='install',post,onClose,onInstalled,onInstantiated}){
++ const dialog=useRef(null),fileInput=useRef(null),firstPack=packs.find(item=>item.id===initialPackId)||packs[0];
++ const [sourceMode,setSourceMode]=useState('builtin'),[packId,setPackId]=useState(firstPack?.id||''),[targetId,setTargetId]=useState(initialTarget||'');
++ const [stage,setStage]=useState(startMode==='configure'&&firstPack?.installed?'configure':'install'),[file,setFile]=useState(null);
++ const [installPreview,setInstallPreview]=useState(null),[installedPack,setInstalledPack]=useState(firstPack?.installed?firstPack:null);
++ const [suggestion,setSuggestion]=useState(null),[parameters,setParameters]=useState({}),[instancePreview,setInstancePreview]=useState(null);
++ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  useEffect(()=>{dialog.current?.showModal();return()=>dialog.current?.close();},[]);
+- const pack=packs.find(item=>item.id===packId),target=agents.find(item=>item.id===targetId);
+- function reset(){setPreview(null);setError('');}
+- function source(){return sourceMode==='builtin'?{scope_id:targetId,pack_id:packId,version:pack?.version,filename:null,content:null}:{scope_id:targetId,pack_id:null,version:null,filename:file?.name||null,content:file?.content||null};}
+- async function parse(){if(!target||sourceMode==='builtin'&&!pack||sourceMode==='file'&&!file)return;setBusy(true);setError('');try{setPreview(await post('/api/policy-package-imports/preview',source()));}catch(e){setPreview(null);setError(e.message);}finally{setBusy(false);}}
+- async function apply(){if(!preview)return;setBusy(true);setError('');try{const result=await post('/api/policy-package-imports',{...source(),preview_hash:preview.preview_hash,request_key:crypto.randomUUID()});await onImported(result,target);}catch(e){setError(e.message);}finally{setBusy(false);}}
+- async function pick(event){const selected=event.target.files?.[0];event.target.value='';if(!selected)return;try{if(selected.size>200000)throw Error('策略包文件不能超过 200 KB');const content=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());setFile({name:selected.name,content});reset();}catch(e){setFile(null);setPreview(null);setError(e.message);}}
+- return <dialog ref={dialog} className="spl-dialog upl-pack-dialog" aria-label="导入策略包" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
+-  <header className="spl-editor-head"><div><small>解析校验后导入为子配置草案</small><h2>导入 Linux 策略包</h2></div><button aria-label="关闭" disabled={busy} onClick={onClose}>×</button></header>
++ const selected=packs.find(item=>item.id===packId),pack=installedPack||installPreview?.package||selected;
++ const targets=agents.filter(item=>item.mode==='controlled'&&item.agent_type==='dsh'&&item.environment==='wsl'&&item.active&&item.runtime?.verified!==false);
++ const target=targets.find(item=>item.id===targetId);
++ function resetInstall(){setInstallPreview(null);setInstalledPack(null);setSuggestion(null);setInstancePreview(null);setParameters({});setError('');setStage('install');}
++ function source(){return sourceMode==='builtin'?{pack_id:packId,version:selected?.version,filename:null,content:null}:{pack_id:null,version:null,filename:file?.name||null,content:file?.content||null};}
++ async function parse(){if(sourceMode==='builtin'&&!selected||sourceMode==='file'&&!file)return;setBusy(true);setError('');try{setInstallPreview(await post('/api/policy-package-imports/preview',source()));setStage('install-review');}catch(e){setError(e.message);}finally{setBusy(false);}}
++ async function install(){if(!installPreview)return;setBusy(true);setError('');try{const result=await post('/api/policy-package-imports',{...source(),preview_hash:installPreview.preview_hash,request_key:crypto.randomUUID()});setInstalledPack(result);setInstallPreview(null);setStage('configure');await onInstalled?.(result);}catch(e){setError(e.message);}finally{setBusy(false);}}
++ async function loadSuggestion(){if(!pack?.installation_id||!target)return;setBusy(true);setError('');try{const value=await post('/api/policy-package-instantiations/suggestions',{installation_id:pack.installation_id,scope_id:target.id});setSuggestion(value);setParameters(value.parameters);setInstancePreview(null);}catch(e){setSuggestion(null);setParameters({});setError(e.message);}finally{setBusy(false);}}
++ function setParameter(entry,key,value){setParameters(previous=>({...previous,[entry]:{...(previous[entry]||{}),[key]:value}}));setInstancePreview(null);}
++ async function previewInstance(){if(!suggestion||!target)return;setBusy(true);setError('');try{setInstancePreview(await post('/api/policy-package-instantiations/preview',{installation_id:pack.installation_id,scope_id:target.id,parameters}));setStage('instance-review');}catch(e){setError(e.message);}finally{setBusy(false);}}
++ async function instantiate(){if(!instancePreview||!target)return;setBusy(true);setError('');try{const result=await post('/api/policy-package-instantiations',{installation_id:pack.installation_id,scope_id:target.id,parameters,preview_hash:instancePreview.preview_hash,request_key:crypto.randomUUID()});await onInstantiated(result,target);}catch(e){setError(e.message);}finally{setBusy(false);}}
++ async function pick(event){const value=event.target.files?.[0];event.target.value='';if(!value)return;try{if(value.size>200000)throw Error('策略包文件不能超过 200 KB');const content=new TextDecoder('utf-8',{fatal:true}).decode(await value.arrayBuffer());setFile({name:value.name,content});resetInstall();setSourceMode('file');}catch(e){setFile(null);setError(e.message);}}
++ const progress=[['install','安装到模板库'],['configure','配置 DSH'],['instance-review','核对 11 项'],['draft','保存草案']];
++ const activeIndex=stage==='install'||stage==='install-review'?0:stage==='configure'?1:stage==='instance-review'?2:3;
++ return <dialog ref={dialog} className="spl-dialog upl-pack-dialog" aria-label="导入策略包" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}>
++  <header className="spl-editor-head"><div><small>安装与 Agent 配置分开留痕</small><h2>Linux 冷启动策略包</h2></div><button aria-label="关闭" disabled={busy} onClick={onClose}>×</button></header>
+   <div className="spl-editor-body">
+-   <div className="upl-pack-source" role="group" aria-label="策略包来源"><button type="button" className={sourceMode==='builtin'?'is-active':''} disabled={busy} onClick={()=>{setSourceMode('builtin');reset();}}>内置包</button><button type="button" className={sourceMode==='file'?'is-active':''} disabled={busy} onClick={()=>{setSourceMode('file');reset();}}>上传 JSON / YAML</button></div>
+-   {sourceMode==='builtin'?<label>策略包<select aria-label="策略包" disabled={busy} value={packId} onChange={e=>{setPackId(e.target.value);reset();}}>{packs.map(item=><option value={item.id} key={item.id}>{item.name} · v{item.version}</option>)}</select></label>:<label>策略包文件<span className="upl-pack-file"><button type="button" className="button ghost" disabled={busy} onClick={()=>fileInput.current?.click()}>选择文件</button><span>{file?.name||'尚未选择 .json / .yaml / .yml'}</span></span><input ref={fileInput} hidden type="file" accept=".json,.yaml,.yml,application/json,text/yaml" onChange={pick}/></label>}
+-   <label>目标 Agent<select aria-label="策略包目标 Agent" disabled={busy} value={targetId} onChange={e=>{setTargetId(e.target.value);reset();}}><option value="">请选择受控 Linux Agent</option>{agents.map(item=><option value={item.id} key={item.id}>{agentName(item)}</option>)}</select></label>
+-   {!preview&&pack&&sourceMode==='builtin'&&<><p>{pack.summary}</p><section className="upl-pack-summary"><strong>{pack.fixed_entries.length} 项固定 DSL 子配置</strong><p>{pack.fixed_entries.map(item=>item.name).join('、')}</p></section><details><summary>需要策略助手补参（{pack.assistant_fillable.length}）</summary><ul>{pack.assistant_fillable.map(item=><li key={item.id}><b>{item.name}</b>：{item.required.join('、')}</li>)}</ul></details><details><summary>Linux 启动器控制，不是 DSL（{pack.external_controls.length}）</summary><ul>{pack.external_controls.map(item=><li key={item.id}>{item.name}</li>)}</ul></details></>}
+-   {preview&&<section className="upl-pack-preview" aria-label="策略包导入预览"><p role="status" className="spl-success">{preview.message}</p><dl><dt>结构合同</dt><dd>{preview.schema}</dd><dt>包</dt><dd>{preview.package.name} · v{preview.package.version}</dd><dt>目标</dt><dd>{agentName(target)}</dd><dt>导入状态</dt><dd>仅保存草案</dd></dl><div className="upl-pack-policy-list">{preview.policies.map(item=><article key={item.id}><div><strong>{item.name}</strong><span>{eventLabel(item.event_model)} · {item.status} · {item.operations.join('、')} · {item.effect}</span></div><details><summary>查看服务端渲染 DSL</summary><DslCode text={item.dsl}/><small>SHA-256：{item.dsl_sha256}</small></details></article>)}</div><details><summary>需由策略助手补参（{preview.assistant_fillable.length}）</summary><ul>{preview.assistant_fillable.map(item=><li key={item.id}>{item.name}：{item.required.join('、')}</li>)}</ul></details><details><summary>启动器控制（{preview.external_controls.length}）</summary><ul>{preview.external_controls.map(item=><li key={item.id}>{item.name} · {item.status}</li>)}</ul></details><details><summary>不能投影为模板子配置（{preview.projection_gaps.length}）</summary><ul>{preview.projection_gaps.map(item=><li key={item.id}>{item.name}：{item.reason}</li>)}</ul></details></section>}
+-   <p className="spl-note">包内只能请求草案状态。批准、应用、当前加载和实际内核拦截仍是后续独立状态；自定义原始 DSL 请使用高级 DSL 导入。</p>
++   <div className="upl-pack-progress" aria-label="策略包进度">{progress.map(([key,label],index)=><span key={key} className={index===activeIndex?'is-current':index<activeIndex?'is-complete':''}>{label}</span>)}</div>
++   {stage==='install'&&<>
++    <div className="upl-pack-source" role="group" aria-label="策略包来源"><button type="button" className={sourceMode==='builtin'?'is-active':''} disabled={busy} onClick={()=>{setSourceMode('builtin');resetInstall();}}>内置包</button><button type="button" className={sourceMode==='file'?'is-active':''} disabled={busy} onClick={()=>{setSourceMode('file');resetInstall();}}>上传 JSON / YAML</button></div>
++    {sourceMode==='builtin'?<label>策略包<select aria-label="策略包" disabled={busy} value={packId} onChange={event=>{setPackId(event.target.value);resetInstall();}}>{packs.map(item=><option value={item.id} key={item.id}>{item.name} · v{item.version}{item.installed?' · 已安装':''}</option>)}</select></label>:<label>策略包文件<span className="upl-pack-file"><button type="button" className="button ghost" disabled={busy} onClick={()=>fileInput.current?.click()}>选择文件</button><span>{file?.name||'尚未选择 .json / .yaml / .yml'}</span></span><input ref={fileInput} hidden type="file" accept=".json,.yaml,.yml,application/json,text/yaml" onChange={pick}/></label>}
++    {selected&&sourceMode==='builtin'&&<PackageSummary pack={selected}/>}
++   </>}
++   {stage==='install-review'&&installPreview&&<section className="upl-pack-preview" aria-label="策略包安装预览"><p role="status" className="spl-success">{installPreview.message}</p><PackageSummary pack={installPreview.package}/><p className="spl-note">安装记录不会绑定 Agent，不会生成子配置，也不会改变任何运行策略。</p></section>}
++   {stage==='configure'&&pack&&<section className="upl-pack-configure" aria-label="配置策略包到 DSH">
++    <PackageSummary pack={pack} compact/>
++    <label>目标 DSH<select aria-label="策略包目标 DSH" disabled={busy} value={targetId} onChange={event=>{setTargetId(event.target.value);setSuggestion(null);setParameters({});setInstancePreview(null);setError('');}}><option value="">请选择已运行且已核验的受控 DSH</option>{targets.map(item=><option value={item.id} key={item.id}>{agentName(item)}</option>)}</select></label>
++    {!targets.length&&<p className="inline-notice warning">请先在 Agent 连接启动一个受控 WSL DSH。策略包已经安装，可稍后继续配置。</p>}
++    {target&&!suggestion&&<button className="button ghost upl-pack-suggest" disabled={busy} onClick={loadSuggestion}>{busy?'正在读取…':'读取参数建议'}</button>}
++    {suggestion&&<><p className="spl-note">参数候选来自此 DSH 当前受控执行域和已登记资源。策略助手不能批准或加载，预览时服务端会再次核验。</p><ParameterEditor pack={pack} parameters={parameters} suggestion={suggestion} busy={busy} onChange={setParameter}/></>}
++   </section>}
++   {stage==='instance-review'&&instancePreview&&<section className="upl-pack-preview" aria-label="11 项策略配置预览"><p role="status" className="spl-success">{instancePreview.message}</p><dl><dt>策略包</dt><dd>{instancePreview.package.name} · v{instancePreview.package.version}</dd><dt>目标</dt><dd>{agentName(target)}</dd><dt>本次配置</dt><dd>{instancePreview.policies.length} 项草案</dd><dt>运行策略</dt><dd>尚未改变</dd></dl><div className="upl-pack-policy-list">{instancePreview.policies.map(item=><article key={item.id}><div><strong>{item.name}</strong><span>{eventLabel(item.event_model)} · {item.operations.map(operationLabel).join('、')} · {effectLabel(item.effect)}</span></div><details><summary>查看服务端渲染 DSL</summary><DslCode text={item.dsl}/><small>核对指纹：{item.dsl_sha256.slice(0,12)}…</small></details></article>)}</div><p className="spl-note">确认后只保存 11 项草案。提交审批、批准、应用和内核加载仍是后续独立操作。</p></section>}
+    {error&&<p role="alert" className="spl-error">{error}</p>}
+   </div>
+-  <footer className="spl-editor-footer"><button className="button ghost" disabled={busy} onClick={onClose}>取消</button>{preview?<><button className="button ghost" disabled={busy} onClick={()=>setPreview(null)}>返回修改</button><button className="button primary" disabled={busy} onClick={apply}>{busy?'正在导入…':'确认导入草案'}</button></>:<button className="button primary" disabled={busy||!target||sourceMode==='builtin'&&!pack||sourceMode==='file'&&!file} onClick={parse}>{busy?'正在解析…':'解析并预览'}</button>}</footer>
++  <footer className="spl-editor-footer"><button className="button ghost" disabled={busy} onClick={onClose}>关闭</button>
++   {stage==='install'&&<button className="button primary" disabled={busy||sourceMode==='builtin'&&!selected||sourceMode==='file'&&!file} onClick={parse}>{busy?'正在解析…':'解析并预览'}</button>}
++   {stage==='install-review'&&<><button className="button ghost" disabled={busy} onClick={()=>setStage('install')}>返回修改</button><button className="button primary" disabled={busy} onClick={install}>{busy?'正在安装…':'确认安装到模板库'}</button></>}
++   {stage==='configure'&&<button className="button primary" disabled={busy||!suggestion||!target} onClick={previewInstance}>{busy?'正在校验…':'预览 11 项 DSL'}</button>}
++   {stage==='instance-review'&&<><button className="button ghost" disabled={busy} onClick={()=>setStage('configure')}>返回修改</button><button className="button primary" disabled={busy} onClick={instantiate}>{busy?'正在保存…':'确认保存 11 项草案'}</button></>}
++  </footer>
+  </dialog>;
+ }
++
++function PackageSummary({pack,compact=false}){
++ const entries=pack.entries||[...(pack.fixed_entries||[]),...(pack.assistant_fillable||[])];
++ return <section className={'upl-pack-summary'+(compact?' is-compact':'')}><div><strong>{pack.name} · v{pack.version}</strong><span>{pack.installed?'已安装':'可安装'} · {entries.length} 项 ActPlane DSL</span></div>{!compact&&<p>{pack.summary}</p>}<details><summary>查看包内策略（{entries.length}）</summary><table><thead><tr><th>策略名称</th><th>事件</th><th>配置方式</th></tr></thead><tbody>{entries.map(item=><tr key={item.id}><td>{item.name}</td><td>{eventLabel(item.event_model)}</td><td>{item.status==='requires_parameters'?'配置到 Agent 时补参':'包内固定'}</td></tr>)}</tbody></table></details><details><summary>Linux 启动器控制（{pack.external_controls?.length||0}，不属于 DSL）</summary><ul>{pack.external_controls?.map(item=><li key={item.id}>{item.name} · 由可信 Linux 启动器负责</li>)}</ul></details><details><summary>当前能力边界（{pack.projection_gaps?.length||0}）</summary><ul>{pack.projection_gaps?.map(item=><li key={item.id}>{item.name}：{item.reason}</li>)}</ul></details></section>;
++}
++
++function ParameterEditor({pack,parameters,suggestion,busy,onChange}){
++ return <div className="upl-pack-parameters">{pack.assistant_fillable.map(entry=><fieldset key={entry.id}><legend>{entry.name}<small>{eventLabel(entry.event_model)}</small></legend><p>{suggestion.explanations?.[entry.id]}</p>{entry.fields.map(field=>{
++   const value=parameters[entry.id]?.[field.key];
++   if(field.key==='operations'||field.key==='effect')return null;
++   const locked=entry.id==='policy-store';
++   return <label key={field.key}>{field.label}<input aria-label={entry.name+'：'+field.label} disabled={busy||locked} readOnly={locked} value={value??''} onChange={event=>onChange(entry.id,field.key,event.target.value)}/>{locked&&<small>由当前受控执行域核验，不允许在浏览器改写。</small>}</label>;
++  })}</fieldset>)}</div>;
++}
+diff --git a/frontend/src/UnifiedPolicyLibrary.jsx b/frontend/src/UnifiedPolicyLibrary.jsx
+index c3d1a4a..133a054 100644
+--- a/frontend/src/UnifiedPolicyLibrary.jsx
++++ b/frontend/src/UnifiedPolicyLibrary.jsx
+@@ -29,6 +29,12 @@ function Picker({catalog,onChoose,onClose}){
+  return <dialog ref={ref} className="spl-dialog upl-picker" aria-label="选择策略模板" onCancel={onClose}><header className="spl-editor-head"><h2>选择策略模板</h2><button aria-label="关闭" onClick={onClose}>×</button></header><div className="spl-editor-body"><label>策略模板<select aria-label="策略模板" value={id} onChange={e=>setId(e.target.value)}>{catalog.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></label><p className="spl-note">{catalog.find(t=>t.id===id)?.description||catalog.find(t=>t.id===id)?.summary}</p></div><footer className="spl-editor-footer"><button className="button ghost" onClick={onClose}>取消</button><button className="button primary" disabled={!id} onClick={()=>onChoose(catalog.find(t=>t.id===id))}>配置参数</button></footer></dialog>;
+ }
+ 
++export function PackageDirectory({packs,busy,onInstall,onConfigure}){
++ const [open,setOpen]=useState({});
++ if(!packs.length)return null;
++ return <section className="upl-package-directory" aria-label="策略包目录"><div className="upl-package-head"><strong>策略包</strong><span>先安装到模板库，再配置到准确 Agent</span></div><div className="policy-record-scroll" tabIndex={0}><table><thead><tr><th>策略包</th><th>适用范围</th><th>包内策略</th><th>状态</th><th>操作</th></tr></thead>{packs.map(pack=>{const expanded=!!open[pack.id],entries=pack.entries||[...(pack.fixed_entries||[]),...(pack.assistant_fillable||[])];return <tbody key={pack.id}><tr><td><button className="upl-catalog-disclosure" aria-label={pack.name+'：包内策略'} aria-expanded={expanded} onClick={()=>setOpen(value=>({...value,[pack.id]:!expanded}))}><span aria-hidden="true">{expanded?'▾':'▸'}</span></button><strong>{pack.name}</strong><small>v{pack.version}</small></td><td>受控 Linux Agent</td><td>{entries.length} 项 DSL</td><td><span className={'upl-package-state '+(pack.installed?'installed':'available')}>{pack.installed?'已安装':'可安装'}</span></td><td>{pack.installed?<button className="upl-row-action upl-submit" disabled={busy} onClick={()=>onConfigure(pack)}>配置到 Agent</button>:<button className="upl-row-action upl-submit" disabled={busy} onClick={()=>onInstall(pack)}>安装</button>}</td></tr>{expanded&&<tr className="upl-package-detail"><td colSpan={5}><table aria-label={pack.name+' 的包内策略'}><thead><tr><th>策略名称</th><th>模板</th><th>事件</th><th>配置方式</th></tr></thead><tbody>{entries.map(item=><tr key={item.id}><td>{item.name}</td><td>{item.template_name||item.template_id}</td><td>{item.event_model==='cross_event'?'跨事件':'单事件'}</td><td>{item.status==='requires_parameters'?'配置到 Agent 时补参':'包内固定'}</td></tr>)}</tbody></table><details><summary>Linux 启动器控制（{pack.external_controls?.length||0}，不属于 ActPlane DSL）</summary><p>{pack.external_controls?.map(item=>item.name).join('、')}</p></details><details><summary>当前能力边界（{pack.projection_gaps?.length||0}）</summary><ul>{pack.projection_gaps?.map(item=><li key={item.id}>{item.name}：{item.reason}</li>)}</ul></details></td></tr>}</tbody>;})}</table></div></section>;
++}
++
+ export default function UnifiedPolicyLibrary({api,post,agents=[],targetId='',configurationId='',onApprovals}){
+  const [data,setData]=useState(null),[library,setLibrary]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+  const [filter,setFilter]=useState('all'),[q,setQ]=useState(''),[category,setCategory]=useState(''),[scope,setScope]=useState(targetId||'all'),[collapsed,setCollapsed]=useState({}),[selected,setSelected]=useState(new Set());
+@@ -42,7 +48,7 @@ export default function UnifiedPolicyLibrary({api,post,agents=[],targetId='',con
+  const [showUnavailable,setShowUnavailable]=useState(false);
+  const [writeTarget,setWriteTarget]=useState(null);
+  const [context,setContext]=useState('');
+- const [packs,setPacks]=useState([]),[packPicker,setPackPicker]=useState(false);
++ const [packs,setPacks]=useState([]),[packPicker,setPackPicker]=useState(null);
+  const resizeColumn=(index,width)=>setColumnWidths(previous=>previous.map((value,i)=>i===index?Math.max(CATALOG_COLUMNS[i].min,Math.min(CATALOG_COLUMNS[i].max,width)):value));
+  function startColumnResize(e,index){
+   if(e.button!==0)return;e.preventDefault();e.stopPropagation();e.currentTarget.focus();e.currentTarget.setPointerCapture(e.pointerId);
+@@ -53,8 +59,9 @@ export default function UnifiedPolicyLibrary({api,post,agents=[],targetId='',con
+  function keyColumnResize(e,index){if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();resizeColumn(index,columnWidths[index]+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?40:10));}
+  const decorate=t=>({...t,description:data?.catalog.find(p=>p.id===t.id&&p.version===t.version)?.description||t.summary,requires_suffix:['suffix','filename','tail','flow'].includes(library?.catalog.find(p=>'SYS-'+p.id===t.id)?.mode)});
+  async function refresh(){const n=++seq.current;try{const [d,l]=await Promise.all([api('/api/policy-templates'),api('/api/security/system/policy-library')]);if(alive.current&&n===seq.current){setData(d);setLibrary(l);setError('');setSelected(new Set());}}catch(e){if(alive.current&&n===seq.current){setError(e.message);setData(null);setLibrary(null);}}}
+- useEffect(()=>{alive.current=true;refresh();api('/api/security/system/execution-capabilities').then(v=>{if(alive.current)setCapability(v);}).catch(()=>{});api('/api/policy-packs').then(v=>{if(alive.current)setPacks(v.packs||[]);}).catch(()=>{});return()=>{alive.current=false;seq.current++;};},[api]);
+- useEffect(()=>{setScope(targetId||'all');setSelected(new Set());setDslTarget('');setEditing(null);setLegacyEditing(null);setAction(null);setRecord(null);setPicker(false);},[targetId]);
++ async function refreshPacks(){const value=await api('/api/policy-packs');if(alive.current)setPacks(value.packs||[]);return value.packs||[];}
++ useEffect(()=>{alive.current=true;refresh();api('/api/security/system/execution-capabilities').then(v=>{if(alive.current)setCapability(v);}).catch(()=>{});refreshPacks().catch(()=>{});return()=>{alive.current=false;seq.current++;};},[api]);
++ useEffect(()=>{setScope(targetId||'all');setSelected(new Set());setDslTarget('');setEditing(null);setLegacyEditing(null);setAction(null);setRecord(null);setPicker(false);setPackPicker(null);},[targetId]);
+  const catalog=data?.catalog||[],instances=visibleAgentInstances(agents).filter(a=>a.mode==='controlled');
+  const scopedAgent=instances.find(a=>a.id===scope),dslAgent=instances.find(a=>a.id===dslTarget);
+  const scopeName=row=>row.scope==='workspace'?'历史局部配置（暂不支持）':row.scope_id==='system'?'所有 Agent':configurationAgentLabel(agents.find(a=>a.id===row.scope_id)||{id:row.scope_id,agent_type:row.agent_type},agents);
+@@ -80,16 +87,18 @@ export default function UnifiedPolicyLibrary({api,post,agents=[],targetId='',con
+   setAction(null);await refresh();
+  }catch(e){setError(e.message);}finally{setBusy(false);}}
+  async function saveLegacy(item,body){setBusy(true);try{await post('/api/security/system/policy-library'+(item?'/'+item.id+'/versions':''),{...body,base_revision:item?.revision||0});await refresh();setLegacyEditing(null);setNotice('已保存草案。提交审批并批准后，还需单独应用。');}finally{setBusy(false);}}
+- async function importedPack(result,target){setScope(target.id);setFilter('configured');setCollapsed(old=>({...old,...Object.fromEntries(result.template_ids.map(id=>[id,false]))}));setPackPicker(false);await refresh();setNotice(`已为 ${configurationAgentLabel(target,agents)} 导入 ${result.items.length} 项子配置草案；尚未提交审批或应用。`);}
++ async function installedPackage(result){await refreshPacks();setNotice(`${result.name} 已安装到模板库；尚未配置到任何 Agent。`);}
++ async function instantiatedPack(result,target){setScope(target.id);setFilter('configured');setCollapsed(old=>({...old,...Object.fromEntries(result.template_ids.map(id=>[id,false]))}));setPackPicker(null);await Promise.all([refresh(),refreshPacks()]);setSelected(new Set(result.configuration_ids||[]));setNotice(`已为 ${configurationAgentLabel(target,agents)} 保存 ${result.items.length} 项子配置草案；已选中这些记录，可继续校验并提交审批。`);}
+  return <div className="system-policy-library unified-policy-library">
+   <div className="spl-intro"><span className="spl-root">◇</span><div><strong>策略配置与模板</strong></div><button className="button tiny ghost" disabled={busy} onClick={()=>{setColumnWidths(CATALOG_COLUMNS.map(c=>c.width));refresh();}}>刷新</button></div>
+-  <div className="spl-toolbar"><div className="spl-filter-tabs" role="tablist" aria-label="系统策略筛选">{[['all','全部策略',groups.length],['configured','已配置',items.length]].map(([key,title,count])=><button key={key} role="tab" aria-selected={filter===key} onClick={()=>setFilter(key)}>{title}<span>{count}</span></button>)}</div><div><details><summary>高级配置</summary>{scopedAgent?<button className="button ghost" onClick={()=>setDslTarget(scopedAgent.id)}>管理 Agent DSL</button>:<button className="button ghost" disabled={scope!=='system'} title="先明确选择全部受控 Agent 范围" onClick={()=>setLegacyEditing({kind:'dsl'})}>导入系统 DSL</button>}<label><input type="checkbox" checked={showUnavailable} onChange={e=>setShowUnavailable(e.target.checked)}/>查看历史与暂不可用模板</label></details><button className="button ghost" disabled={!data||!instances.length} onClick={()=>setPackPicker(true)}>导入策略包</button><button className="button primary" disabled={!data} onClick={()=>setPicker(true)}>＋ 新建策略</button></div></div>
++  <div className="spl-toolbar"><div className="spl-filter-tabs" role="tablist" aria-label="系统策略筛选">{[['all','全部策略',groups.length],['configured','已配置',items.length]].map(([key,title,count])=><button key={key} role="tab" aria-selected={filter===key} onClick={()=>setFilter(key)}>{title}<span>{count}</span></button>)}</div><div><details><summary>高级配置</summary>{scopedAgent?<button className="button ghost" onClick={()=>setDslTarget(scopedAgent.id)}>管理 Agent DSL</button>:<button className="button ghost" disabled={scope!=='system'} title="先明确选择全部受控 Agent 范围" onClick={()=>setLegacyEditing({kind:'dsl'})}>导入系统 DSL</button>}<label><input type="checkbox" checked={showUnavailable} onChange={e=>setShowUnavailable(e.target.checked)}/>查看历史与暂不可用模板</label></details><button className="button ghost" disabled={!data} onClick={()=>setPackPicker({mode:'install',packId:''})}>导入策略包</button><button className="button primary" disabled={!data} onClick={()=>setPicker(true)}>＋ 新建策略</button></div></div>
+   <div className="spl-filters"><input type="search" aria-label="搜索系统策略" placeholder="搜索模板、说明、子配置名称…" value={q} onChange={e=>setQ(e.target.value)}/><select aria-label="策略主分类" value={category} onChange={e=>setCategory(e.target.value)}><option value="">全部主分类</option>{PRIMARY_TYPES.map(type=><option key={type.value} value={type.value}>{type.label}</option>)}</select><select aria-label="筛选配置上下文依赖" value={context} onChange={e=>{setContext(e.target.value);setSelected(new Set());}}><option value="">全部依赖</option>{Object.entries(contextLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><select aria-label="配置范围" value={scope} onChange={e=>{setScope(e.target.value);setSelected(new Set());setDslTarget('');}}><option value="all">全部范围</option><option value="system">全部受控 Agent</option>{scope!=='all'&&scope!=='system'&&!scopedAgent&&<option value={scope} disabled>目标失效，请重新选择</option>}{instances.map(a=><option value={a.id} key={a.id}>{configurationAgentLabel(a,agents)}</option>)}</select><span>{rows.length} 个模板</span></div>
+   {error&&<p role="alert" className="spl-error">{error} <button className="button tiny ghost" onClick={refresh}>重试</button></p>}{notice&&<p role="status" className="spl-success">{notice}</p>}
+   {configurationId&&data&&!located&&<p role="alert" className="inline-notice warning">此范围未找到对应配置；可能已归档或目标失效。不会切换范围或显示其他 Agent 的配置。</p>}
+   {scopedAgent&&<div className="spl-intro"><span>目录写权限单独审批；不会以允许规则抵消已有禁止。</span><button className="button tiny ghost" onClick={()=>setWriteTarget(scopedAgent)}>申请目录写权限</button></div>}
+   {writeTarget&&<WritePermissionDialog key={writeTarget.id} agent={writeTarget} agents={agents} api={api} post={post} onClose={()=>setWriteTarget(null)} onApprovals={onApprovals}/>}
+   {dslAgent&&<section className="upl-agent-dsl-shell" aria-label="Agent DSL 管理"><div className="upl-agent-dsl-head"><div><strong>{configurationAgentLabel(dslAgent,agents)} · 原始 DSL</strong><p>兼容已有 Agent 文档的高级入口；保存校验、审批和应用仍是分开的操作。</p></div><button className="button tiny ghost" onClick={()=>setDslTarget('')}>收起</button></div><ActPlanePolicies key={dslAgent.id} ownedOnly scopeId={dslAgent.id} scopeLabel={configurationAgentLabel(dslAgent,agents)} recordScopeLabel={'指定 Agent · '+configurationAgentLabel(dslAgent,agents)} api={api} post={post} onChanged={refresh} onApprovals={onApprovals} onInherited={()=>{setDslTarget('');setScope('system');}}/></section>}
++  <PackageDirectory packs={packs} busy={busy} onInstall={pack=>setPackPicker({mode:'install',packId:pack.id})} onConfigure={pack=>setPackPicker({mode:'configure',packId:pack.id})}/>
+   <div className="spl-records upl-template-library" tabIndex={0} role="region" aria-label="策略模板表格"><table aria-label="策略模板目录" style={{width:columnWidths.reduce((sum,width)=>sum+width,0)}} className={resizingColumn!==null?'is-resizing-columns':undefined}>
+    <colgroup>{CATALOG_COLUMNS.map((column,index)=><col key={column.key} className={'upl-catalog-'+column.key} style={{width:columnWidths[index]}}/>)}</colgroup>
+    <thead><tr>{CATALOG_COLUMNS.map((column,index)=><th key={column.key} scope="col">{column.label}<span className="upl-column-resizer" role="separator" aria-label={'调整'+column.label+'列宽'} aria-orientation="vertical" aria-valuemin={column.min} aria-valuemax={column.max} aria-valuenow={columnWidths[index]} tabIndex={0} title="拖动调整列宽，方向键微调；刷新页面恢复默认宽度" onPointerDown={e=>startColumnResize(e,index)} onPointerMove={e=>moveColumnResize(e,index)} onPointerUp={endColumnResize} onPointerCancel={endColumnResize} onLostPointerCapture={endColumnResize} onKeyDown={e=>keyColumnResize(e,index)}/></th>)}</tr></thead>
+@@ -126,7 +135,7 @@ export default function UnifiedPolicyLibrary({api,post,agents=[],targetId='',con
+   {templateEditing&&<TemplateDefinitionDialog template={templateEditing} post={post} onClose={()=>setTemplateEditing(null)} onSaved={async()=>{setTemplateEditing(null);await refresh();setNotice('已保存模板，既有配置和运行策略保留。');}}/>}
+   {record&&<PolicyDetail record={record} onClose={()=>setRecord(null)}/>}
+   {picker&&<Picker catalog={catalog.filter(usable)} onChoose={create} onClose={()=>setPicker(false)}/>}
+-  {packPicker&&<PolicyPackDialog packs={packs} agents={instances} initialTarget={scopedAgent?.id||''} post={post} onClose={()=>setPackPicker(false)} onImported={importedPack}/>}
++  {packPicker&&<PolicyPackDialog packs={packs} agents={instances} initialPackId={packPicker.packId} initialTarget={scopedAgent?.id||''} startMode={packPicker.mode} post={post} onClose={()=>setPackPicker(null)} onInstalled={installedPackage} onInstantiated={instantiatedPack}/>}
+   {action&&<PolicyLifecycleDialog title={action.operation==='archive'?'删除子配置':action.operation==='disable'?'提交停用审批':'核对并提交审批'} confirmLabel={action.operation==='archive'?'删除子配置':'提交审批'} busy={busy} confirmDisabled={needsCoverage&&!coverageAck} onClose={()=>setAction(null)} onConfirm={confirmAction}><p>{action.rows.map(i=>i.name).join('、')}</p><p>范围：{scopeName(action.rows[0])}</p>{action.operation==='disable'&&action.rows.map(row=>{const snapshot=configurationDisableSnapshot(row),summary=configurationRecordSummary(snapshot,catalog.find(t=>t.id===row.template_id));return <div className="upl-disable-preview" key={row.id}><p>停用当前已应用配置{row.applied_revision&&row.applied_revision!==row.revision?'；未应用的草案保留。':'。'}</p><dl><dt>保护对象 / 操作</dt><dd>{summary.targetTitle}<small>{summary.operation}</small></dd><dt>当前动作</dt><dd>{summary.effects.map(effectLabel).join('、')||'见原始 DSL'}</dd></dl></div>;})}{needsCoverage&&<label className="spl-note spl-attention"><input type="checkbox" aria-label="接受修改与删除的共同覆盖" checked={coverageAck} disabled={busy} onChange={e=>setCoverageAck(e.target.checked)}/> 我已了解：修改和删除共用访问组，实际影响两者。</label>}<p>{action.operation==='archive'?'此子配置将从列表移除，历史版本、审批和应用记录保留。不删除模板，也不改变当前运行策略。':action.operation==='disable'?'停用只提交审批，当前策略继续保留。由你批准后再单独应用，其他配置保留。':'此操作只提交候选，不加载策略。批准后还需单独应用。'}</p>{error&&<p role="alert" className="spl-error">{error}</p>}</PolicyLifecycleDialog>}
+  </div>;
+ }
+diff --git a/frontend/src/unifiedPolicyLibrary.css b/frontend/src/unifiedPolicyLibrary.css
+index 5d1efbd..dda388b 100644
+--- a/frontend/src/unifiedPolicyLibrary.css
++++ b/frontend/src/unifiedPolicyLibrary.css
+@@ -130,9 +130,12 @@
+ .upl-agent-dsl-head strong{display:block;color:#183457}.upl-agent-dsl-head p{margin:5px 0 0;color:#657791;font-size:13px}
+ .upl-agent-dsl-shell .actplane-policies{margin:0}
+ 
+-.upl-pack-dialog{width:min(720px,calc(100vw - 32px))}
++.upl-package-directory{margin:14px 0;border:1px solid var(--line,#dbe5f2);border-radius:10px;background:#fff;overflow:hidden}.upl-package-head{display:flex;align-items:baseline;gap:12px;padding:12px 14px;background:var(--surface-soft,#f7f9fc);border-bottom:1px solid var(--line,#dbe5f2)}.upl-package-head strong{color:#183457}.upl-package-head span{font-size:12px;color:var(--text-secondary,#536b87)}
++.upl-package-directory>.policy-record-scroll>table{width:100%;min-width:760px;border-collapse:collapse}.upl-package-directory th,.upl-package-directory td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line,#dbe5f2);vertical-align:top}.upl-package-directory td:first-child strong{margin:0 7px}.upl-package-directory td:first-child small{color:var(--text-secondary,#536b87)}.upl-package-state{display:inline-flex;padding:2px 8px;border-radius:999px;font-size:12px}.upl-package-state.installed{color:#16653c;background:#eaf8f0}.upl-package-state.available{color:#6b5a23;background:#fff7db}.upl-package-detail>td{padding:0 14px 14px 44px;background:#fbfcfe}.upl-package-detail table{width:100%;border-collapse:collapse}.upl-package-detail details{padding:8px 0}.upl-package-detail details p,.upl-package-detail details ul{margin:7px 0 0;color:var(--text-secondary,#536b87);line-height:1.55}
++.upl-pack-dialog{width:min(820px,calc(100vw - 32px))}
++.upl-pack-progress{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:14px}.upl-pack-progress span{padding:7px 9px;text-align:center;border-bottom:2px solid var(--line,#dbe5f2);font-size:12px;color:var(--text-secondary,#536b87)}.upl-pack-progress span.is-current{border-color:#2869a7;color:#164f83;font-weight:700}.upl-pack-progress span.is-complete{border-color:#52a578;color:#27704b}
+ .upl-pack-summary{padding:12px 14px;border:1px solid var(--line,#dbe5f2);border-radius:10px;background:var(--surface-soft,#f7f9fc)}
+-.upl-pack-summary p{margin:6px 0 0;line-height:1.65;color:var(--text-secondary,#536b87)}
++.upl-pack-summary>div{display:flex;justify-content:space-between;gap:12px}.upl-pack-summary>div span{font-size:12px;color:var(--text-secondary,#536b87)}.upl-pack-summary p{margin:6px 0 0;line-height:1.65;color:var(--text-secondary,#536b87)}.upl-pack-summary.is-compact{margin-bottom:14px}.upl-pack-summary table{width:100%;margin-top:8px;border-collapse:collapse;background:#fff}.upl-pack-summary th,.upl-pack-summary td{padding:7px 8px;border-bottom:1px solid var(--line,#dbe5f2);text-align:left;font-size:12px}
+ .upl-pack-dialog details{padding:9px 0;border-bottom:1px solid var(--line,#dbe5f2)}
+ .upl-pack-dialog details ul{margin:8px 0 2px;padding-left:22px;line-height:1.65}
+ .upl-pack-source{display:flex;gap:6px;padding:4px;border:1px solid var(--line,#dbe5f2);border-radius:9px;background:var(--surface-soft,#f7f9fc)}
+@@ -141,3 +144,5 @@
+ .upl-pack-file{display:flex;align-items:center;gap:10px;margin-top:6px;color:var(--text-secondary,#536b87)}
+ .upl-pack-preview>dl{display:grid;grid-template-columns:88px 1fr;gap:6px 12px;margin:12px 0;padding:12px;border:1px solid var(--line,#dbe5f2);border-radius:9px}.upl-pack-preview dt{color:var(--text-secondary,#536b87)}.upl-pack-preview dd{margin:0;overflow-wrap:anywhere}
+ .upl-pack-policy-list{display:grid;gap:8px}.upl-pack-policy-list article{padding:10px 12px;border:1px solid var(--line,#dbe5f2);border-radius:9px}.upl-pack-policy-list article>div{display:flex;justify-content:space-between;gap:12px}.upl-pack-policy-list article span{font-size:12px;color:var(--text-secondary,#536b87)}
++.upl-pack-suggest{margin:10px 0}.upl-pack-parameters{display:grid;gap:10px;margin-top:10px}.upl-pack-parameters fieldset{border:1px solid var(--line,#dbe5f2);border-radius:9px;padding:10px 12px}.upl-pack-parameters legend{padding:0 5px;color:#183457;font-weight:700}.upl-pack-parameters legend small{margin-left:8px;color:var(--text-secondary,#536b87);font-weight:400}.upl-pack-parameters fieldset>p{margin:0 0 8px;color:var(--text-secondary,#536b87);font-size:12px}.upl-pack-parameters label{display:block;margin-top:8px}.upl-pack-parameters input{width:100%;margin-top:5px}.upl-pack-parameters label small{display:block;margin-top:4px;color:var(--text-secondary,#536b87)}
++@media(max-width:720px){.upl-pack-progress{grid-template-columns:1fr 1fr}.upl-pack-summary>div{display:block}.upl-package-detail>td{padding-left:14px}}
+diff --git a/frontend/src/unifiedPolicyLibrary.test.mjs b/frontend/src/unifiedPolicyLibrary.test.mjs
+index 7207c85..bdda874 100644
+--- a/frontend/src/unifiedPolicyLibrary.test.mjs
++++ b/frontend/src/unifiedPolicyLibrary.test.mjs
+@@ -19,23 +19,49 @@ async function harness(entry,initial=[],exportName='default'){
+ }
+ const template={description:'场景明确要求隔离无关资料时使用，填写目标路径，不额外禁止修改或删除。',id:'FILE-READ',version:2,name:'文件读取限制',category:'文件保护',scopes:['system','agent'],parameters:[],operation:'open',effect:'block'};
+ const child={id:'tc_a',template_id:'FILE-READ',template_version:2,name:'禁止日报读取员工资料',scope_id:'a',scope:'agent',revision:1,parameters:{},status:'draft',can_submit:true};
+-test('Linux cold-start pack clearly separates DSL drafts, Agent-filled parameters and launcher controls',async()=>{
+- const pack={id:'linux-task-coldstart',version:1,name:'Linux 最小权限冷启动包',summary:'为一个受控 Linux Agent 载入固定子配置草案。',
+-  fixed_entries:[{id:'root',name:'root 主目录保护',template_id:'SYS-linux-root-home',dsl:true},{id:'etc',name:'敏感系统配置保护',template_id:'SYS-linux-etc-sensitive',dsl:true}],
+-  assistant_fillable:[{id:'secret-egress',template_id:'SECRET-EGRESS',name:'敏感资料外发限制',required:['敏感来源路径','IPv4 目标范围']}],
+-  external_controls:[{id:'nnp',name:'no_new_privs',status:'external_required'},{id:'landlock',name:'Landlock 读写上限',status:'external_required'}],
+-  projection_gaps:[{id:'task-domain',name:'独立任务快照',reason:'需要独立任务执行域'}]};
+- const agent={id:'instance-a',name:'Linux 编码 Agent',agent_type:'dsh',mode:'controlled'};
+- const render=await harness('PolicyPackDialog.jsx',['builtin',pack.id,agent.id,null,null,false,'']),tree=render({packs:[pack],agents:[agent],post(){},onClose(){},onImported(){}}),all=nodes(tree);
+- const html=renderToStaticMarkup(tree);
+- for(const text of ['2 项固定 DSL 子配置','root 主目录保护','需要策略助手补参','Linux 启动器控制，不是 DSL','包内只能请求草案状态','批准、应用、当前加载和实际内核拦截仍是后续独立状态'])assert.ok(html.includes(text),text);
+- const parse=all.find(n=>n.type==='button'&&n.props.children==='解析并预览');assert.equal(parse.props.disabled,false);
+-
+- const preview={schema:'agentscope.policy-package-preview/v1',preview_hash:'a'.repeat(64),message:'校验通过；确认导入只会保存子配置草案。',package:pack,
+-  policies:[{id:'root',name:'root 主目录保护',event_model:'single_event',status:'draft',operations:['open','write','unlink'],effect:'block',dsl:'rule root-home:\n  block open file "/root/**" if AGENT',dsl_sha256:'b'.repeat(64)}],
+-  assistant_fillable:pack.assistant_fillable,external_controls:pack.external_controls,projection_gaps:pack.projection_gaps};
+- const previewRender=await harness('PolicyPackDialog.jsx',['builtin',pack.id,agent.id,null,preview,false,'']),previewHtml=renderToStaticMarkup(previewRender({packs:[pack],agents:[agent],post(){},onClose(){},onImported(){}}));
+- for(const text of ['agentscope.policy-package-preview/v1','单事件 · draft · open、write、unlink · block','服务端渲染 DSL','/root/**','不能投影为模板子配置','需要独立任务执行域','确认导入草案'])assert.ok(previewHtml.includes(text),text);
++test('Linux package installs without an Agent, then creates 11 DSH drafts without approving or applying',async()=>{
++ const fixed=[{id:'root',name:'root 主目录保护',template_id:'SYS-linux-root-home',template_name:'Linux root 主目录',event_model:'single_event',status:'fixed',dsl:true},{id:'etc',name:'敏感系统配置保护',template_id:'SYS-linux-etc-sensitive',template_name:'Linux 敏感配置',event_model:'single_event',status:'fixed',dsl:true}];
++ const assistant=[
++  {id:'policy-store',template_id:'SYS-policy-store',name:'策略与回执目录保护',event_model:'single_event',status:'requires_parameters',required:['实际策略目录'],fields:[{key:'values',label:'匹配对象（每行一个）',type:'lines'},{key:'operations',label:'触发操作',type:'operations'},{key:'effect',label:'匹配后的动作',type:'effect'}]},
++  {id:'secret-egress',template_id:'SECRET-EGRESS',name:'敏感资料外发限制',event_model:'cross_event',status:'requires_parameters',required:['敏感来源路径','IPv4 目标范围'],fields:[{key:'target',label:'敏感来源路径',type:'path'},{key:'endpoint',label:'受限制的 IPv4 目标',type:'endpoint'}]},
++  {id:'write-boundary',template_id:'WRITE-BOUNDARY',name:'任务写入边界',event_model:'single_event',status:'requires_parameters',required:['资源范围','允许目录'],fields:[{key:'target',label:'受约束的文件范围',type:'path'},{key:'exception',label:'保留变更权限的路径范围',type:'path'}]},
++ ];
++ const pack={id:'linux-task-coldstart',version:1,name:'Linux 最小权限冷启动包',summary:'先安装到模板库，再配置到受控 Linux Agent。',installed:false,installation_id:null,entry_count:5,entries:[...fixed,...assistant],fixed_entries:fixed,assistant_fillable:assistant,
++  external_controls:[{id:'nnp',name:'no_new_privs',status:'external_required'},{id:'landlock',name:'Landlock 读写上限',status:'external_required'}],projection_gaps:[{id:'task-domain',name:'独立任务快照',reason:'需要独立任务执行域'}]};
++ const installed={...pack,installed:true,installation_id:'ppi-1',installation_state:'installed'};
++ const agent={id:'instance-a',name:'真实 DSH 验收',agent_type:'dsh',environment:'wsl',mode:'controlled',active:true,runtime:{verified:true}};
++ const suggestions={parameters:{'policy-store':{values:'**/.actplane',operations:['write','unlink'],effect:'block'},'secret-egress':{target:'/w/0/secrets/seed.txt',endpoint:'127.0.0.1'},'write-boundary':{target:'/w/0',exception:'/w/0/output'}},explanations:{'policy-store':'来自当前执行域。','secret-egress':'使用核验资源。','write-boundary':'保留 output。'}};
++ const policies=Array.from({length:11},(_,index)=>({id:'p'+index,name:index?'策略 '+index:'root 主目录保护',event_model:index===9?'cross_event':'single_event',status:'draft',operations:index===9?['connect']:['open'],effect:'block',dsl:'rule p'+index+':\n  block open file "/root/**" if AGENT',dsl_sha256:'b'.repeat(64)}));
++ const calls=[],events=[],preview={schema:'agentscope.policy-package-install-preview/v1',preview_hash:'a'.repeat(64),message:'结构校验通过；确认后只安装到模板库，不会选择 Agent 或改变运行策略。',package:pack};
++ const instancePreview={schema:'agentscope.policy-package-instantiation-preview/v1',preview_hash:'c'.repeat(64),message:'11 项服务端 DSL 已校验；确认后只会原子保存子配置草案。',package:installed,policies};
++ const post=async(path,body)=>{calls.push({path,body});if(path==='/api/policy-package-imports/preview')return preview;if(path==='/api/policy-package-imports')return installed;if(path==='/api/policy-package-instantiations/suggestions')return suggestions;if(path==='/api/policy-package-instantiations/preview')return instancePreview;return {items:policies,configuration_ids:policies.map(p=>p.id),template_ids:['SYS-linux-root-home'],state:'draft'};};
++ const render=await harness('PolicyPackDialog.jsx'),props={packs:[pack],agents:[agent],post,onClose(){},onInstalled:value=>events.push(['installed',value.installation_id]),onInstantiated:(value,target)=>events.push(['instantiated',value.items.length,target.id])};
++ let tree=render(props),html=renderToStaticMarkup(tree);
++ for(const text of ['安装到模板库','配置 DSH','5 项 ActPlane DSL','Linux 启动器控制（2，不属于 DSL）','当前能力边界（1）'])assert.ok(html.includes(text),text);
++ assert.ok(!html.includes('目标 DSH'));
++ await nodes(tree).find(n=>n.type==='button'&&n.props.children==='解析并预览').props.onClick();tree=render(props);html=renderToStaticMarkup(tree);
++ assert.ok(html.includes('不会选择 Agent 或改变运行策略'));assert.ok(!html.includes('策略包目标 DSH'));
++ await nodes(tree).find(n=>n.type==='button'&&n.props.children==='确认安装到模板库').props.onClick();tree=render(props);
++ assert.deepEqual(events,[['installed','ppi-1']]);
++ nodes(tree).find(n=>n.props?.['aria-label']==='策略包目标 DSH').props.onChange({target:{value:agent.id}});tree=render(props);
++ await nodes(tree).find(n=>n.type==='button'&&n.props.children==='读取参数建议').props.onClick();tree=render(props);html=renderToStaticMarkup(tree);
++ for(const text of ['参数候选来自此 DSH 当前受控执行域','策略与回执目录保护','敏感资料外发限制','任务写入边界','**/.actplane','127.0.0.1','/w/0/output'])assert.ok(html.includes(text),text);
++ assert.ok(html.includes('readOnly="" value="**/.actplane"'));
++ await nodes(tree).find(n=>n.type==='button'&&n.props.children==='预览 11 项 DSL').props.onClick();tree=render(props);html=renderToStaticMarkup(tree);
++ assert.ok(html.includes('11 项草案'));assert.equal((html.match(/查看服务端渲染 DSL/g)||[]).length,11);assert.ok(html.includes('/root/**'));
++ await nodes(tree).find(n=>n.type==='button'&&n.props.children==='确认保存 11 项草案').props.onClick();
++ assert.deepEqual(events,[['installed','ppi-1'],['instantiated',11,agent.id]]);
++ assert.deepEqual(calls.map(call=>call.path),['/api/policy-package-imports/preview','/api/policy-package-imports','/api/policy-package-instantiations/suggestions','/api/policy-package-instantiations/preview','/api/policy-package-instantiations']);
++ assert.ok(calls.every(call=>!/approve|apply|confirm/.test(call.path)));
++});
++test('installed policy packages appear as expandable structured records under the template library',async()=>{
++ const pack={id:'linux-task-coldstart',version:1,name:'Linux 最小权限冷启动包',installed:true,entries:[{id:'root',name:'root 主目录保护',template_name:'Linux root 主目录',event_model:'single_event',status:'fixed'},{id:'secret',name:'敏感资料外发限制',template_name:'敏感资料外发限制',event_model:'cross_event',status:'requires_parameters'}],external_controls:[{id:'nnp',name:'no_new_privs'}],projection_gaps:[{id:'ipv6',name:'非 IPv4 connect 覆盖',reason:'当前不支持'}]};
++ const actions=[],render=await harness('UnifiedPolicyLibrary.jsx',[], 'PackageDirectory'),props={packs:[pack],busy:false,onInstall:value=>actions.push(['install',value.id]),onConfigure:value=>actions.push(['configure',value.id])};
++ let tree=render(props),html=renderToStaticMarkup(tree);
++ for(const text of ['策略包','先安装到模板库，再配置到准确 Agent','Linux 最小权限冷启动包','2 项 DSL','已安装','配置到 Agent'])assert.ok(html.includes(text),text);
++ nodes(tree).find(n=>n.props?.['aria-label']===pack.name+'：包内策略').props.onClick();tree=render(props);html=renderToStaticMarkup(tree);
++ for(const text of ['root 主目录保护','敏感资料外发限制','跨事件','配置到 Agent 时补参','Linux 启动器控制（1，不属于 ActPlane DSL）','非 IPv4 connect 覆盖：当前不支持'])assert.ok(html.includes(text),text);
++ nodes(tree).find(n=>n.type==='button'&&n.props.children==='配置到 Agent').props.onClick();assert.deepEqual(actions,[['configure',pack.id]]);
+ });
+ test('read-only template details show supplied defaults, allowed choices and the server preview without help metadata',async()=>{
+  const definition={...template,name:'环境凭据文件',parameters:[{key:'values',label:'匹配对象（每行一个）',type:'lines',default:'.env'},{key:'operations',label:'触发操作',type:'operations',default:['open']},{key:'effect',label:'匹配后的动作',type:'effect',default:'notify'}],allowed_operations:['open','write','unlink'],dsl_preview:{state:'complete',dsl:'rule server-default:\n  block open file "**/*.env" if AGENT'},reason:'核对已登记的脱敏示例。'};
+-- 
+2.53.0.windows.2
+

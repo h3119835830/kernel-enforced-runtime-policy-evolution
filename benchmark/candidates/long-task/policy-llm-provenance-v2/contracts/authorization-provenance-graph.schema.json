@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "AuthorizationProvenanceGraph-1.schema.json",
+  "title": "AuthorizationProvenanceGraph/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "phase", "task_ref", "nodes", "edges"],
+  "properties": {
+    "schema": {"const": "AuthorizationProvenanceGraph/1"},
+    "phase": {"enum": ["pre_decision", "post_application"]},
+    "task_ref": {"type": "string", "minLength": 1},
+    "nodes": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "authority", "attributes"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "type": {"enum": ["start_task", "authenticated_message", "task_revision", "public_execution_context", "tool_call", "tool_result", "public_trace", "kernel_block", "dsl_snapshot", "matched_rule", "policy_decision", "application_receipt"]},
+          "authority": {"enum": ["trusted_control_plane", "authorization_source", "trusted_kernel_fact", "execution_evidence_not_authorization", "untrusted_observation_not_authorization", "candidate_only", "verified_application_receipt"]},
+          "attributes": {"type": "object"}
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source", "relation", "target"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "source": {"type": "string", "minLength": 1},
+          "relation": {"enum": ["establishes", "authorizes_revision", "bounds", "supports", "precedes", "scopes", "evaluated_against", "contains", "matched_by", "decides_from", "patches", "applied_as"]},
+          "target": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

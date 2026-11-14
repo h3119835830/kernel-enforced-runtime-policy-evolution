@@ -1,0 +1,948 @@
+From 5a047a668e74eec743bcfce04c10c3579401a022 Mon Sep 17 00:00:00 2001
+From: h3119835830 <h3119835830@gmail.com>
+Date: Tue, 3 Nov 2026 20:55:22 +0800
+Subject: [PATCH] feat: orchestrate runtime agent policy changes
+
+---
+ .../agentscope_app/instances/controller.py    |   5 +
+ .../instances/policy_feedback.py              |   6 +
+ .../instances/runtime_policy_agent.py         | 566 ++++++++++++++++++
+ backend/agentscope_app/instances/sessions.py  |  17 +-
+ backend/agentscope_app/instances/store.py     |   2 +
+ backend/broker/instance_bridge.py             |  15 +-
+ backend/broker/instance_runtime.py            |   4 +-
+ backend/broker/instance_supervision.py        |  11 +-
+ backend/tests/test_dsh_bridge.py              |  27 +-
+ backend/tests/test_runtime_policy_agent.py    | 146 +++++
+ 10 files changed, 789 insertions(+), 10 deletions(-)
+ create mode 100644 backend/agentscope_app/instances/runtime_policy_agent.py
+ create mode 100644 backend/tests/test_runtime_policy_agent.py
+
+diff --git a/backend/agentscope_app/instances/controller.py b/backend/agentscope_app/instances/controller.py
+index 7eca51c..c9a2c63 100644
+--- a/backend/agentscope_app/instances/controller.py
++++ b/backend/agentscope_app/instances/controller.py
+@@ -44,6 +44,10 @@ class Observer:
+                     except Exception: pass # Failure preserves the root-owned queue for retry.
+                     try:collect_kernel(row)
+                     except Exception:pass # read APIs expose the collection failure separately
++                    try:
++                        from .runtime_policy_agent import reconcile as reconcile_runtime_policy
++                        reconcile_runtime_policy(row)
++                    except Exception:pass # Requests are durable; one failed pass cannot authorize or replay them.
+                     try:
+                         from .policy_confirmation_backfill import reconcile as reconcile_backfills
+                         reconcile_backfills(row)
+@@ -112,6 +116,7 @@ def collect_runtime_events(row):
+                 (row['id'],row['generation'],event['kind'],payload['session_id'],payload['call_id'],payload['tool'],
+                  json.dumps({'source':'broker_execution_queue','sequence':sequence,
+                      **{k:payload[k] for k in ('kernel_call_tag','pid','domain_id','reason','bridge_type','bridge_event_id') if k in payload},
++                      **({'bridge_payload':payload['bridge_payload']} if event['kind']=='bridge_observation' and 'bridge_payload' in payload else {}),
+                      **({'succeeded':payload['succeeded']} if event['kind']=='tool_result' else {})}),
+                  datetime.fromtimestamp(event['created_at'],timezone.utc).isoformat()))
+     # Acknowledgement follows the durable transaction, never precedes it.
+diff --git a/backend/agentscope_app/instances/policy_feedback.py b/backend/agentscope_app/instances/policy_feedback.py
+index 946a684..07ee4f1 100644
+--- a/backend/agentscope_app/instances/policy_feedback.py
++++ b/backend/agentscope_app/instances/policy_feedback.py
+@@ -216,6 +216,12 @@ def capture(row,kernel_event_ids):
+             raw=dict(raw);event=_load(raw['event_json'])
+             if event.get('event')!='taint_violation' or not (event.get('blocked') or event.get('killed')):continue
+             projected=sessions.project_kernel(row,saved,raw,include_feedback=False)
++            # Agent/System DSL hits have their own lifecycle.  They must never
++            # be re-described as a global-runtime candidate.
++            matched_refs={item.get('source_ref') for item in projected.get('source_refs',[])}
++            if matched_refs and any(record.get('source_ref') in matched_refs
++                for record in dsl_policy.policy_records(saved['artifact']) if record.get('scope_id') in (row['id'],'system')):
++                continue
+             state=evolution._state(con);runtime=evolution._runtime(state['current_runtime_version_id'],con)
+             snapshot_id=event.get('policy_snapshot_id');symbol=None;rule=None;hook_state='needs_review';error=None
+             if projected.get('attribution')!='trusted_tool_tag':hook_state='unattributed'
+diff --git a/backend/agentscope_app/instances/runtime_policy_agent.py b/backend/agentscope_app/instances/runtime_policy_agent.py
+new file mode 100644
+index 0000000..6fe44ec
+--- /dev/null
++++ b/backend/agentscope_app/instances/runtime_policy_agent.py
+@@ -0,0 +1,566 @@
++"""Agent-scoped runtime policy orchestration.
++
++This is intentionally separate from the pre-run policy assistant and from the
++global-policy Agent.  A trusted kernel/bridge evidence chain freezes one Agent
++DSL snapshot.  Expansion needs a native user answer bound to that exact chain;
++tightening is an append-only RQ4 delta.  The model can select only server-owned
++patch primitives and never writes SOURCE declarations or applies policy.
++"""
++from __future__ import annotations
++
++import copy
++import hashlib
++import json
++import re
++import threading
++import time
++import uuid
++
++from .. import db
++from ..broker_client import call as broker
++from . import dsl_policy as dsl, store
++from .policy import digest
++from .policy_context_agent import ToolContractError
++
++
++SCHEMA = '''
++CREATE TABLE IF NOT EXISTS agent_runtime_policy_hooks(
++ id TEXT PRIMARY KEY,instance_id TEXT NOT NULL,generation TEXT NOT NULL,domain_id INTEGER NOT NULL,
++ kernel_event_id INTEGER NOT NULL UNIQUE,direction TEXT NOT NULL,session_id TEXT,call_id TEXT,
++ source_ref TEXT NOT NULL,document_id TEXT NOT NULL,document_hash TEXT NOT NULL,
++ operation TEXT NOT NULL,target TEXT NOT NULL,because_text TEXT NOT NULL,
++ context_json TEXT NOT NULL,context_hash TEXT NOT NULL,state TEXT NOT NULL,
++ offer_state TEXT NOT NULL,offer_attempts INTEGER NOT NULL DEFAULT 0,
++ grant_scope TEXT,user_event_seq INTEGER,user_evidence_json TEXT,
++ proposal_id TEXT,application_id TEXT,last_error TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
++CREATE INDEX IF NOT EXISTS agent_runtime_policy_by_instance
++ ON agent_runtime_policy_hooks(instance_id,generation,state,created_at);
++'''
++
++CLAUSE_RE = re.compile(
++    r'^(?P<indent>\s*)(?P<effect>block|kill|notify)\s+(?P<op>[a-z_]+)\s+(?P<kind>file|endpoint|exec)\s+', re.I)
++ALLOW = {'允许', '同意', '可以', '允许本次最小扩权', '允许删除整条规则'}
++DENY = {'拒绝', '不同意', '不允许', '取消'}
++_workers: dict[str, threading.Thread] = {}
++_worker_lock = threading.Lock()
++
++
++def init(con):
++    con.executescript(SCHEMA)
++
++
++def _public(row):
++    value = dict(row)
++    value['context'] = json.loads(value.pop('context_json'))
++    value['user_evidence'] = json.loads(value.pop('user_evidence_json')) if value.get('user_evidence_json') else None
++    return value
++
++
++def detail(ident):
++    with db.connect() as con:
++        row = con.execute('SELECT * FROM agent_runtime_policy_hooks WHERE id=?', (ident,)).fetchone()
++    if not row:
++        raise ValueError('运行时策略请求不存在')
++    return _public(row)
++
++
++def binding(kernel_event_id, instance_id=None, generation=None):
++    with db.connect() as con:
++        row = con.execute('''SELECT id,direction,state,offer_state,proposal_id,application_id
++            FROM agent_runtime_policy_hooks WHERE kernel_event_id=?
++              AND (? IS NULL OR instance_id=?) AND (? IS NULL OR generation=?)''',
++            (kernel_event_id, instance_id, instance_id, generation, generation)).fetchone()
++    return dict(row) if row else None
++
++
++def _normalize_operation(value):
++    value = str(value or '').lower()
++    return 'read' if value in ('open', 'open_read', 'file_read') else value
++
++
++def _source_lines(value):
++    return [line.rstrip() for line in value.splitlines() if re.match(r'^\s*source\s+', line, re.I)]
++
++
++def _exact_exception(document, context):
++    """Build the only automatic V1 expansion: one exact file exception."""
++    target = context['target']
++    if (not isinstance(target, str) or not target.startswith('/') or len(target.encode()) >= 64
++            or any(ch in target for ch in ('\x00', '\r', '\n', '*', '?', '['))):
++        raise ToolContractError('当前目标超出精确文件例外能力')
++    lines = document['original_dsl'].splitlines()
++    clauses = [(offset, CLAUSE_RE.match(line)) for offset, line in enumerate(lines) if CLAUSE_RE.match(line)]
++    index = context.get('clause_source_index')
++    if type(index) is not int or index < 0 or index >= len(clauses):
++        raise ToolContractError('无法定位命中的源子句')
++    offset, match = clauses[index]
++    if match.group('kind').lower() != 'file' or match.group('effect').lower() not in ('block', 'kill'):
++        raise ToolContractError('只允许对命中的文件阻断生成精确例外')
++    if _normalize_operation(match.group('op')) != _normalize_operation(context['operation']):
++        raise ToolContractError('内核操作与源规则不一致')
++    if re.search(r'\bunless\s+target\b', lines[offset], re.I):
++        raise ToolContractError('命中子句已有例外，不能自动合并为更宽模式')
++    lines[offset] = lines[offset].rstrip() + ' unless target ' + json.dumps(target, ensure_ascii=False)
++    result = {**copy.deepcopy(document), 'original_dsl': '\n'.join(lines)}
++    if _source_lines(result['original_dsl']) != _source_lines(document['original_dsl']):
++        raise ToolContractError('运行时扩权不得修改 SOURCE')
++    return result
++
++
++def _tightening_document(context):
++    target = context['target']
++    if (not isinstance(target, str) or not target.startswith('/') or target.rsplit('/', 1)[-1].lower() != '.env'
++            or len(target.encode()) >= 64 or any(ch in target for ch in ('\x00', '\r', '\n', '*', '?', '['))):
++        raise ToolContractError('RQ4 自动缩权仅接受本轮观测到的精确 .env 绝对路径')
++    suffix = hashlib.sha256(target.encode()).hexdigest()[:16]
++    reason = '用户已声明 .env 属于敏感文件；运行时观测到未覆盖的精确路径。'
++    return {'id': 'runtime-env-' + suffix, 'name': '阻止读取新发现的 .env', 'managed_identity': True,
++            'metadata': {'runtime_block_env_' + suffix: {'statement': reason,
++                'context_requirement': 'task', 'context_reason': context['because'], 'context_origin': 'candidate_basis_v1'}},
++            'original_dsl': ('rule runtime_block_env_' + suffix + ':\n'
++                '  block read file ' + json.dumps(target, ensure_ascii=False) + ' if AGENT\n'
++                '  because ' + json.dumps(reason, ensure_ascii=False))}
++
++
++class RuntimePolicyAgent:
++    native_mode = 'agent_runtime_policy'
++    submit_tool = 'submit_runtime_policy_patch'
++    scope = 'agent'
++    enabled = False
++    references = []
++    catalog = []
++
++    def __init__(self, provider, hook):
++        self.provider = provider
++        self.hook = copy.deepcopy(hook)
++        self.ident = hook['instance_id']
++        self.base = dsl.current(self.ident)
++        self.base_hash = self.base['document_hash']
++        self.generation = hook['generation']
++        self.domain_id = hook['domain_id']
++        self.drafts = {}
++        self.inspected = False
++        self.calls = 0
++        self.limits = {'calls': 8, 'files': 0, 'bytes': 0}
++        self.deadline = time.monotonic() + 180
++        self.runs = []
++
++    def check_basis(self):
++        if time.monotonic() >= self.deadline:
++            raise ValueError('运行时策略分析超过限定期限')
++        row = store.get(self.ident)
++        runtime = row.get('runtime') or {}
++        if (row.get('generation') != self.generation or runtime.get('domain_id') != self.domain_id
++                or dsl.current(self.ident)['document_hash'] != self.base_hash):
++            raise ValueError('Agent 代次、执行域或 DSL 已变化，本轮运行时候选失效')
++
++    def native_context(self, _payload):
++        return {'runtime_request': {k: self.hook[k] for k in ('id', 'direction', 'operation', 'target', 'because_text', 'grant_scope')},
++                'current_agent_dsl': copy.deepcopy(self.base['documents']),
++                'authority': 'candidate_only',
++                'contract': '扩权仅可 EDIT/DELETE 命中规则；缩权仅可 ADD 精确阻断；SOURCE 永久只读。'}
++
++    def native_system_text(self):
++        return ('Use only the registered runtime-policy tools. The task Agent and pre-run policy Agent are separate. '
++                'Inspect the frozen request first. Never change SOURCE, run task tools, approve, or load policy.')
++
++    def native_tool_definitions(self, obj, string):
++        tools = [{'name': 'inspect_runtime_policy_request', 'description': '读取冻结的阻断/观测、用户授权与当前 Agent DSL。只读。',
++                  'input_schema': obj({}, [])}]
++        if self.hook['direction'] == 'expand':
++            tools += [
++                {'name': 'draft_exact_file_exception', 'description': '对命中子句增加本次精确目标例外；不会保存或应用。', 'input_schema': obj({}, [])},
++                {'name': 'draft_delete_blocking_rule', 'description': '删除整条命中规则；只有用户明确授权整条规则时可用。', 'input_schema': obj({}, [])}]
++        else:
++            tools += [{'name': 'draft_add_exact_env_block', 'description': 'ADD 新发现 .env 的精确阻断规则；旧规则与 SOURCE 不变。', 'input_schema': obj({}, [])}]
++        tools += [{'name': self.submit_tool, 'description': '提交一个本轮已预览的运行时补丁；服务端仍会编译、加载和核验。',
++                   'input_schema': obj({'candidate_id': string, 'summary': {'type': 'string', 'minLength': 10, 'maxLength': 1000}},
++                                       ['candidate_id', 'summary'])}]
++        return tools
++
++    def _matched_document(self):
++        matches = [doc for doc in self.base['documents'] if doc['id'] == self.hook['document_id']]
++        if len(matches) != 1 or digest(matches[0]) != self.hook['document_hash']:
++            raise ToolContractError('命中规则文档已变化')
++        return matches[0]
++
++    def execute(self, call):
++        if not isinstance(call, dict) or set(call) != {'tool', 'arguments'} or call['arguments'] != {}:
++            raise ToolContractError('运行时策略 Agent 只能调用声明的无参数补丁工具')
++        self.check_basis()
++        if self.calls >= self.limits['calls']:
++            raise ToolContractError('运行时策略工具调用已达上限')
++        self.calls += 1
++        tool = call['tool']
++        if tool == 'inspect_runtime_policy_request':
++            self.inspected = True
++            value = self.native_context({})
++        else:
++            if not self.inspected:
++                raise ToolContractError('请先读取冻结的运行时请求')
++            docs = copy.deepcopy(self.base['documents'])
++            if tool == 'draft_exact_file_exception' and self.hook['direction'] == 'expand':
++                patched = _exact_exception(self._matched_document(), self.hook['context'])
++                docs = [patched if doc['id'] == patched['id'] else doc for doc in docs]
++                operation = 'edit'
++            elif tool == 'draft_delete_blocking_rule' and self.hook['direction'] == 'expand':
++                if self.hook.get('grant_scope') != 'rule':
++                    raise ToolContractError('用户只授权了精确目标，不能删除整条规则')
++                if self.hook['context'].get('document_rule_count') != 1:
++                    raise ToolContractError('命中文档包含多条规则，不能把整文档删除冒充单条 RULE 删除')
++                matched = self._matched_document()
++                docs = [doc for doc in docs if doc['id'] != matched['id']]
++                operation = 'delete'
++            elif tool == 'draft_add_exact_env_block' and self.hook['direction'] == 'tighten':
++                added = _tightening_document(self.hook['context'])
++                if any(doc['id'] == added['id'] for doc in docs):
++                    raise ToolContractError('精确缩权规则已经存在')
++                docs.append(added)
++                operation = 'add'
++            else:
++                raise ToolContractError('工具与本轮扩权/缩权方向不一致')
++            # Existing source-bearing documents are byte-for-byte unchanged by
++            # ADD, and EDIT only uses the server primitive checked above.
++            ident = 'rpd_' + digest({'request': self.hook['id'], 'operation': operation, 'documents': docs})[:32]
++            self.drafts[ident] = {'operation': operation, 'documents': docs}
++            value = {'candidate_id': ident, 'operation': operation, 'saved': False, 'applied': False}
++        return {'tool': tool, 'arguments': call['arguments'], 'result': value}
++
++    def resolve_submission(self, value):
++        if not isinstance(value, dict) or set(value) != {'candidate_id', 'summary'}:
++            raise ToolContractError('运行时补丁提交字段不完整')
++        if not self.inspected or value['candidate_id'] not in self.drafts:
++            raise ToolContractError('只能提交本轮已预览的补丁')
++        if not isinstance(value['summary'], str) or len(value['summary'].strip()) < 10:
++            raise ToolContractError('请给出完整公开总结')
++        return {**copy.deepcopy(self.drafts[value['candidate_id']]), 'summary': value['summary'].strip(), 'authority': 'candidate_only'}
++
++    def validate_final(self, value):
++        if not isinstance(value, dict) or value.get('authority') != 'candidate_only':
++            raise ToolContractError('运行时补丁候选未通过服务端解析')
++
++
++INSTRUCTIONS = (
++    '你是独立的 Agent 运行时策略生成 Agent，不是任务执行 Agent，也不是运行前策略 Agent。'
++    '扩权只处理已绑定的用户授权，选择精确 EDIT 或整规则 DELETE；缩权只 ADD 精确限制。'
++    '必须先检查冻结上下文。SOURCE、身份绑定、其他规则和任务文件均不可修改。'
++)
++
++
++def generate(hook, provider=None):
++    if provider is None:
++        from .pi_provider import NativePiProvider
++        provider = NativePiProvider()
++    runner = RuntimePolicyAgent(provider, hook)
++    if hasattr(provider, 'run_agent'):
++        result, metadata = provider.run_agent(runner, INSTRUCTIONS, runner.native_context({}))
++    else:
++        result, metadata = provider.generate(INSTRUCTIONS, runner.native_context({}), 'agent-runtime-policy-v1')
++        result = runner.resolve_submission(result)
++    runner.validate_final(result)
++    runner.check_basis()
++    return result, metadata
++
++
++def _matching_record(saved, source_ref, scope):
++    records = [record for record in dsl.policy_records(saved['artifact'], scope)
++               if record.get('source_ref') == source_ref]
++    return records[0] if len(records) == 1 else None
++
++
++def capture(row, kernel_event_ids):
++    """Create expansion or RQ4 tightening requests from exact Agent-rule hits."""
++    if not kernel_event_ids:
++        return {'captured': 0, 'hook_ids': []}
++    from . import sessions
++    saved = dsl.receipt(row['id'], row['generation'])
++    if not saved:
++        return {'captured': 0, 'hook_ids': []}
++    created = []
++    for kernel_event_id in kernel_event_ids:
++        with db.connect() as con:
++            raw = con.execute('SELECT * FROM instance_kernel_events WHERE id=? AND instance_id=? AND generation=?',
++                              (kernel_event_id, row['id'], row['generation'])).fetchone()
++            if not raw or con.execute('SELECT 1 FROM agent_runtime_policy_hooks WHERE kernel_event_id=?', (kernel_event_id,)).fetchone():
++                continue
++        raw = dict(raw)
++        event = json.loads(raw['event_json'])
++        if event.get('event') != 'taint_violation':
++            continue
++        projected = sessions.project_kernel(row, saved, raw, include_feedback=False)
++        if projected.get('attribution') != 'trusted_tool_tag' or len(projected.get('source_refs', [])) != 1:
++            continue
++        ref = projected['source_refs'][0]
++        record = _matching_record(saved, ref['source_ref'], row['id'])
++        if not record:
++            continue
++        direction = 'expand' if event.get('blocked') or event.get('killed') else 'tighten' if event.get('effect') == 'notify' else None
++        target = event.get('target')
++        if direction == 'tighten':
++            # An observed success is eligible only when a preloaded Agent rule
++            # explicitly watches .env reads.  Arbitrary successful access never
++            # manufactures a restriction.
++            if (not isinstance(target, str) or target.rsplit('/', 1)[-1].lower() != '.env'
++                    or _normalize_operation(event.get('op')) != 'read'
++                    or '**/.env' not in record['original_document']):
++                continue
++        if direction == 'expand' and _normalize_operation(event.get('op')) != 'read':
++            continue
++        records_for_document = [item for item in dsl.policy_records(saved['artifact'], row['id'])
++                                if item.get('document_id') == record['document_id']]
++        context = {'schema': 'AgentRuntimePolicyHook/1', 'instance_id': row['id'], 'generation': row['generation'],
++                   'domain_id': raw['domain_id'], 'session_id': projected['session_id'], 'call_id': projected['call_id'],
++                   'direction': direction, 'operation': event.get('op'), 'target': target,
++                   'because': projected.get('reason') or record.get('statement'), 'source_ref': ref['source_ref'],
++                   'clause_source_index': next((item.get('clause_source_index') for item in record.get('compiled_refs', [])
++                                                if item.get('clause_hash') == ref.get('clause_hash')), None),
++                   'document_id': record['document_id'], 'document_hash': digest(next(doc for doc in dsl.current(row['id'])['documents'] if doc['id'] == record['document_id'])),
++                   'document_rule_count': len(records_for_document),
++                   'authority': 'trusted kernel event and native tool tag; no policy change yet'}
++        ident = 'pf-' + uuid.uuid4().hex
++        state = 'awaiting_user' if direction == 'expand' else 'authorized'
++        now = db.now()
++        with db.connect() as con:
++            con.execute('''INSERT INTO agent_runtime_policy_hooks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
++                (ident, row['id'], row['generation'], raw['domain_id'], kernel_event_id, direction,
++                 projected['session_id'], projected['call_id'], ref['source_ref'], record['document_id'], context['document_hash'],
++                 event.get('op'), target, context['because'] or '命中当前 Agent 策略', json.dumps(context, ensure_ascii=False), digest(context),
++                 state, 'not_offered' if direction == 'expand' else 'not_required', 0, None, None, None, None, None, None, now, now))
++        if direction == 'expand':
++            _offer(row, detail(ident))
++        created.append(ident)
++    return {'captured': len(created), 'hook_ids': created}
++
++
++def _offer(row, hook):
++    event = {'feedback_id': hook['id'], 'operation': hook['operation'], 'target': hook['target'],
++             'because': hook['because_text'], 'policy_snapshot_id': hook['context'].get('policy_snapshot_id'),
++             'policy_epoch': hook['context'].get('policy_epoch'), 'source_rule_uid': hook['source_ref'],
++             'candidate_id': None, 'candidate_pending': False, 'global_scope': False, 'automatic_apply': False}
++    result = broker({'action': 'agent-instance-policy-feedback-offer', 'instance_id': row['id'],
++        'generation': row['generation'], 'domain_id': hook['domain_id'],
++        'offer': {'id': hook['id'], 'session_id': hook['session_id'], 'call_id': hook['call_id'], 'event': event}}, timeout=3)
++    with db.connect() as con:
++        con.execute('''UPDATE agent_runtime_policy_hooks SET offer_state=?,offer_attempts=offer_attempts+1,
++            updated_at=?,last_error=NULL WHERE id=?''', (result.get('state', 'pending'), db.now(), hook['id']))
++
++
++def _decision(text, ident):
++    try:
++        value = json.loads(text)
++    except (TypeError, ValueError):
++        return None
++    if not isinstance(value, dict) or value.get('source') != 'native_user_question':
++        return None
++    questions = value.get('questions')
++    answers = value.get('answers')
++    if not isinstance(questions, list) or not isinstance(answers, list) or len(questions) != 1 or len(answers) != 1:
++        return None
++    question, answer = questions[0], answers[0]
++    expected = 'agentscope_expand_' + ident
++    qid = question.get('id') if isinstance(question, dict) else None
++    if qid not in (expected + '_target', expected + '_rule') or answer.get('id') != qid:
++        return None
++    values = [str(item).strip() for item in answer.get('selected', []) if str(item).strip()]
++    if isinstance(answer.get('custom'), str) and answer['custom'].strip():
++        values.append(answer['custom'].strip())
++    if len(values) != 1:
++        return None
++    if values[0] in ALLOW:
++        return {'decision': 'allow', 'grant_scope': 'rule' if qid.endswith('_rule') else 'target', 'question': question, 'answer': answer}
++    if values[0] in DENY:
++        return {'decision': 'deny', 'grant_scope': None, 'question': question, 'answer': answer}
++    return None
++
++
++def reconcile(row):
++    """Bind native user answers, retry offers, and schedule authorized work."""
++    with db.connect() as con:
++        retry = [item['id'] for item in con.execute('''SELECT id FROM agent_runtime_policy_hooks
++            WHERE instance_id=? AND generation=? AND state='awaiting_user'
++              AND offer_state IN ('not_offered','failed') AND offer_attempts<5 ORDER BY created_at LIMIT 20''',
++            (row['id'], row['generation']))]
++    for ident in retry:
++        try:
++            _offer(row, detail(ident))
++        except (OSError, RuntimeError, ValueError, TimeoutError) as error:
++            with db.connect() as con:
++                con.execute("UPDATE agent_runtime_policy_hooks SET offer_state='failed',offer_attempts=offer_attempts+1,last_error=?,updated_at=? WHERE id=?",
++                            (str(error)[:1000], db.now(), ident))
++    try:
++        status = broker({'action': 'agent-instance-policy-feedback-status', 'instance_id': row['id'],
++            'generation': row['generation'], 'domain_id': (row.get('runtime') or {}).get('domain_id')}, timeout=3)
++        with db.connect() as con:
++            for offer in status.get('offers', []):
++                if offer.get('state') in ('pending', 'offered', 'admitted'):
++                    con.execute('''UPDATE agent_runtime_policy_hooks SET offer_state=?,updated_at=?
++                        WHERE id=? AND instance_id=? AND generation=?''',
++                        (offer['state'], db.now(), offer.get('id'), row['id'], row['generation']))
++    except (OSError, RuntimeError, ValueError, TimeoutError):
++        status = {'offers': []}
++    # If the native tool completed before the kernel collector created the
++    # offer, explicitly use the durable background context path once.
++    for offer in status.get('offers', []):
++        if offer.get('state') != 'pending':
++            continue
++        with db.connect() as con:
++            hook = con.execute('''SELECT * FROM agent_runtime_policy_hooks WHERE id=? AND instance_id=?
++                AND generation=? AND state='awaiting_user' AND offer_attempts<5''',
++                (offer.get('id'), row['id'], row['generation'])).fetchone()
++            finished = hook and con.execute("""SELECT 1 FROM instance_events WHERE instance_id=? AND generation=?
++                AND session_id=? AND call_id=? AND kind='tool_result'""",
++                (row['id'], row['generation'], hook['session_id'], hook['call_id'])).fetchone()
++        if not hook or not finished:
++            continue
++        try:
++            delivered = broker({'action': 'agent-instance-policy-feedback-deliver', 'instance_id': row['id'],
++                'generation': row['generation'], 'domain_id': hook['domain_id'], 'feedback_id': hook['id']}, timeout=30)
++            with db.connect() as con:
++                con.execute('''UPDATE agent_runtime_policy_hooks SET offer_state=?,offer_attempts=offer_attempts+1,
++                    updated_at=?,last_error=NULL WHERE id=?''',
++                    (delivered.get('state', 'pending'), db.now(), hook['id']))
++        except (OSError, RuntimeError, ValueError, TimeoutError) as error:
++            with db.connect() as con:
++                con.execute('''UPDATE agent_runtime_policy_hooks SET offer_attempts=offer_attempts+1,last_error=?,updated_at=?
++                    WHERE id=?''', (str(error)[:1000], db.now(), hook['id']))
++    with db.connect() as con:
++        pending = [dict(item) for item in con.execute('''SELECT * FROM agent_runtime_policy_hooks
++            WHERE instance_id=? AND generation=? AND state='awaiting_user' AND offer_state='admitted' ORDER BY created_at''',
++            (row['id'], row['generation'])).fetchall()]
++        observations = [dict(item) for item in con.execute('''SELECT seq,session_id,call_id,detail_json FROM instance_events
++            WHERE instance_id=? AND generation=? AND kind='bridge_observation' ORDER BY seq''',
++            (row['id'], row['generation'])).fetchall()]
++    for raw in pending:
++        hook = _public(raw)
++        for observation in observations:
++            if observation['session_id'] != hook['session_id']:
++                continue
++            detail_json = json.loads(observation['detail_json'])
++            if detail_json.get('bridge_type') != 'user.question.answered':
++                continue
++            evidence = _decision((detail_json.get('bridge_payload') or {}).get('text'), hook['id'])
++            if not evidence:
++                continue
++            state = 'authorized' if evidence['decision'] == 'allow' else 'rejected'
++            with db.connect() as con:
++                con.execute('''UPDATE agent_runtime_policy_hooks SET state=?,grant_scope=?,user_event_seq=?,
++                    user_evidence_json=?,updated_at=? WHERE id=? AND state='awaiting_user' ''',
++                    (state, evidence['grant_scope'], observation['seq'], json.dumps(evidence, ensure_ascii=False), db.now(), hook['id']))
++                db.audit(con, None, 'agent_runtime_policy_user_decision', 'runtime_session_user',
++                         {'request_id': hook['id'], 'instance_id': row['id'], 'generation': row['generation'],
++                          'session_id': hook['session_id'], 'decision': evidence['decision'], 'grant_scope': evidence['grant_scope']})
++            break
++    with db.connect() as con:
++        authorized = [item['id'] for item in con.execute('''SELECT id FROM agent_runtime_policy_hooks
++            WHERE instance_id=? AND generation=? AND state='authorized' ORDER BY created_at LIMIT 4''',
++            (row['id'], row['generation']))]
++    for ident in authorized:
++        schedule(ident)
++
++
++def schedule(ident):
++    with _worker_lock:
++        active = _workers.get(ident)
++        if active and active.is_alive():
++            return
++        worker = threading.Thread(target=_worker, args=(ident,), name='runtime-policy-' + ident[-8:], daemon=True)
++        _workers[ident] = worker
++        worker.start()
++
++
++def _worker(ident):
++    try:
++        process(ident)
++    except Exception as error:
++        with db.connect() as con:
++            con.execute("UPDATE agent_runtime_policy_hooks SET state='failed',last_error=?,updated_at=? WHERE id=? AND state='processing'",
++                        (str(error)[:1000], db.now(), ident))
++
++
++def _apply(hook, proposal, operation):
++    """Apply a verified same-domain append (tighten) or snapshot replace (expand)."""
++    from . import controller
++    row = store.get(hook['instance_id'])
++    runtime = row.get('runtime') or {}
++    if row.get('generation') != hook['generation'] or runtime.get('domain_id') != hook['domain_id']:
++        raise ValueError('运行代次或执行域已变化')
++    base = dsl.current(row['id'])
++    if proposal['base_hash'] != base['document_hash'] or proposal['base_revision'] != base['revision']:
++        raise ValueError('Agent DSL 已变化')
++    if len(proposal['targets']) != 1 or proposal['targets'][0]['id'] != row['id']:
++        raise ValueError('运行时策略只能绑定一个准确 Agent 执行域')
++    mode = 'append' if hook['direction'] == 'tighten' else 'replace'
++    if mode == 'append' and operation != 'add':
++        raise ValueError('RQ4 通道只接受 ADD')
++    controller.close_runtime_gates([row])
++    with db.connect() as con:
++        con.execute("UPDATE instance_dsl_scopes SET phase='updating' WHERE scope_id=?", (row['id'],))
++    try:
++        target = proposal['targets'][0]
++        result = broker({'action': 'agent-instance-dsl-' + mode, 'instance_id': row['id'],
++            'generation': row['generation'], 'policy_hash': row['policy_hash'], 'base_dsl_hash': target['current_dsl_hash'],
++            'dsl_documents': dsl.documents_for(row['id'], row['id'], proposal['documents']),
++            'application_id': hook['id'], 'approval_refs': [hook['context_hash']]}, timeout=90)
++        if (result.get('generation') != row['generation'] or result.get('dsl_hash') != target['next_dsl_hash']
++                or result.get('pid') != target['pid'] or result.get('domain_id') != target['domain_id']
++                or not result.get('policy_artifact', {}).get('loaded')):
++            raise RuntimeError('同域策略更新回执不匹配，执行保持暂停')
++        if mode == 'replace' and (not result.get('snapshot_id') or not result.get('policy_epoch')):
++            raise RuntimeError('扩权替换缺少 ActPlane 快照回执')
++        dsl.record_receipt(row['id'], row['generation'], result)
++        store.update(row['id'], runtime=result)
++        with db.connect() as con:
++            con.execute('''INSERT INTO instance_dsl_scopes VALUES(?,?,?,?,?,?) ON CONFLICT(scope_id) DO UPDATE SET
++                documents_json=excluded.documents_json,document_hash=excluded.document_hash,revision=excluded.revision,
++                phase='ready',updated_at=excluded.updated_at''',
++                (row['id'], base['revision'] + 1, json.dumps(proposal['documents']), digest(proposal['documents']), 'ready', db.now()))
++            application = {'id': hook['id'], 'mode': mode, 'state': 'applied', 'generation': row['generation'],
++                           'domain_id': hook['domain_id'], 'snapshot_id': result.get('snapshot_id'), 'policy_epoch': result.get('policy_epoch')}
++            con.execute("UPDATE instance_dsl_proposals SET state='applied',result_json=? WHERE id=?",
++                        (json.dumps({**proposal['result'], 'application': application}), proposal['id']))
++            db.audit(con, None, 'agent_runtime_policy_applied', 'runtime_policy_agent',
++                     {'request_id': hook['id'], 'direction': hook['direction'], 'operation': operation,
++                      'mode': mode, 'instance_id': row['id'], 'generation': row['generation'], 'domain_id': hook['domain_id']})
++        controller.open_runtime_gate(store.get(row['id']))
++        return application
++    except Exception:
++        store.update(row['id'], gate='paused')
++        with db.connect() as con:
++            con.execute("UPDATE instance_dsl_scopes SET phase='blocked' WHERE scope_id=?", (row['id'],))
++        raise
++
++
++def process(ident, provider=None):
++    """Synchronously generate, compile, apply, and attest one authorized hook."""
++    with db.connect() as con:
++        changed = con.execute("UPDATE agent_runtime_policy_hooks SET state='processing',updated_at=? WHERE id=? AND state='authorized'",
++                              (db.now(), ident)).rowcount
++    if changed != 1:
++        hook = detail(ident)
++        if hook['state'] == 'applied':
++            return hook
++        raise ValueError('运行时策略请求尚未授权或已在处理')
++    hook = detail(ident)
++    try:
++        generated, metadata = generate(hook, provider)
++        base = dsl.current(hook['instance_id'])
++        proposal = dsl.propose(hook['instance_id'], {'documents': generated['documents'],
++            'base_hash': base['document_hash'], 'base_revision': base['revision'], 'request_key': 'runtime:' + ident})
++        if proposal['state'] != 'pending':
++            raise ValueError(proposal['result'].get('error') or '运行时 DSL 未通过实际后端编译')
++        with db.connect() as con:
++            con.execute("UPDATE agent_runtime_policy_hooks SET proposal_id=?,state='applying',updated_at=? WHERE id=?",
++                        (proposal['id'], db.now(), ident))
++        application = _apply(hook, proposal, generated['operation'])
++        with db.connect() as con:
++            con.execute("UPDATE agent_runtime_policy_hooks SET application_id=?,state='applied',updated_at=?,last_error=NULL WHERE id=?",
++                        (application['id'], db.now(), ident))
++            db.audit(con, None, 'agent_runtime_policy_candidate_generated', 'runtime_policy_agent',
++                     {'request_id': ident, 'proposal_id': proposal['id'], 'direction': hook['direction'],
++                      'operation': generated['operation'], 'provider': metadata.get('provider'), 'model': metadata.get('model')})
++        return detail(ident)
++    except Exception as error:
++        with db.connect() as con:
++            con.execute("UPDATE agent_runtime_policy_hooks SET state='failed',last_error=?,updated_at=? WHERE id=?",
++                        (str(error)[:1000], db.now(), ident))
++        raise
+diff --git a/backend/agentscope_app/instances/sessions.py b/backend/agentscope_app/instances/sessions.py
+index 1657a18..22410ed 100644
+--- a/backend/agentscope_app/instances/sessions.py
++++ b/backend/agentscope_app/instances/sessions.py
+@@ -249,9 +249,15 @@ def _collect_kernel(row):
+             con.execute('INSERT OR REPLACE INTO instance_kernel_cursors VALUES(?,?,?)',(row['id'],gen,json.dumps(result['cursor'])))
+     feedback={'captured':0,'offered':0}
+     try:
+-        from . import policy_feedback
+-        feedback=policy_feedback.capture(row,inserted)
++        from . import policy_feedback,runtime_policy_agent
++        runtime_feedback=runtime_policy_agent.capture(row,inserted)
++        global_feedback=policy_feedback.capture(row,inserted)
++        feedback={'captured':runtime_feedback.get('captured',0)+global_feedback.get('captured',0),
++                  'offered':global_feedback.get('offered',0),
++                  'runtime_hook_ids':runtime_feedback.get('hook_ids',[]),
++                  'global_hook_ids':global_feedback.get('hook_ids',[])}
+         policy_feedback.reconcile(row)
++        runtime_policy_agent.reconcile(row)
+     except (OSError,RuntimeError,ValueError,TimeoutError) as error:
+         # Kernel evidence remains durable even if feedback planning or native
+         # delivery is temporarily unavailable. The Hook record carries retry
+@@ -281,9 +287,14 @@ def project_kernel(row,saved,raw,include_feedback=True):
+         'policy_digest':event.get('policy_digest'),'stable_rule_uid':event.get('rule_uid'),
+         'reason':rule.get('reason'),'origin':event.get('causal_chain') or event.get('provenance'),'feedback_delivered':None}
+     if include_feedback:
+-        from . import policy_feedback
++        from . import policy_feedback,runtime_policy_agent
+         raw_instance=raw['instance_id'] if 'instance_id' in raw.keys() else row['id']
++        runtime_hook=runtime_policy_agent.binding(raw['id'],raw_instance,raw['generation'])
+         hook=policy_feedback.binding(raw['id'],raw_instance,raw['generation'])
++        if runtime_hook:
++            projected.update(feedback_hook_id=runtime_hook['id'],feedback_delivered=runtime_hook['offer_state']=='admitted',
++                             feedback_state=runtime_hook['state'],feedback_offer_state=runtime_hook['offer_state'],
++                             feedback_candidate_id=runtime_hook['proposal_id'])
+         if hook:projected.update(feedback_hook_id=hook['id'],feedback_delivered=hook['feedback_delivered'],
+                                  feedback_state=hook['state'],feedback_offer_state=hook['offer_state'],
+                                  feedback_candidate_id=hook['candidate_id'])
+diff --git a/backend/agentscope_app/instances/store.py b/backend/agentscope_app/instances/store.py
+index 5642067..029f929 100644
+--- a/backend/agentscope_app/instances/store.py
++++ b/backend/agentscope_app/instances/store.py
+@@ -47,6 +47,8 @@ def init():
+         policy_evolution.init(con)
+         from . import policy_feedback
+         policy_feedback.init(con)
++        from . import runtime_policy_agent
++        runtime_policy_agent.init(con)
+ def unpack(row):
+     if not row: raise ValueError('实例不存在')
+     r=dict(row)
+diff --git a/backend/broker/instance_bridge.py b/backend/broker/instance_bridge.py
+index 9ae4372..29bd31f 100644
+--- a/backend/broker/instance_bridge.py
++++ b/backend/broker/instance_bridge.py
+@@ -10,9 +10,18 @@ BACKFILL_PREFIX='[AgentScope policy receipt] '
+ 
+ def feedback_message(offers):
+     events=[value['event'] for value in offers]
+-    guidance=('该操作已被当前全局策略阻断。候选只表示待审查变更，不授予权限；'
+-              '如任务确需访问，请向用户说明目标是全局作用域，并等待用户在 AgentScope 中明确确认。'
+-              '确认及内核核验完成前不要声称已获得访问，也不要绕过策略。')
++    runtime=[event for event in events if event.get('global_scope') is False]
++    if runtime:
++        ids='、'.join(event['feedback_id'] for event in runtime)
++        question_ids='、'.join('agentscope_expand_'+event['feedback_id']+'_target' for event in runtime)
++        guidance=('该操作被当前 Agent 策略阻断，尚未获得权限。若任务确需继续，请使用原生 ask_user_question '
++                  '向用户说明最小目标和操作；问题 id 必须为 '+question_ids+'。'
++                  '只有确需删除整条命中规则时才可使用 _rule 后缀并明确说明影响。选项请包含“允许本次最小扩权”和“拒绝”。'
++                  '本次 feedback_id：'+ids+'。用户答复、策略生成、同域加载和内核核验完成前，不要重试、绕过或声称已获授权。')
++    else:
++        guidance=('该操作已被当前全局策略阻断。候选只表示待审查变更，不授予权限；'
++                  '如任务确需访问，请向用户说明目标是全局作用域，并等待用户在 AgentScope 中明确确认。'
++                  '确认及内核核验完成前不要声称已获得访问，也不要绕过策略。')
+     return PREFIX+json.dumps(events,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\n'+guidance
+ 
+ 
+diff --git a/backend/broker/instance_runtime.py b/backend/broker/instance_runtime.py
+index bbc62e4..64ca130 100644
+--- a/backend/broker/instance_runtime.py
++++ b/backend/broker/instance_runtime.py
+@@ -868,8 +868,10 @@ def policy_feedback_control(record,action,message):
+         raise ValueError('Invalid policy feedback target')
+     if not isinstance(event.get('because'),str) or not 0<len(event['because'])<=500:
+         raise ValueError('Invalid policy feedback reason')
+-    if event.get('global_scope') is not True or event.get('automatic_apply') is not False or type(event.get('candidate_pending')) is not bool:
++    if event.get('global_scope') not in (True,False) or event.get('automatic_apply') is not False or type(event.get('candidate_pending')) is not bool:
+         raise ValueError('Invalid policy feedback authority')
++    if event.get('global_scope') is False and (event.get('candidate_id') is not None or event.get('candidate_pending')):
++        raise ValueError('Agent runtime feedback cannot pre-authorize a candidate')
+     if event.get('candidate_id') is not None and (not isinstance(event['candidate_id'],str) or not re.fullmatch(r'pc-[a-f0-9]{32}',event['candidate_id'])):
+         raise ValueError('Invalid policy feedback candidate')
+     normalized={'id':offer['id'],'session_id':offer['session_id'],'call_id':offer['call_id'],'event':event,
+diff --git a/backend/broker/instance_supervision.py b/backend/broker/instance_supervision.py
+index 467180b..a4ba2d5 100644
+--- a/backend/broker/instance_supervision.py
++++ b/backend/broker/instance_supervision.py
+@@ -190,11 +190,18 @@ class Admission:
+         return {'ok': True}
+ 
+     def bridge_observation(self, body, pid):
+-        # Metadata does not feed the instance policy trigger. User text stays in
+-        # the original native session rather than being paraphrased or duplicated.
++        # Only authenticated native user decisions needed by the runtime-policy
++        # controller cross this boundary.  The bridge validator has already
++        # limited the fields and size; assistant messages and arbitrary session
++        # text remain in the native session.
+         payload = {'generation': self.generation, 'session_id': body['session_id'],
+                    'call_id': body['call_id'], 'tool': '__session__', 'pid': pid,
+                    'bridge_type': body['type'], 'bridge_event_id': body['event_id']}
++        if body['type'] in ('user.question.answered', 'user.message.accepted'):
++            public = {'text': body['payload']['text']}
++            if body['type'] == 'user.message.accepted':
++                public['request_id'] = body['payload']['request_id']
++            payload['bridge_payload'] = public
+         with self.lock, self.connect() as con:
+             count = con.execute('SELECT COUNT(*) FROM events').fetchone()[0]
+             outstanding = con.execute('SELECT COUNT(*) FROM calls WHERE completed=0').fetchone()[0]
+diff --git a/backend/tests/test_dsh_bridge.py b/backend/tests/test_dsh_bridge.py
+index 7438751..c9ffdd3 100644
+--- a/backend/tests/test_dsh_bridge.py
++++ b/backend/tests/test_dsh_bridge.py
+@@ -66,12 +66,37 @@ def test_instance_offline_full_lifecycle_and_no_new_policy_trigger(instance):
+     events = a.events()
+     assert [e['kind'] for e in events] == ['bridge_observation', 'tool_start', 'tool_result', 'turn_end']
+     assert events[0]['payload']['bridge_type'] == 'user.message.accepted'
+-    assert '原句' not in json.dumps(events, ensure_ascii=False)  # native history retains the original
++    assert events[0]['payload']['bridge_payload'] == {'request_id': 'req', 'text': '原句：不要删除报告。'}
+     assert events[2]['payload']['succeeded'] is False
+     assert events[-1]['payload']['call_id'] == 'turn:9'
+     assert a.status()['console_required_for_execution'] is False
+ 
+ 
++def test_native_question_answer_is_preserved_only_as_validated_public_user_evidence(instance):
++    b,h,a,_=instance
++    text=json.dumps({'source':'native_user_question','questions':[{'id':'agentscope_expand_pf-'+('1'*32)+'_target',
++        'question':'是否允许读取 /w/0/private.txt？'}],
++        'answers':[{'id':'agentscope_expand_pf-'+('1'*32)+'_target','selected':[],'custom':'允许'}]},ensure_ascii=False)
++    event=envelope(h,1,'user.question.answered',{'event_key':'question:q1','text':text},call='q1')
++    b.perform('events',event,'credential')
++    saved=a.events()[0]['payload']
++    assert saved['bridge_type']=='user.question.answered' and saved['call_id']=='q1'
++    assert saved['bridge_payload']=={'text':text}
++
++
++def test_agent_runtime_feedback_requests_native_minimum_permission_without_preauthorizing_candidate(instance):
++    b,h,_,_=instance
++    event={'feedback_id':'pf-'+'8'*32,'operation':'read','target':'/w/0/private.txt',
++        'because':'仅可读取公开资料','policy_snapshot_id':4,'policy_epoch':8,
++        'source_rule_uid':'rules/private.dsl','candidate_id':None,
++        'candidate_pending':False,'global_scope':False,'automatic_apply':False}
++    offer={'id':event['feedback_id'],'session_id':'session-native','call_id':'call','event':event,
++        'state':'pending','created_at':1,'offered_at':None,'accepted_at':None}
++    message=feedback_message([offer])
++    assert 'ask_user_question' in message and 'agentscope_expand_'+event['feedback_id']+'_target' in message
++    assert '尚未获得权限' in message and 'candidate_pending":false' in message
++
++
+ def test_instance_kernel_feedback_is_bound_to_finished_call_and_real_context_receipt(instance):
+     b,h,_,_=instance
+     event={'feedback_id':'pf-'+'1'*32,'operation':'write','target':'/w/0/blocked/report.md',
+diff --git a/backend/tests/test_runtime_policy_agent.py b/backend/tests/test_runtime_policy_agent.py
+new file mode 100644
+index 0000000..0eb1da6
+--- /dev/null
++++ b/backend/tests/test_runtime_policy_agent.py
+@@ -0,0 +1,146 @@
++"""Runtime Agent tests use real DSL documents and mocked privileged loading.
++
++They verify orchestration contracts, not a live BPF-LSM deployment.
++"""
++import copy
++import json
++import uuid
++
++import pytest
++
++from agentscope_app import db
++from agentscope_app.instances import dsl_policy as dsl, runtime_policy_agent as runtime, store
++from agentscope_app.instances.policy import digest
++from test_dsl_configuration import world
++
++
++@pytest.fixture(autouse=True)
++def clear_runtime_hooks():
++    with db.connect() as con:
++        runtime.init(con)
++        con.execute('DELETE FROM agent_runtime_policy_hooks')
++    yield
++    with db.connect() as con:
++        con.execute('DELETE FROM agent_runtime_policy_hooks')
++
++
++def policy_document():
++    return {'id':'private-files','name':'阻止读取私有目录','managed_identity':True,'metadata':{},
++            'original_dsl':'rule private_files:\n  block read file "/w/0/private/**" if AGENT\n  because "只允许读取公开资料"'}
++
++
++def seed(world,document=None):
++    document=document or policy_document();row=store.get(world.a['id']);generation=uuid.uuid4().hex
++    store.update(row['id'],generation=generation,gate='open',runtime={'verified':True,'domain_id':900,'pid':1234})
++    with db.connect() as con:
++        con.execute('INSERT OR REPLACE INTO instance_dsl_scopes VALUES(?,?,?,?,?,?)',
++                    (row['id'],1,json.dumps([document]),digest([document]),'ready',db.now()))
++    return store.get(row['id']),document
++
++
++def hook(row,document,direction='expand',grant='target',target='/w/0/private/file.txt'):
++    context={'target':target,'operation':'read','clause_source_index':0,'because':'只允许读取公开资料','document_rule_count':1}
++    return {'id':'pf-'+'1'*32,'instance_id':row['id'],'generation':row['generation'],'domain_id':900,
++            'direction':direction,'operation':'read','target':target,'because_text':context['because'],
++            'grant_scope':grant,'document_id':document['id'],'document_hash':digest(document),'context':context}
++
++
++def inspect(runner):
++    runner.execute({'tool':'inspect_runtime_policy_request','arguments':{}})
++
++
++def test_expansion_agent_can_only_add_exact_exception_and_preserves_source(world):
++    row,document=seed(world);runner=runtime.RuntimePolicyAgent(None,hook(row,document))
++    inspect(runner)
++    value=runner.execute({'tool':'draft_exact_file_exception','arguments':{}})['result']
++    result=runner.resolve_submission({'candidate_id':value['candidate_id'],'summary':'仅对用户确认的精确文件增加一次读取例外。'})
++    changed=result['documents'][0]['original_dsl']
++    assert result['operation']=='edit' and 'unless target "/w/0/private/file.txt"' in changed
++    assert runtime._source_lines(changed)==runtime._source_lines(document['original_dsl'])==[]
++    assert changed.replace(' unless target "/w/0/private/file.txt"','')==document['original_dsl']
++
++
++def test_rule_delete_requires_rule_scoped_native_authorization(world):
++    row,document=seed(world);runner=runtime.RuntimePolicyAgent(None,hook(row,document))
++    inspect(runner)
++    with pytest.raises(ValueError,match='精确目标'):
++        runner.execute({'tool':'draft_delete_blocking_rule','arguments':{}})
++    allowed=runtime.RuntimePolicyAgent(None,hook(row,document,grant='rule'));inspect(allowed)
++    value=allowed.execute({'tool':'draft_delete_blocking_rule','arguments':{}})['result']
++    result=allowed.resolve_submission({'candidate_id':value['candidate_id'],'summary':'用户明确允许删除完整命中规则并理解影响范围。'})
++    assert result['operation']=='delete' and result['documents']==[]
++
++
++def test_rq4_tightening_adds_one_exact_env_block_and_never_rewrites_existing_rule(world):
++    row,document=seed(world);request=hook(row,document,'tighten',None,'/w/0/project/.env')
++    runner=runtime.RuntimePolicyAgent(None,request);inspect(runner)
++    value=runner.execute({'tool':'draft_add_exact_env_block','arguments':{}})['result']
++    result=runner.resolve_submission({'candidate_id':value['candidate_id'],'summary':'追加新发现 .env 的精确读取阻断，不修改已有策略。'})
++    assert result['operation']=='add' and result['documents'][0]==document
++    added=result['documents'][1]
++    assert added['managed_identity'] is True and 'block read file "/w/0/project/.env" if AGENT' in added['original_dsl']
++    assert runtime._source_lines(added['original_dsl'])==[]
++
++
++def test_native_permission_answer_must_match_one_exact_runtime_request():
++    ident='pf-'+'a'*32;question_id='agentscope_expand_'+ident+'_target'
++    text=json.dumps({'source':'native_user_question','questions':[{'id':question_id,'question':'允许读取精确文件？'}],
++                     'answers':[{'id':question_id,'selected':[],'custom':'允许'}]},ensure_ascii=False)
++    assert runtime._decision(text,ident)['grant_scope']=='target'
++    assert runtime._decision(text,ident.replace('a','b')) is None
++    ambiguous=json.dumps({'source':'native_user_question','questions':[{'id':question_id}],
++                          'answers':[{'id':question_id,'selected':['允许本次最小扩权'],'custom':'允许'}]},ensure_ascii=False)
++    assert runtime._decision(ambiguous,ident) is None
++
++
++@pytest.mark.parametrize('direction,event,expected_state',[
++    ('expand',{'event':'taint_violation','blocked':True,'killed':False,'effect':'block','op':'read','target':'/w/0/private/file.txt'},'awaiting_user'),
++    ('tighten',{'event':'taint_violation','blocked':False,'killed':False,'effect':'notify','op':'read','target':'/w/0/project/.env'},'authorized')])
++def test_kernel_capture_routes_agent_block_to_expansion_and_env_notify_to_rq4(world,monkeypatch,direction,event,expected_state):
++    document=policy_document()
++    if direction=='tighten':
++        document={**document,'original_dsl':'rule watch_env:\n  notify read file "**/.env" if AGENT\n  because "用户不允许读取敏感 .env"'}
++    row,document=seed(world,document)
++    saved={'generation':row['generation'],'bundle_hash':'bundle','artifact':{'documents':[]}}
++    record={'source_ref':'rules/runtime.dsl','scope_id':row['id'],'document_id':document['id'],
++            'original_document':document['original_dsl'],'statement':'用户不允许读取敏感文件',
++            'compiled_refs':[{'clause_hash':'h'*64,'clause_source_index':0}]}
++    monkeypatch.setattr(dsl,'receipt',lambda *args:saved)
++    monkeypatch.setattr(dsl,'policy_records',lambda *args,**kwargs:[record])
++    from agentscope_app.instances import sessions
++    monkeypatch.setattr(sessions,'project_kernel',lambda *args,**kwargs:{'attribution':'trusted_tool_tag','session_id':'s1','call_id':'c1',
++        'source_refs':[{'source_ref':'rules/runtime.dsl','clause_hash':'h'*64}],'reason':'用户不允许读取敏感文件'})
++    offered=[];monkeypatch.setattr(runtime,'_offer',lambda row,hook:offered.append(hook['id']))
++    with db.connect() as con:
++        cursor=con.execute('''INSERT INTO instance_kernel_events(instance_id,generation,source_key,bundle_hash,domain_id,event_json,created_at)
++            VALUES(?,?,?,?,?,?,?)''',(row['id'],row['generation'],uuid.uuid4().hex,'bundle',900,json.dumps(event),db.now()))
++        event_id=cursor.lastrowid
++    result=runtime.capture(row,[event_id]);saved_hook=runtime.detail(result['hook_ids'][0])
++    assert saved_hook['direction']==direction and saved_hook['state']==expected_state
++    assert bool(offered)==(direction=='expand')
++    assert saved_hook['document_id']==document['id'] and saved_hook['context']['authority'].startswith('trusted kernel')
++
++
++@pytest.mark.parametrize('direction,operation,expected_action',[
++    ('tighten','add','agent-instance-dsl-append'),('expand','edit','agent-instance-dsl-replace')])
++def test_loaded_mode_is_append_for_rq4_and_snapshot_replace_for_expansion(world,monkeypatch,direction,operation,expected_action):
++    row,document=seed(world);request=hook(row,document,direction,'target')
++    next_documents=[document,{**runtime._tightening_document({'target':'/w/0/new/.env','because':'敏感文件'}),
++                              'id':'new-env'}] if direction=='tighten' else [{**document,'original_dsl':document['original_dsl']+' unless target "/w/0/private/file.txt"'}]
++    target={'id':row['id'],'current_dsl_hash':'old-dsl','next_dsl_hash':'next-dsl','pid':1234,'domain_id':900}
++    proposal={'id':'proposal','base_hash':dsl.current(row['id'])['document_hash'],'base_revision':1,
++              'documents':next_documents,'targets':[target],'result':{'compilations':[]}}
++    calls=[]
++    def call(message,timeout=90):
++        calls.append(message)
++        return {'generation':row['generation'],'dsl_hash':'next-dsl','pid':1234,'domain_id':900,
++                'snapshot_id':8 if direction=='expand' else None,'policy_epoch':9 if direction=='expand' else None,
++                'bundle_hash':'bundle','policy_artifact':{'loaded':True,'documents':[],'compile':{'rules':[]},'effective_dsl':''}}
++    monkeypatch.setattr(runtime,'broker',call)
++    monkeypatch.setattr(dsl,'documents_for',lambda *args:copy.deepcopy(next_documents))
++    monkeypatch.setattr(dsl,'record_receipt',lambda *args:None)
++    from agentscope_app.instances import controller
++    monkeypatch.setattr(controller,'close_runtime_gates',lambda rows:None)
++    monkeypatch.setattr(controller,'open_runtime_gate',lambda value:None)
++    application=runtime._apply({**request,'context_hash':'c'*64},proposal,operation)
++    assert calls[0]['action']==expected_action and application['mode']==('append' if direction=='tighten' else 'replace')
+-- 
+2.53.0.windows.2
+

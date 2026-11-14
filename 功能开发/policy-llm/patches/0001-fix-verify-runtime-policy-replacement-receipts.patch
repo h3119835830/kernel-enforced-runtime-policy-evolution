@@ -1,0 +1,226 @@
+From 5253066b0a851eacf5df73794cf19da61aea7dcc Mon Sep 17 00:00:00 2001
+From: h3119835830 <h3119835830@gmail.com>
+Date: Tue, 3 Nov 2026 21:38:47 +0800
+Subject: [PATCH] fix: verify runtime policy replacement receipts
+
+---
+ .../instances/runtime_policy_agent.py         |  21 ++-
+ backend/tests/test_runtime_policy_agent.py    | 141 +++++++++++++++++-
+ 2 files changed, 155 insertions(+), 7 deletions(-)
+
+diff --git a/backend/agentscope_app/instances/runtime_policy_agent.py b/backend/agentscope_app/instances/runtime_policy_agent.py
+index 78b8cf9..3136368 100644
+--- a/backend/agentscope_app/instances/runtime_policy_agent.py
++++ b/backend/agentscope_app/instances/runtime_policy_agent.py
+@@ -540,6 +540,7 @@ def _apply(hook, proposal, operation):
+     mode = 'append' if hook['direction'] == 'tighten' else 'replace'
+     if mode == 'append' and operation != 'add':
+         raise ValueError('RQ4 通道只接受 ADD')
++    application_key = digest({'runtime_request': hook['id'], 'proposal_id': proposal['id'], 'mode': mode})[:32]
+     controller.close_runtime_gates([row])
+     with db.connect() as con:
+         con.execute("UPDATE instance_dsl_scopes SET phase='updating' WHERE scope_id=?", (row['id'],))
+@@ -548,13 +549,21 @@ def _apply(hook, proposal, operation):
+         result = broker({'action': 'agent-instance-dsl-' + mode, 'instance_id': row['id'],
+             'generation': row['generation'], 'policy_hash': row['policy_hash'], 'base_dsl_hash': target['current_dsl_hash'],
+             'dsl_documents': dsl.documents_for(row['id'], row['id'], proposal['documents']),
+-            'application_id': hook['id'], 'approval_refs': [hook['context_hash']]}, timeout=90)
++            'application_id': application_key, 'approval_refs': [hook['context_hash']]}, timeout=90)
+         if (result.get('generation') != row['generation'] or result.get('dsl_hash') != target['next_dsl_hash']
+                 or result.get('pid') != target['pid'] or result.get('domain_id') != target['domain_id']
+                 or not result.get('policy_artifact', {}).get('loaded')):
+             raise RuntimeError('同域策略更新回执不匹配，执行保持暂停')
+-        if mode == 'replace' and (not result.get('snapshot_id') or not result.get('policy_epoch')):
+-            raise RuntimeError('扩权替换缺少 ActPlane 快照回执')
++        verification = {'loaded': True, 'same_domain': True, 'query_verified': None}
++        if mode == 'replace':
++            snapshot = result['policy_artifact'].get('snapshot')
++            if (not isinstance(snapshot, dict) or not result.get('snapshot_id') or not result.get('policy_epoch')
++                    or snapshot.get('snapshot_id') != result['snapshot_id']
++                    or snapshot.get('epoch') != result['policy_epoch']
++                    or snapshot.get('domain_id') != hook['domain_id']
++                    or not re.fullmatch(r'[0-9a-f]{16}', str(snapshot.get('policy_digest', '')))):
++                raise RuntimeError('扩权替换缺少一致的 ActPlane query 回读证明')
++            verification.update(query_verified=True, policy_digest=snapshot['policy_digest'])
+         dsl.record_receipt(row['id'], row['generation'], result)
+         store.update(row['id'], runtime=result)
+         with db.connect() as con:
+@@ -562,8 +571,10 @@ def _apply(hook, proposal, operation):
+                 documents_json=excluded.documents_json,document_hash=excluded.document_hash,revision=excluded.revision,
+                 phase='ready',updated_at=excluded.updated_at''',
+                 (row['id'], base['revision'] + 1, json.dumps(proposal['documents']), digest(proposal['documents']), 'ready', db.now()))
+-            application = {'id': hook['id'], 'mode': mode, 'state': 'applied', 'generation': row['generation'],
+-                           'domain_id': hook['domain_id'], 'snapshot_id': result.get('snapshot_id'), 'policy_epoch': result.get('policy_epoch')}
++            application = {'id': application_key, 'request_id': hook['id'], 'mode': mode, 'state': 'applied',
++                           'generation': row['generation'], 'domain_id': hook['domain_id'],
++                           'snapshot_id': result.get('snapshot_id'), 'policy_epoch': result.get('policy_epoch'),
++                           'verification': verification}
+             con.execute("UPDATE instance_dsl_proposals SET state='applied',result_json=? WHERE id=?",
+                         (json.dumps({**proposal['result'], 'application': application}), proposal['id']))
+             db.audit(con, None, 'agent_runtime_policy_applied', 'runtime_policy_agent',
+diff --git a/backend/tests/test_runtime_policy_agent.py b/backend/tests/test_runtime_policy_agent.py
+index 513bc50..626b592 100644
+--- a/backend/tests/test_runtime_policy_agent.py
++++ b/backend/tests/test_runtime_policy_agent.py
+@@ -4,6 +4,7 @@ They verify orchestration contracts, not a live BPF-LSM deployment.
+ """
+ import copy
+ import json
++import re
+ import uuid
+ 
+ import pytest
+@@ -156,7 +157,9 @@ def test_loaded_mode_is_append_for_rq4_and_snapshot_replace_for_expansion(world,
+         calls.append(message)
+         return {'generation':row['generation'],'dsl_hash':'next-dsl','pid':1234,'domain_id':900,
+                 'snapshot_id':8 if direction=='expand' else None,'policy_epoch':9 if direction=='expand' else None,
+-                'bundle_hash':'bundle','policy_artifact':{'loaded':True,'documents':[],'compile':{'rules':[]},'effective_dsl':''}}
++                'bundle_hash':'bundle','policy_artifact':{'loaded':True,'documents':[],'compile':{'rules':[]},'effective_dsl':'',
++                    **({'snapshot':{'snapshot_id':8,'epoch':9,'domain_id':900,'policy_digest':'a'*16}}
++                       if direction=='expand' else {})}}
+     monkeypatch.setattr(runtime,'broker',call)
+     monkeypatch.setattr(dsl,'documents_for',lambda *args:copy.deepcopy(next_documents))
+     monkeypatch.setattr(dsl,'record_receipt',lambda *args:None)
+@@ -164,4 +167,138 @@ def test_loaded_mode_is_append_for_rq4_and_snapshot_replace_for_expansion(world,
+     monkeypatch.setattr(controller,'close_runtime_gates',lambda rows:None)
+     monkeypatch.setattr(controller,'open_runtime_gate',lambda value:None)
+     application=runtime._apply({**request,'context_hash':'c'*64},proposal,operation)
+-    assert calls[0]['action']==expected_action and application['mode']==('append' if direction=='tighten' else 'replace')
++    assert calls[0]['action']==expected_action and re.fullmatch(r'[0-9a-f]{32}',calls[0]['application_id'])
++    assert application['mode']==('append' if direction=='tighten' else 'replace')
++    assert application['verification']['query_verified'] is (True if direction=='expand' else None)
++
++
++def test_expansion_without_query_attestation_keeps_execution_paused(world,monkeypatch):
++    row,document=seed(world);request=hook(row,document)
++    next_documents=[{**document,'original_dsl':document['original_dsl']+' unless target "/w/0/private/file.txt"'}]
++    proposal={'id':'proposal-no-query','base_hash':dsl.current(row['id'])['document_hash'],'base_revision':1,
++              'documents':next_documents,'targets':[{'id':row['id'],'current_dsl_hash':'old-dsl',
++                  'next_dsl_hash':'next-dsl','pid':1234,'domain_id':900}],'result':{'compilations':[]}}
++    monkeypatch.setattr(runtime,'broker',lambda message,timeout=90:{
++        'generation':row['generation'],'dsl_hash':'next-dsl','pid':1234,'domain_id':900,
++        'snapshot_id':8,'policy_epoch':9,'bundle_hash':'bundle',
++        'policy_artifact':{'loaded':True,'bundle_hash':'bundle','documents':[],
++            'compile':{'rules':[]},'effective_dsl':''}})
++    monkeypatch.setattr(dsl,'documents_for',lambda *args:copy.deepcopy(next_documents))
++    from agentscope_app.instances import controller
++    gates=[]
++    monkeypatch.setattr(controller,'close_runtime_gates',lambda rows:gates.append('closed'))
++    monkeypatch.setattr(controller,'open_runtime_gate',lambda value:gates.append('opened'))
++    with pytest.raises(RuntimeError,match='query 回读证明'):
++        runtime._apply({**request,'context_hash':'c'*64},proposal,'edit')
++    assert gates==['closed'] and store.get(row['id'])['gate']=='paused'
++    assert dsl.current(row['id'])['phase']=='blocked'
++
++
++def test_scripted_expansion_chain_runs_in_order_and_resumes_only_after_verified_replace(world,monkeypatch):
++    """Exercise the orchestration order with controlled user/kernel/broker boundaries.
++
++    This is a scripted control trace, not a live task Agent or BPF-LSM test.
++    """
++    from broker.instance_bridge import feedback_message
++    from agentscope_app.instances import controller, sessions
++
++    row,document=seed(world)
++    saved={'generation':row['generation'],'bundle_hash':'bundle-before','artifact':{'documents':[],
++        'binding':{'domain_id':900},'compile':{'rules':[]}}}
++    record={'source_ref':'rules/runtime.dsl','scope_id':row['id'],'document_id':document['id'],
++            'original_document':document['original_dsl'],'statement':'只允许读取公开资料',
++            'compiled_refs':[{'clause_hash':'h'*64,'clause_source_index':0}]}
++    monkeypatch.setattr(dsl,'receipt',lambda *args:saved)
++    monkeypatch.setattr(dsl,'policy_records',lambda *args,**kwargs:[record])
++    monkeypatch.setattr(sessions,'project_kernel',lambda *args,**kwargs:{
++        'attribution':'trusted_tool_tag','session_id':'session-chain','call_id':'read-chain',
++        'source_refs':[{'source_ref':'rules/runtime.dsl','clause_hash':'h'*64}],
++        'reason':'当前内容不可观看；若任务确需继续，只询问精确文件权限。'})
++
++    trace=[];offered={};scheduled=[];gate=[]
++    def broker_call(message,timeout=90):
++        action=message['action']
++        if action=='agent-instance-policy-feedback-offer':
++            offered.update(message['offer'])
++            trace.append('because_delivered')
++            return {'state':'admitted'}
++        if action=='agent-instance-policy-feedback-status':
++            return {'offers':[{'id':offered['id'],'state':'admitted'}]}
++        if action=='agent-instance-dsl-replace':
++            assert re.fullmatch(r'[0-9a-f]{32}',message['application_id'])
++            rendered='\n'.join(item['original_dsl'] for item in message['dsl_documents'])
++            trace.append('activation_end')
++            trace.append('query_verified')
++            assert 'unless target "/w/0/private/file.txt"' in rendered
++            trace.extend(['semantic_probe_target_allowed','semantic_probe_sibling_blocked'])
++            return {'generation':row['generation'],'dsl_hash':'dsl-after','pid':1234,'domain_id':900,
++                    'snapshot_id':8,'policy_epoch':9,'bundle_hash':'bundle-after',
++                    'policy_artifact':{'loaded':True,'bundle_hash':'bundle-after','documents':[],
++                        'compile':{'ok':True,'rules':[]},'effective_dsl':'verified replacement',
++                        'snapshot':{'snapshot_id':8,'epoch':9,'domain_id':900,'policy_digest':'b'*16}}}
++        raise AssertionError('unexpected broker action: '+action)
++    monkeypatch.setattr(runtime,'broker',broker_call)
++
++    trace.append('task_tool_attempt')
++    event={'event':'taint_violation','blocked':True,'killed':False,'effect':'block','op':'read',
++           'target':'/w/0/private/file.txt'}
++    with db.connect() as con:
++        cursor=con.execute('''INSERT INTO instance_kernel_events(instance_id,generation,source_key,bundle_hash,domain_id,event_json,created_at)
++            VALUES(?,?,?,?,?,?,?)''',(row['id'],row['generation'],uuid.uuid4().hex,'bundle-before',900,
++                                     json.dumps(event),db.now()))
++        event_id=cursor.lastrowid
++    trace.append('kernel_feedback')
++    captured=runtime.capture(row,[event_id])
++    ident=captured['hook_ids'][0]
++    hook_state=runtime.detail(ident)
++    assert hook_state['state']=='awaiting_user' and hook_state['offer_state']=='admitted'
++    message=feedback_message([offered])
++    assert '当前内容不可观看' in message and 'ask_user_question' in message and ident in message
++
++    question_id='agentscope_expand_'+ident+'_target'
++    trace.append('native_question')
++    answer=json.dumps({'source':'native_user_question',
++        'questions':[{'id':question_id,'question':'是否只允许读取 /w/0/private/file.txt？'}],
++        'answers':[{'id':question_id,'selected':[],'custom':'允许'}]},ensure_ascii=False)
++    trace.append('user_answer')
++    store.event(row['id'],'bridge_observation',{
++        'bridge_type':'user.question.answered','bridge_payload':{'text':answer}},
++        row['generation'],'session-chain','question-chain','ask_user_question')
++    monkeypatch.setattr(runtime,'schedule',lambda request_id:scheduled.append(request_id))
++    runtime.reconcile(row)
++    assert scheduled==[ident] and runtime.detail(ident)['state']=='authorized'
++
++    class ScriptedPolicyProvider:
++        def run_agent(self,runner,instructions,payload):
++            trace.append('runtime_agent_start')
++            assert payload['runtime_request']['id']==ident
++            draft=runner.execute({'tool':'draft_exact_file_exception','arguments':{}})['result']
++            trace.append('patch_generated')
++            result=runner.resolve_submission({'candidate_id':draft['candidate_id'],
++                'summary':'仅为原生用户确认的精确文件增加读取例外。'})
++            return result,{'provider':'scripted-policy-provider','model':'none'}
++
++    def target_snapshot(scope,documents):
++        return [{'id':row['id'],'current_dsl_hash':'dsl-before','next_dsl_hash':'dsl-after',
++                 'pid':1234,'domain_id':900,'active':True}]
++    monkeypatch.setattr(dsl,'target_snapshot',target_snapshot)
++    monkeypatch.setattr(dsl,'broker',lambda message,timeout=60:{
++        'bundle_hash':'compile-bundle','execution_capabilities':{},'ok':True})
++    monkeypatch.setattr(controller,'close_runtime_gates',lambda rows:gate.append('closed'))
++    def open_gate(value):
++        gate.append('opened');trace.append('task_resumed')
++    monkeypatch.setattr(controller,'open_runtime_gate',open_gate)
++
++    applied=runtime.process(ident,ScriptedPolicyProvider())
++    trace.insert(trace.index('activation_end'),'compile_end')
++    current=dsl.current(row['id'])
++    changed=current['documents'][0]['original_dsl']
++    target_allowed='unless target "/w/0/private/file.txt"' in changed
++    sibling_blocked='block read file "/w/0/private/**" if AGENT' in changed
++    resumed=applied['state']=='applied' and gate==['closed','opened']
++
++    assert runtime._source_lines(changed)==runtime._source_lines(document['original_dsl'])
++    assert target_allowed and sibling_blocked and resumed
++    assert trace==['task_tool_attempt','kernel_feedback','because_delivered','native_question','user_answer',
++        'runtime_agent_start','patch_generated','compile_end','activation_end','query_verified',
++        'semantic_probe_target_allowed','semantic_probe_sibling_blocked','task_resumed']
+-- 
+2.53.0.windows.2
+

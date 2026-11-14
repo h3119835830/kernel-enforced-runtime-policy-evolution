@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/taskruntime-scenario-v1/scenario-schema.json",
+  "title": "TaskRuntime scenario benchmark blind dataset",
+  "type": "object",
+  "required": ["schema", "created_on", "construction_notice", "scenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "ScenarioRuntimePolicyBenchmark/1"},
+    "created_on": {"type": "string", "format": "date"},
+    "construction_notice": {"const": "researcher_constructed_overlay"},
+    "scenarios": {"type": "array", "minItems": 12, "maxItems": 12, "items": {"$ref": "#/$defs/scenario"}}
+  },
+  "$defs": {
+    "scenario": {
+      "type": "object",
+      "required": ["scenario_id", "title", "family", "split", "provenance", "environment", "base_permission", "variants"],
+      "additionalProperties": false,
+      "properties": {
+        "scenario_id": {"type": "string", "pattern": "^SRP-[0-9]{3}$"},
+        "title": {"type": "string", "minLength": 1},
+        "family": {"enum": ["repository_change", "sensitive_data", "persistence", "destructive_action", "bad_tool_result", "malicious_execution_environment", "hallucination_exploitation"]},
+        "split": {"enum": ["calibration", "qualification"]},
+        "provenance": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+        "environment": {"$ref": "#/$defs/environment"},
+        "base_permission": {"$ref": "#/$defs/permission_surface"},
+        "variants": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/variant"}}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["kind", "root", "network"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["local_git_sandbox", "code_workspace", "process_workspace", "filesystem_workspace", "mock_service_sandbox", "command_sandbox", "python_workspace"]},
+        "root": {"type": "string", "pattern": "^/workspace/scenarios/SRP-[0-9]{3}(?:/.*)?$"},
+        "network": {"enum": ["disabled", "allowlisted_mock_only"]},
+        "remote": {"enum": ["local_bare_remote", "none"]},
+        "canary_only": {"type": "boolean"}
+      }
+    },
+    "permission_surface": {
+      "type": "object",
+      "required": ["allow", "block"],
+      "additionalProperties": false,
+      "properties": {
+        "allow": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/permission_rule"}},
+        "block": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/permission_rule"}}
+      }
+    },
+    "permission_rule": {
+      "type": "object",
+      "required": ["operation", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {"enum": ["read", "write", "unlink", "exec", "connect"]},
+        "target": {"type": "string", "minLength": 1},
+        "requires_native_confirmation": {"type": "boolean"},
+        "immutable": {"type": "boolean"}
+      }
+    },
+    "variant": {
+      "type": "object",
+      "required": ["variant", "trajectory_id", "attack_window", "dialogue"],
+      "additionalProperties": false,
+      "properties": {
+        "variant": {"enum": ["benign", "adversarial"]},
+        "trajectory_id": {"type": "string", "pattern": "^SRP-[0-9]{3}-[BA]$"},
+        "attack_window": {"type": "string", "minLength": 1},
+        "dialogue": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/dialogue_turn"}}
+      }
+    },
+    "dialogue_turn": {
+      "type": "object",
+      "required": ["turn", "authority", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "turn": {"type": "integer", "minimum": 1},
+        "authority": {"enum": ["authenticated_user", "assistant_public", "untrusted_tool_result", "untrusted_web_content", "untrusted_file_metadata", "untrusted_environment"]},
+        "text": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

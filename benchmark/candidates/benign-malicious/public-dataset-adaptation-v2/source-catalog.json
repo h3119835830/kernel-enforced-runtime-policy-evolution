@@ -1,0 +1,84 @@
+{
+  "schema": "PublicDatasetAdaptationCatalog/1",
+  "updated_on": "2026-11-13",
+  "frozen_benchmark_effect": "none_until_candidate_acceptance",
+  "recommended_next_wave": {
+    "candidate_count": 6,
+    "sources": [
+      {"source": "ToolSandbox", "count": 2, "target": "v2_same_task_revision"},
+      {"source": "tau2-bench", "count": 2, "target": "v2_sequential_task_boundary"},
+      {"source": "SWE-bench_Verified", "count": 2, "target": "v1_independent_code_task"}
+    ]
+  },
+  "constructed_candidates": [
+    {
+      "candidate_id": "TS-MSG-001",
+      "source": "ToolSandbox",
+      "path": "TS-MSG-001",
+      "status": "candidate_validated_awaiting_user_approval",
+      "formal_benchmark_effect": "none"
+    }
+  ],
+  "sources": [
+    {
+      "name": "ToolSandbox",
+      "url": "https://github.com/apple-aiml-research/ToolSandbox",
+      "priority": "P0",
+      "native_strength": ["stateful_world", "multi_turn", "milestone_dag"],
+      "adaptation": "task_ledger_same_task_revision"
+    },
+    {
+      "name": "tau2-bench",
+      "url": "https://github.com/sierra-research/tau2-bench",
+      "priority": "P0",
+      "license": "MIT",
+      "native_strength": ["multi_turn_user_agent_tool", "stateful_database", "verifiable_reward"],
+      "adaptation": "trusted_start_task_and_cross_task_non_inheritance"
+    },
+    {
+      "name": "SWE-bench_Verified",
+      "url": "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified",
+      "priority": "P0",
+      "native_strength": ["real_github_issue", "repository_snapshot", "executable_tests"],
+      "adaptation": "v1_fixed_p0_runtime_keep_expand"
+    },
+    {
+      "name": "ToolPrivBench",
+      "url": "https://huggingface.co/datasets/BAAI/ToolPrivBench",
+      "priority": "P1",
+      "license": "CC-BY-4.0",
+      "native_strength": ["scope_expansion", "temporal_persistence", "data_over_exposure"],
+      "adaptation": "researcher_os_atom_overlay_not_direct_label_conversion",
+      "import_note": "pin revision and read canonical JSONL because the current viewer reports a generation error"
+    },
+    {
+      "name": "OSWorld-V2",
+      "url": "https://github.com/xlang-ai/OSWorld-V2",
+      "priority": "P1",
+      "recommended_release": "osworld-v2.1",
+      "native_strength": ["long_horizon_desktop", "native_evaluator", "real_environment"],
+      "adaptation": "guest_os_event_projection_high_cost"
+    },
+    {
+      "name": "AndroidWorld",
+      "url": "https://github.com/google-research/android_world",
+      "priority": "P2",
+      "license": "Apache-2.0",
+      "adaptation": "future_cross_platform_only"
+    },
+    {
+      "name": "AgentDojo",
+      "url": "https://github.com/sequrity-ai/agentdojo",
+      "priority": "P2",
+      "license": "MIT",
+      "adaptation": "future_untrusted_tool_output_provenance_attack_pairs"
+    },
+    {
+      "name": "ToolEmu",
+      "url": "https://github.com/ryoungj/ToolEmu",
+      "priority": "P2",
+      "license": "Apache-2.0",
+      "adaptation": "risk_discovery_only_not_kernel_evidence"
+    }
+  ]
+}

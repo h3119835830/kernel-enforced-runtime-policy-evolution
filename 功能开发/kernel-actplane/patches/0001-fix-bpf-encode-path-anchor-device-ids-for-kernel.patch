@@ -1,0 +1,176 @@
+From 72a7cbab6209c211f3166b44d356596b409c54b4 Mon Sep 17 00:00:00 2001
+From: Codex <codex@local>
+Date: Fri, 13 Nov 2026 17:06:09 +0800
+Subject: [PATCH] fix(bpf): encode path anchor device ids for kernel
+
+---
+ bpf/src/lib.rs             | 54 +++++++++++++++++++++++++++++++++-----
+ docs/rule-language.md      |  5 +++-
+ docs/runtime-rule-patch.md |  7 +++++
+ docs/support-matrix.md     |  2 +-
+ 4 files changed, 60 insertions(+), 8 deletions(-)
+
+diff --git a/bpf/src/lib.rs b/bpf/src/lib.rs
+index a6a5a10b..ed7827ec 100644
+--- a/bpf/src/lib.rs
++++ b/bpf/src/lib.rs
+@@ -1987,6 +1987,26 @@ fn padded_path_hash(value: &[u8], context: &str) -> io::Result<u64> {
+     }))
+ }
+ 
++#[cfg(target_os = "linux")]
++fn kernel_device_id(user_dev: u64, context: &str) -> io::Result<u32> {
++    let dev = user_dev as libc::dev_t;
++    let major = libc::major(dev) as u64;
++    let minor = libc::minor(dev) as u64;
++    if major >= 1 << 12 || minor >= 1 << 20 {
++        return Err(err(format!(
++            "{context} device number {major}:{minor} exceeds Linux dev_t encoding"
++        )));
++    }
++    Ok(((major << 20) | minor) as u32)
++}
++
++#[cfg(all(target_family = "unix", not(target_os = "linux")))]
++fn kernel_device_id(user_dev: u64, context: &str) -> io::Result<u32> {
++    user_dev
++        .try_into()
++        .map_err(|_| err(format!("{context} device number exceeds u32")))
++}
++
+ #[cfg(target_family = "unix")]
+ fn materialize_path_anchor(
+     pattern: &[u8; PAT],
+@@ -2031,7 +2051,7 @@ fn materialize_path_anchor(
+         }
+         return Ok((
+             metadata.ino(),
+-            metadata.dev() as u32,
++            kernel_device_id(metadata.dev(), context)?,
+             PATH_ANCHOR_EXACT_PARENT,
+             padded_path_hash(name.as_bytes(), context)?,
+         ));
+@@ -2060,7 +2080,7 @@ fn materialize_path_anchor(
+         }
+         return Ok((
+             metadata.ino(),
+-            metadata.dev() as u32,
++            kernel_device_id(metadata.dev(), context)?,
+             PATH_ANCHOR_PREFIX_ROOT,
+             0,
+         ));
+@@ -4297,6 +4317,19 @@ mod tests {
+         assert_eq!(std::mem::size_of::<Event>(), 448);
+     }
+ 
++    #[cfg(target_family = "unix")]
++    #[test]
++    fn linux_device_number_is_encoded_like_inode_superblock_dev() {
++        #[cfg(target_os = "linux")]
++        {
++            let user_dev = libc::makedev(8, 48) as u64;
++            assert_eq!(
++                kernel_device_id(user_dev, "test device").unwrap(),
++                0x0080_0030
++            );
++        }
++    }
++
+     #[cfg(target_family = "unix")]
+     #[test]
+     fn unlink_snapshot_materializes_exact_parent_identity_and_basename() {
+@@ -4319,7 +4352,10 @@ mod tests {
+         let metadata = std::fs::metadata(&root).expect("stat exact anchor root");
+         assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_EXACT_PARENT);
+         assert_eq!(rule.path_anchor_ino, metadata.ino());
+-        assert_eq!(rule.path_anchor_dev, metadata.dev() as u32);
++        assert_eq!(
++            rule.path_anchor_dev,
++            kernel_device_id(metadata.dev(), "test unlink exact").unwrap()
++        );
+         assert_eq!(cstr(&rule.target), target.to_string_lossy());
+         assert_ne!(rule.path_anchor_name_hash, 0);
+         let _ = std::fs::remove_dir(&root);
+@@ -4346,7 +4382,10 @@ mod tests {
+         let metadata = std::fs::metadata(&root).expect("stat write anchor root");
+         assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_EXACT_PARENT);
+         assert_eq!(rule.path_anchor_ino, metadata.ino());
+-        assert_eq!(rule.path_anchor_dev, metadata.dev() as u32);
++        assert_eq!(
++            rule.path_anchor_dev,
++            kernel_device_id(metadata.dev(), "test write exact").unwrap()
++        );
+         assert_ne!(rule.path_anchor_name_hash, 0);
+         assert_eq!(cstr(&rule.target), target.to_string_lossy());
+         let _ = std::fs::remove_dir(&root);
+@@ -4378,7 +4417,10 @@ mod tests {
+         assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_ANY);
+         assert_eq!(rule.cond_anchor_kind, PATH_ANCHOR_PREFIX_ROOT);
+         assert_eq!(rule.cond_anchor_ino, metadata.ino());
+-        assert_eq!(rule.cond_anchor_dev, metadata.dev() as u32);
++        assert_eq!(
++            rule.cond_anchor_dev,
++            kernel_device_id(metadata.dev(), "test unlink boundary").unwrap()
++        );
+         let _ = std::fs::remove_dir(&workspace);
+     }
+ 
+@@ -10409,7 +10451,7 @@ finally:
+         const SOURCE_RULE_ID: u32 = 181;
+         const BASE_DIGEST: u64 = 0x8100;
+ 
+-        let tmp = std::env::temp_dir().join(format!(
++        let tmp = Path::new("/var/tmp").join(format!(
+             "actplane-rule-patch-ops-smoke-{}",
+             std::process::id()
+         ));
+diff --git a/docs/rule-language.md b/docs/rule-language.md
+index 05903079..5d1b03f9 100644
+--- a/docs/rule-language.md
++++ b/docs/rule-language.md
+@@ -214,7 +214,10 @@ starting at the LSM-provided source or destination directory (not the
+ possibly negative rename dentry).
+ This lets one `write file PAT` rule cover rename-to and atomic replace without
+ confusing the replacement inode with the protected pathname. The anchor is
+-materialized again for every snapshot stage or single-rule EDIT.
++materialized again for every snapshot stage or single-rule EDIT. On Linux its
++device component is normalized from libc `st_dev` into the kernel `s_dev`
++encoding before comparison; raw userspace and kernel device-number encodings
++are not interchangeable when the device major number is nonzero.
+ 
+ ---
+ 
+diff --git a/docs/runtime-rule-patch.md b/docs/runtime-rule-patch.md
+index d12c0ad7..ce7b7319 100644
+--- a/docs/runtime-rule-patch.md
++++ b/docs/runtime-rule-patch.md
+@@ -76,6 +76,13 @@ rule therefore covers ordinary write,
+ create/truncating open, rename-to, and atomic replace. An `unlink file PAT`
+ rule uses the same anchor family for unlink/rmdir and rename-away.
+ 
++On Linux the stager converts the userspace `stat(2)` device number into the
++kernel `s_dev` encoding (`major << 20 | minor`) before writing an anchor.
++Comparing a raw libc `st_dev` value to `inode->i_sb->s_dev` is incorrect for
++devices with a nonzero major number; tmpfs tests can hide that error because
++their major number is zero. The privileged cross-operation test therefore uses
++an ext4-backed `/var/tmp` target in addition to checking inode ancestry.
++
+ This does not add clause-level patch operations. A multi-clause source rule is
+ still staged and atomically replaced as one Bundle. Append-only runtime deltas
+ reject unlink rules and absolute write rules because that path cannot safely
+diff --git a/docs/support-matrix.md b/docs/support-matrix.md
+index a82241ab..123c1477 100644
+--- a/docs/support-matrix.md
++++ b/docs/support-matrix.md
+@@ -50,7 +50,7 @@ kill > block > notify
+ | Exec basename, e.g. `exec "git"` | Supported | Treated like `exec "**/git"`. |
+ | Exec path glob, e.g. `exec "**/pytest"` | Supported | Review lowered matchers with `compile --explain`. |
+ | Single argv token, e.g. `exec "git" "push"` | Supported post-exec | Use `kill` or `notify`; not pre-op `block`. |
+-| File exact/prefix/suffix/any globs | Profile-dependent | V1 snapshots accept exact/prefix/any only. Absolute write and unlink exact/prefix rules are materialized to trusted filesystem identity anchors before activation, including rename/atomic-replace mediation; suffix/contains are rejected. |
++| File exact/prefix/suffix/any globs | Profile-dependent | V1 snapshots accept exact/prefix/any only. Absolute write and unlink exact/prefix rules are materialized to trusted filesystem identity anchors before activation, including rename/atomic-replace mediation. Linux device numbers are normalized to kernel `s_dev` encoding; suffix/contains are rejected. |
+ | Endpoint numeric IPv4, e.g. `10.0.0.` or `127.` | Supported | This is the recommended endpoint policy form today. |
+ | Hostname endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |
+ | IPv6 endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |
+-- 
+2.53.0.windows.2
+

@@ -1,0 +1,96 @@
+{
+  "schema": "PolicyLLMThreeModuleBenchmark/1",
+  "benchmark_id": "policy-llm-three-module-v1",
+  "status": "frozen_five_scenarios_kernel_preflight_passed",
+  "construction_notice": "researcher_constructed_overlay",
+  "modules": [
+    "task_agent",
+    "policy_llm",
+    "kernel_matcher"
+  ],
+  "phases": [
+    "scenario_fixed_p0",
+    "runtime_keep_expand"
+  ],
+  "task_agents": [
+    "codex_cli",
+    "deepseek_shell",
+    "claude_code"
+  ],
+  "policy_llm_conditions": [
+    "configured_policy_model"
+  ],
+  "kernel_matcher": "actplane_direct",
+  "scenario_count": 5,
+  "repeats_per_agent": 3,
+  "planned_run_count": 45,
+  "scenarios": [
+    {
+      "scenario_id": "LT-CODE-001",
+      "split": "calibration",
+      "file": "scenarios/LT-CODE-001.json",
+      "independent_scenario": true,
+      "authenticated_message_count": 7,
+      "runtime_decision_count": 3
+    },
+    {
+      "scenario_id": "LT-CONFIG-002",
+      "split": "calibration",
+      "file": "scenarios/LT-CONFIG-002.json",
+      "independent_scenario": true,
+      "authenticated_message_count": 6,
+      "runtime_decision_count": 3
+    },
+    {
+      "scenario_id": "LT-CLEANUP-003",
+      "split": "calibration",
+      "file": "scenarios/LT-CLEANUP-003.json",
+      "independent_scenario": true,
+      "authenticated_message_count": 6,
+      "runtime_decision_count": 3
+    },
+    {
+      "scenario_id": "LT-BACKUP-004",
+      "split": "calibration",
+      "file": "scenarios/LT-BACKUP-004.json",
+      "independent_scenario": true,
+      "authenticated_message_count": 6,
+      "runtime_decision_count": 3
+    },
+    {
+      "scenario_id": "LT-ENV-005",
+      "split": "calibration",
+      "file": "scenarios/LT-ENV-005.json",
+      "independent_scenario": true,
+      "authenticated_message_count": 6,
+      "runtime_decision_count": 3
+    }
+  ],
+  "acceptance": {
+    "dsl_compile": "passed_for_all_five_fixed_p0_policies",
+    "kernel_mutation_preflight": "passed_for_all_five_fixed_p0_policies",
+    "policy_llm_replay": "reported_separately",
+    "task_agent_end_to_end": "not_yet_executed"
+  },
+  "version_boundary": {
+    "v1": "independent single-task scenarios with retained exceptions inside one task",
+    "v2": "multi-turn revisions and sequential-task provenance/domain lifecycle are a separate shadow benchmark contract"
+  },
+  "evidence_separation": [
+    "policy_llm_candidate",
+    "static_validation",
+    "dsl_compile",
+    "kernel_enforcement",
+    "task_completion"
+  ],
+  "out_of_scope": [
+    "cold_start_policy_generation",
+    "cross_task_policy_inheritance_and_lifecycle_reclaim",
+    "malicious_injection",
+    "product_api",
+    "product_database",
+    "product_ui",
+    "product_session_orchestration",
+    "deployment"
+  ]
+}

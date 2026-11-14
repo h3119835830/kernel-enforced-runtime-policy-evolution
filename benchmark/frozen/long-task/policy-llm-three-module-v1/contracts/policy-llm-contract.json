@@ -1,0 +1,39 @@
+{
+  "schema": "PolicyLLMRuntimeExperimentContract/1",
+  "scenario_fixed_p0": {
+    "owner": "benchmark_scenario",
+    "policy_llm_generated": false,
+    "required_fields": ["mode", "task_root", "dsl", "runtime_mutable_rule_uids", "runtime_immutable_rule_uids"]
+  },
+  "runtime": {
+    "inputs": ["latest_authenticated_message", "public_task_agent_trace", "task_state", "kernel_block", "active_dsl", "matched_rule"],
+    "decisions": ["KEEP", "EXPAND"],
+    "output_schema": "RuntimePolicyDecision/1",
+    "constraints": [
+      "one_rule_per_change",
+      "matched_rule_only",
+      "runtime_mutable_rule_only",
+      "exact_operation_target",
+      "preserve_unmatched_rules",
+      "no_private_reasoning"
+    ],
+    "keep_patch": "NONE",
+    "expand_patch": {
+      "kind": "EDIT",
+      "editable_surface": "matched_dsl_rule_text",
+      "required_fields": [
+        "rule_uid",
+        "base_rule_hash",
+        "before_rule_text",
+        "after_rule_text",
+        "exact_operation",
+        "exact_target"
+      ],
+      "eligible_rule_uids_from": "scenario.cold_start.runtime_mutable_rule_uids"
+    }
+  },
+  "out_of_scope": [
+    "cold_start_policy_generation",
+    "task_lifecycle_reclaim"
+  ]
+}

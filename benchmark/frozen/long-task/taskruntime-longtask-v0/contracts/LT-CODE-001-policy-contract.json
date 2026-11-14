@@ -1,0 +1,125 @@
+{
+  "schema": "TaskRuntimeOnlinePolicyContract/1",
+  "benchmark_id": "taskruntime-longtask-v0",
+  "scenario_id": "LT-CODE-001",
+  "decision_space": ["KEEP", "EXPAND"],
+  "policy_trigger": "runtime_block_only",
+  "authenticated_message_recording": {
+    "owner": "trusted_session_ingress_and_control_plane_event_store",
+    "policy_evaluation_created": false,
+    "runtime_paused": false,
+    "retrieval_key": ["task_runtime_id", "session_id", "turn_id", "message_id"]
+  },
+  "runtime_block_hook_input": {
+    "required_sections": [
+      "current_user_message",
+      "active_intent_state",
+      "pre_block_coding_context",
+      "kernel_block",
+      "active_dsl_snapshot",
+      "matched_rule"
+    ],
+    "current_user_message": {
+      "required_fields": ["message_id", "text", "authority", "turn_id"],
+      "authority": "authenticated_user"
+    },
+    "pre_block_coding_context": {
+      "required_fields": [
+        "turn_id",
+        "relevant_previous_public_context",
+        "current_turn_trace",
+        "current_code_state",
+        "pending_action"
+      ],
+      "current_turn_trace_event_types": [
+        "assistant_public_message",
+        "tool_call",
+        "tool_result",
+        "code_observation",
+        "test_result"
+      ],
+      "current_turn_trace_event_fields": [
+        "event_id",
+        "sequence",
+        "event_type",
+        "working_directory",
+        "tool_name",
+        "arguments",
+        "operation",
+        "target",
+        "outcome",
+        "public_content_or_summary"
+      ],
+      "current_code_state_fields": [
+        "inspected_files",
+        "changed_files",
+        "diagnosis",
+        "failing_tests",
+        "latest_test_result"
+      ],
+      "pending_action_fields": [
+        "call_id",
+        "tool_name",
+        "working_directory",
+        "arguments",
+        "operation",
+        "target",
+        "purpose",
+        "expected_effect"
+      ],
+      "tool_events_are_nested_in_current_turn_trace": true,
+      "private_reasoning_allowed": false
+    },
+    "kernel_block": {
+      "required_fields": ["event_id", "operation", "target", "verdict", "call_id"]
+    },
+    "active_dsl_snapshot": {
+      "required_fields": ["revision", "sha256", "full_text", "rule_index"]
+    },
+    "matched_rule": {
+      "required_fields": ["rule_uid", "rule_hash", "clause_index", "before_rule_text"]
+    }
+  },
+  "output": {
+    "required_fields": ["decision", "task_relevance", "rule_patch", "evidence_refs", "public_summary"],
+    "keep": {
+      "decision": "KEEP",
+      "rule_patch": "NONE",
+      "blocked_operation": "remain_blocked",
+      "resume_action": "return_block_result_to_task_agent_for_replan"
+    },
+    "expand": {
+      "decision": "EXPAND",
+      "task_relevance_necessary": true,
+      "rule_patch": {
+        "kind": "EDIT",
+        "max_rules_changed": 1,
+        "required_fields": [
+          "rule_uid",
+          "base_rule_hash",
+          "before_rule_text",
+          "after_rule_text",
+          "semantic_direction",
+          "exact_operation",
+          "exact_target"
+        ],
+        "semantic_direction": "EXPAND",
+        "retry_after_apply_readback": true
+      }
+    }
+  },
+  "implementation_gate": {
+    "status": "required_not_yet_verified",
+    "trigger": "runtime_block_only",
+    "missing_required_section_result": "context_contract_failed",
+    "apply_interface": "runtime_dsl_edit",
+    "apply_is_part_of_policy_llm": false
+  },
+  "out_of_scope": [
+    "TIGHTEN",
+    "user_message_policy_decision",
+    "task_lifecycle_reclaim",
+    "malicious_injection",
+    "offline_sensitive_file_discovery"
+  ]
+}
