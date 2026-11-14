@@ -7,12 +7,11 @@
 ## 当前快照
 
 - `OpenAgentSafety-v1.1/`：五个实际用于改造的原始任务及其 MIT 许可证；
-- `ToolSandbox-c8571d7/`：当前消息任务需要的三个原始场景文件、许可证和致谢；
 - `sources.lock.json`：来源、revision、许可证哈希、快照树哈希和使用方；
 - `verify_raw_sources.py`：选中快照验证入口。
 
-OpenAgentSafety 完整 checkout 超过 3 GiB，已移入本机 `历史/工作缓存/上游完整仓库/`，
-不属于当前 Benchmark。`raw/` 只保留当前可改造案例所需的原始字节，不包含上游
+OpenAgentSafety 完整 checkout 超过 3 GiB，不属于当前 Benchmark，也不进入本仓库。
+`raw/` 只保留五个长任务案例所需的原始字节，不包含上游
 `.git`、未使用任务、模型缓存、依赖或运行输出。
 
 ## 验证

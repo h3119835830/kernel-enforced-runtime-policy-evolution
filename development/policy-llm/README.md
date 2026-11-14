@@ -10,4 +10,6 @@
 
 TRACE 是可审计的结构化溯源，不记录或暴露模型私有推理。Policy LLM 不能创建/切换任务、直接绕过控制面加载策略，也不能把不可信文本当作授权来源。
 
-`patches/` 已导出 7 个已提交的运行时策略变更，覆盖编排、评估加固、阶段计时、应用回执、延迟约束和对话决策上下文。来源与顺序见 `source-lock.json`；TaskLedger/溯源图 v2 仍处于候选合同和影子模式，不得写成已完整实现。
+`src/` 已放入 19 个真实核心文件，主要入口是 `runtime_policy_agent.py`、`runtime_decision_context.py`、`policy_feedback.py`、`controller.py` 和 `pi_rpc.py`，并附带三个评估/探针脚本及定向测试。完整 AgentScope 壳与前端未复制。
+
+`provenance/patches/` 保存 7 个来源补丁。该覆盖层已在 WSL 原生 AgentScope 宿主中通过 36 项定向测试。TaskLedger/溯源图 v2 仍是候选合同和影子模式，不能写成已完整实现。

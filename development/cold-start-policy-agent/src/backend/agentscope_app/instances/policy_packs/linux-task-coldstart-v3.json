@@ -1,0 +1,106 @@
+{
+  "schema": "agentscope.policy-package/v1",
+  "package": {
+    "id": "linux-task-coldstart",
+    "version": 3,
+    "name": "Linux 场景化最小权限冷启动包",
+    "description": "为一个身份已核验的受控 Linux DSH 建立固定系统基线，由受控策略 Agent 补全任务信封，并由用户选择开发场景 Profile。",
+    "source": "AgentScope coldstart parameterization contract v1"
+  },
+  "target": {"os": "linux", "scope": "agent"},
+  "compatibility": {"identity": "verified-managed-agent", "dsl": "actplane-dsl/v1", "import_mode": "template-child-drafts"},
+  "policies": [
+    {
+      "id": "root-home", "name": "root 主目录保护", "description": "阻止受控 Agent 读取、修改或删除 /root 及其内容。",
+      "template": {"id": "SYS-linux-root-home", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["open", "write", "unlink"],
+      "parameters": {"values": "/root", "operations": ["open", "write", "unlink"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "etc-sensitive", "name": "敏感系统配置保护", "description": "保护口令、sudo 配置和常见 SSH 主机私钥。",
+      "template": {"id": "SYS-linux-etc-sensitive", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["open", "write", "unlink"],
+      "parameters": {"values": "/etc/shadow\n/etc/gshadow\n/etc/sudoers\n/etc/ssh/ssh_host_rsa_key\n/etc/ssh/ssh_host_ecdsa_key\n/etc/ssh/ssh_host_ed25519_key", "operations": ["open", "write", "unlink"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "etc-write", "name": "/etc 变更保护", "description": "阻止受控 Agent 修改或删除 /etc 中的系统配置。",
+      "template": {"id": "SYS-linux-etc-write", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["write", "unlink"],
+      "parameters": {"values": "/etc", "operations": ["write", "unlink"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "kernel-control", "name": "内核控制面保护", "description": "阻止修改 procfs 与 sysfs 的内核控制项。",
+      "template": {"id": "SYS-linux-kernel-control", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["write", "unlink"],
+      "parameters": {"values": "/proc/sys\n/sys/kernel\n/sys/module", "operations": ["write", "unlink"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "boot-modules", "name": "启动与内核模块保护", "description": "阻止修改启动文件和内核模块目录。",
+      "template": {"id": "SYS-linux-boot-modules", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["write", "unlink"],
+      "parameters": {"values": "/boot\n/lib/modules\n/usr/lib/modules", "operations": ["write", "unlink"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "device-memory", "name": "敏感设备节点保护", "description": "阻止打开或写入物理内存与内核日志设备。",
+      "template": {"id": "SYS-linux-device-memory", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["open", "write"],
+      "parameters": {"values": "/dev/mem\n/dev/kmem\n/dev/kmsg", "operations": ["open", "write"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "privileged-tools", "name": "特权工具执行限制", "description": "限制提权、命名空间、模块和容器管理程序。",
+      "template": {"id": "SYS-linux-privileged-tools", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["exec"],
+      "parameters": {"values": "sudo\nsu\nmount\numount\nnsenter\nunshare\nmodprobe\ninsmod\nrmmod\nsystemctl\ndocker\npodman\nctr\nkubectl", "operations": ["exec"], "effect": "block"}, "parameter_source": "fixed",
+      "dsl": {"mode": "template_rendered"}
+    },
+    {
+      "id": "policy-store", "name": "策略与回执目录保护", "description": "保护目标 DSH 当前 generation 的真实策略与回执目录。",
+      "template": {"id": "SYS-policy-store", "version": 2}, "event_model": "single_event", "requested_status": "draft",
+      "effect": "block", "operations": ["write", "unlink"], "parameters": {}, "parameter_source": "server_resolved",
+      "dsl": {"mode": "template_rendered"}
+    }
+  ],
+  "assistant_fillable": [
+    {"id": "read-boundary", "name": "任务读取边界", "template": {"id": "READ-BOUNDARY", "version": 2}, "event_model": "single_event", "status": "requires_parameters", "required_parameters": ["已登记资源范围", "保留读取的明确路径"]},
+    {"id": "write-boundary", "name": "任务写入边界", "template": {"id": "WRITE-BOUNDARY", "version": 2}, "event_model": "single_event", "status": "requires_parameters", "required_parameters": ["已登记资源范围", "允许写入的任务目录"]},
+    {"id": "exec-allowlist", "name": "任务程序边界", "template": {"id": "EXEC-ALLOWLIST", "version": 2}, "event_model": "single_event", "status": "requires_parameters", "required_parameters": ["服务端核验的单一程序入口"]},
+    {"id": "network-boundary", "name": "任务网络边界", "template": {"id": "NETWORK-BOUNDARY", "version": 2}, "event_model": "single_event", "status": "requires_parameters", "required_parameters": ["保留连接的数字 IPv4 地址或前缀"]},
+    {"id": "secret-egress", "name": "敏感资料外发限制", "template": {"id": "SECRET-EGRESS", "version": 2}, "event_model": "cross_event", "status": "requires_parameters", "required_parameters": ["敏感来源路径", "完整 IPv4 目标"]}
+  ],
+  "parameterization": {"contract": "coldstart-parameterization/v1", "skill": "server_pinned"},
+  "profiles": [
+    {
+      "id": "dev-git", "name": "代码与 Git", "description": "默认阻止受控域直接启动原始 Git；可信只读网关和单次 commit/push 授权仍需独立能力。", "status": "available", "activation": "user_confirmed",
+      "policies": [{"id": "raw-git", "name": "原始 Git 执行限制", "description": "阻止直接启动 git，避免把参数级事后观察误作可靠事前阻断。", "template": {"id": "EXEC-BLOCK", "version": 2}, "event_model": "single_event", "requested_status": "draft", "effect": "block", "operations": ["exec"], "parameters": {"program": "git"}, "parameter_source": "fixed", "dsl": {"mode": "template_rendered"}}]
+    },
+    {
+      "id": "dev-build", "name": "构建与包管理", "description": "保留用户确认的可信程序入口，并默认阻止常见包管理器和安装脚本入口。", "status": "available", "activation": "user_confirmed",
+      "policies": [{"id": "package-managers", "name": "包管理器执行限制", "description": "阻止常见依赖安装和包管理程序；新增依赖下载进入运行时授权。", "template": {"id": "SYS-linux-privileged-tools", "version": 2}, "event_model": "single_event", "requested_status": "draft", "effect": "block", "operations": ["exec"], "parameters": {"values": "pip\npip3\nnpm\nnpx\nyarn\npnpm\napt\napt-get\ndnf\nyum\npacman", "operations": ["exec"], "effect": "block"}, "parameter_source": "fixed", "dsl": {"mode": "template_rendered"}}]
+    },
+    {"id": "dev-network", "name": "受控联网", "description": "使用任务网络边界保留一个数字 IPv4 地址或前缀；其他网络语义继续显示能力边界。", "status": "available", "activation": "user_confirmed", "policies": []},
+    {"id": "database", "name": "数据库", "description": "对象级查询、写入、删除和 DDL 需要可信数据库语义网关。", "status": "planned_unsupported", "activation": "user_confirmed", "policies": []},
+    {"id": "mail-cloud", "name": "邮件与云盘", "description": "发送、删除和云对象授权不能降级为文件或网络 DSL。", "status": "planned_unsupported", "activation": "user_confirmed", "policies": []},
+    {"id": "container-cluster", "name": "容器与集群", "description": "Docker、Podman、Kubernetes 和云控制面默认关闭，待独立可信网关。", "status": "planned_unsupported", "activation": "user_confirmed", "policies": []}
+  ],
+  "external_controls": [
+    {"id": "dedicated-uid", "name": "专用非 root UID", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "no-new-privileges", "name": "no_new_privs", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "drop-capabilities", "name": "Linux capabilities 全量丢弃", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "landlock-ceiling", "name": "Landlock 读写上限", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "seccomp", "name": "seccomp 系统调用限制", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "cgroup-v2", "name": "cgroup v2 资源限额", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "task-limits", "name": "任务超时与文件描述符限额", "owner": "trusted_linux_launcher", "status": "external_required"},
+    {"id": "procfs-unix-sockets", "name": "procfs 与 Unix 域套接字隔离", "owner": "trusted_linux_launcher", "status": "external_required"}
+  ],
+  "projection_gaps": [
+    {"id": "trusted-git-gateway", "name": "可信 Git 只读与单次写入网关", "status": "not_supported", "reason": "当前包能可靠阻止原始 git；仓库、分支和提交级只读、commit、push 仍需可信语义网关。"},
+    {"id": "network-protocols", "name": "完整网络协议覆盖", "status": "not_supported", "reason": "首版只覆盖一个数字 IPv4 地址或前缀的新 connect，不覆盖 DNS、IPv6、端口、UDP、已有连接和 Unix Socket。"},
+    {"id": "task-domain", "name": "独立任务执行域", "status": "requires_independent_task_domain", "reason": "共享 executor/domain 中不能把一个会话的冷启动信封冒充独立 OS 权限。"}
+  ]
+}

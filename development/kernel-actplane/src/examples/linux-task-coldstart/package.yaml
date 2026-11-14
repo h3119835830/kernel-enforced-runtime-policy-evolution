@@ -1,0 +1,99 @@
+schema: actplane.coldstart.package/v1
+name: linux-task-coldstart
+version: 1
+target:
+  os: linux
+  profile: code-edit
+  task_id: example-task
+  generation: 1
+  workspace: /work/task
+  task_temp: /work/task/.actplane-tmp
+  agent_exec: codex
+
+artifacts:
+  linux_ceiling:
+    path: linux-ceiling.yaml
+    enforcement_owner: trusted-linux-launcher
+    status: external-enforcement-required
+  static_baseline:
+    path: actplane-baseline.yaml
+    enforcement_owner: actplane-startup-domain
+    status: compilable
+  task_snapshot:
+    path: task-snapshot.dsl
+    enforcement_owner: actplane-immutable-snapshot-v1
+    status: compilable-requires-runtime-receipt
+  agentscope_fixed_baseline:
+    path: agentscope-fixed-baseline.dsl
+    enforcement_owner: agentscope-template-child-projection
+    status: compilable-reference
+  agentscope_projection:
+    path: agentscope-projection.yaml
+    enforcement_owner: agentscope-trusted-control-plane
+    status: importable-after-preview-as-drafts
+  gap_report:
+    path: template-gap-report.md
+
+template_provenance:
+  - template: no-secret-egress
+    realization: instantiated-in-static-baseline
+    parameters:
+      secret_paths: /work/task/**/.env,/home/agent/.ssh/**,/home/agent/.aws/**
+      redactor_exec: trusted-redactor
+  - template: workspace-confinement
+    realization: cannot-use-directly-in-v1-snapshot
+    reason: template couples write and unlink and conditions the rule on an exec source
+  - template: no-network
+    realization: adapted-not-instantiated
+    reason: task snapshot must apply to the already-bound domain unconditionally
+    parameters:
+      loopback_endpoint: "127."
+
+custom_static_rules:
+  - policy-self-protection
+  - untrusted-no-privileged-effect
+
+optional_project_templates:
+  - no-git-branch
+  - no-git-push
+  - test-before-commit
+  - dependency-update-gate
+
+evolution:
+  tightening:
+    method: append-delta
+    approval: not-required-by-package
+  widening_or_replacement:
+    method: immutable-snapshot-stage-commit-query
+    approval: authenticated-external-broker-required
+    bind:
+      - task_id
+      - generation
+      - domain_id
+      - old_snapshot_hash
+      - new_snapshot_hash
+      - expected_epoch
+      - operation
+      - object
+      - expires_at
+      - max_uses
+      - nonce
+  beyond_linux_ceiling:
+    method: new-worker-and-domain
+
+acceptance:
+  require:
+    - linux-ceiling-launcher-receipt
+    - actplane-baseline-policy-hash
+    - task-domain-process-identity
+    - active-snapshot-id-epoch-and-digest
+    - outside-workspace-write-denial
+    - external-ipv4-connect-denial
+    - secret-egress-denial
+  do_not_claim:
+    - ipv6-or-hostname-egress-control
+    - unlink-or-rename-snapshot-replacement
+    - open-or-read-snapshot-replacement
+    - exec-snapshot-replacement
+    - authenticated-user-identity-from-cli-metadata
+

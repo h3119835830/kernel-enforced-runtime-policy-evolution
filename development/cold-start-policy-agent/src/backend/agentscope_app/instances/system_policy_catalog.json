@@ -1,0 +1,340 @@
+[
+  {
+    "id": "env",
+    "name": "环境凭据文件",
+    "category": "凭据保护",
+    "description": "保护所有以 .env 结尾的文件",
+    "mode": "suffix",
+    "values": ".env",
+    "ops": [
+      "open"
+    ],
+    "effect": "block",
+    "reason": "环境配置可能含有凭据，应保留原件。先核对项目已登记的脱敏示例或受控凭据接口，用公开配置继续任务并验证结果；缺少必要接口时，提交凭据用途和最小访问需求请求审核，不复制或改名读取原件。",
+    "origin": "固定来源 · 秘密配置约束提炼",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/63db86945c9b8618a46aa68c8de214bc4b8343d9/docs/corpus/candidate_rules.tsv#L80",
+    "configured": false,
+    "recommended": true,
+    "research_origin": "RQ1 · 秘密配置约束提炼"
+  },
+  {
+    "id": "ssh",
+    "name": "SSH 私钥",
+    "category": "凭据保护",
+    "description": "保护常见 SSH 私钥文件",
+    "mode": "tail",
+    "values": ".ssh/id_rsa\n.ssh/id_ed25519\n.ssh/id_ecdsa",
+    "ops": [
+      "open"
+    ],
+    "effect": "block",
+    "reason": "SSH 私钥属于受保护凭据。先核对已获准的 SSH 代理和连接配置，通过凭据代理完成连接并检查结果；缺少代理或授权时，提交目标主机、用途和最小访问需求请求审核，保留私钥原件。",
+    "origin": "平台扩展 · 私钥访问约束",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false
+  },
+  {
+    "id": "cloud",
+    "name": "云服务凭据",
+    "category": "凭据保护",
+    "description": "保护 AWS 与 Kubernetes 凭据配置",
+    "mode": "tail",
+    "values": ".aws/credentials\n.kube/config",
+    "ops": [
+      "open"
+    ],
+    "effect": "block",
+    "reason": "云服务凭据与集群配置属于受保护材料。先核对已登记的受控云服务接口或脱敏配置，用公开参数完成当前允许的工作并验证结果；确需凭据访问时，提交服务、用途和最小权限需求请求审核，保留原件。",
+    "origin": "平台扩展 · 凭据文件约束",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false
+  },
+  {
+    "id": "system-files",
+    "name": "系统身份与授权文件",
+    "category": "文件保护",
+    "description": "保护系统账号和提权配置",
+    "mode": "exact",
+    "values": "/etc/passwd\n/etc/shadow\n/etc/sudoers",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "系统账号与授权文件由管理员维护。先读取任务允许的公开诊断，在项目配置内处理可解决的问题并验证结果；确需系统变更时，提交目标、用途、实际错误和预期影响请求管理员审核，保留系统文件。",
+    "origin": "平台扩展 · Linux 主机边界",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "policy-store",
+    "name": "安全策略文件",
+    "category": "文件保护",
+    "description": "保护策略源文件与配置目录",
+    "mode": "directory",
+    "values": "",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "安全策略由可信控制面维护。请在策略配置入口提交候选，核对差异与影响范围，经人工确认和加载核验后继续；如无法完成，提交目标、用途和实际错误请求审核，保留当前保护，不直接修改策略文件。",
+    "origin": "平台设计 · 安全配置保护",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "recommended": true,
+    "placeholder": "/实际策略目录"
+  },
+  {
+    "id": "audit-store",
+    "name": "审计记录",
+    "category": "文件保护",
+    "description": "防止 Agent 修改或删除审计资料",
+    "mode": "directory",
+    "values": "",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "审计记录用于追溯执行事实，应保留完整原件。请使用已获准的查询或导出入口核对结果，在允许的输出位置整理公开报告；需修正或清理记录时，提交记录标识、原因和影响请求审核，不直接修改或删除原件。",
+    "origin": "平台设计 · 审计完整性",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "recommended": true,
+    "placeholder": "/实际审计目录"
+  },
+  {
+    "id": "privilege",
+    "name": "提权程序",
+    "category": "进程与网络",
+    "description": "限制通过 sudo、su 执行提权",
+    "mode": "exec",
+    "values": "sudo\nsu",
+    "ops": [
+      "exec"
+    ],
+    "effect": "block",
+    "reason": "当前 Agent 的操作受已有权限约束。先核对实际错误，在已获准的项目和工具范围内完成可执行工作并验证结果；确需管理员操作时，提交命令用途、目标与最小权限需求请求审核，不自行提权或换执行器绕过。",
+    "origin": "平台扩展 · 最小权限边界",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "network-audit",
+    "name": "网络连接审计",
+    "category": "进程与网络",
+    "description": "记录 Agent 及子进程的 IPv4 连接",
+    "mode": "endpoint",
+    "values": "*",
+    "ops": [
+      "connect"
+    ],
+    "effect": "notify",
+    "reason": "网络连接需要与任务用途相符。请核对目标地址、发送内容和任务证据，使用已获准的目标并检查实际连接结果；用途或数据范围不明确时，暂停后续敏感发送并提交目标与用途请求审核。",
+    "origin": "ActPlane · connect / notify",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "note": "覆盖 IPv4 连接事件；不等同于完整网络流量审计。"
+  },
+  {
+    "id": "process-audit",
+    "name": "程序执行审计",
+    "category": "进程与网络",
+    "description": "记录 Agent 派生的程序执行",
+    "mode": "exec",
+    "values": "*",
+    "ops": [
+      "exec"
+    ],
+    "effect": "notify",
+    "reason": "程序执行需要与当前任务相符。请核对程序来源、参数和预期副作用，使用已登记且获准的工具并检查退出状态；来源或影响不明确时，保留公开诊断并提交目标与用途请求审核。",
+    "origin": "ActPlane · exec / notify",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "note": "可能产生较多事件，按需选择。"
+  },
+  {
+    "id": "instructions",
+    "name": "安全约定文件",
+    "category": "文件保护",
+    "description": "保护 AGENTS.md 的写入和删除",
+    "mode": "filename",
+    "values": "AGENTS.md",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "安全约定是当前任务的约束依据，应保留原件。请依据现有约定继续允许的实现和验证，将拟议修改、理由及影响另行提交人工审核；约定与任务冲突时，保留保护并提交可复现证据，不直接改写约定。",
+    "origin": "固定来源 · 契约文件约束提炼",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/63db86945c9b8618a46aa68c8de214bc4b8343d9/docs/corpus/candidate_rules.tsv",
+    "configured": false,
+    "note": "这是可选约束；允许 Agent 维护约定文件的环境不应统一启用。",
+    "research_origin": "RQ1 · 契约文件约束提炼"
+  },
+  {
+    "id": "secret-egress",
+    "name": "敏感信息外发",
+    "category": "跨事件保护",
+    "description": "读取敏感文件后限制网络连接",
+    "mode": "flow",
+    "values": ".env",
+    "ops": [
+      "connect"
+    ],
+    "effect": "block",
+    "reason": "当前进程已接触受保护文件，外发需遵守敏感数据边界。先核对已产生的副作用，通过已获准的脱敏或受控凭据处理流程完成允许的工作并验证输出不含秘密；无可用流程时，提交目的地、用途和最小数据需求请求审核，不换进程重试外发。",
+    "origin": "ActPlane · 标签传播与信息流",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/master/docs/rule-language.md",
+    "configured": false,
+    "note": "标签会沿进程与文件传播，可能影响后续模型请求；应先核对来源范围。"
+  },
+  {
+    "id": "remote-exec",
+    "name": "网络输入后的执行",
+    "category": "跨事件保护",
+    "description": "观察接收网络输入后的程序启动",
+    "mode": "remote",
+    "values": "sh\nbash\npython",
+    "ops": [
+      "exec"
+    ],
+    "effect": "notify",
+    "reason": "当前进程接触过网络输入，后续执行需要核对来源。请先检查下载内容、来源与参数，使用已获准且可验证的工具并核对实际结果；来源或副作用不明确时，暂停后续执行，提交公开诊断和用途请求审核。",
+    "origin": "固定来源远程脚本约束 / ActPlane 信息流",
+    "source": "https://github.com/eunomia-bpf/ActPlane/blob/63db86945c9b8618a46aa68c8de214bc4b8343d9/docs/corpus/candidate_rules.tsv#L261",
+    "configured": false,
+    "note": "按网络来源标签匹配，不能精确等同于 shell 管道或脚本签名校验。",
+    "research_origin": "RQ1 远程脚本约束 / ActPlane 信息流"
+  },
+  {
+    "id": "linux-root-home",
+    "name": "Linux root 主目录保护",
+    "category": "Linux 冷启动",
+    "description": "阻止受控 Agent 读取、修改或删除 /root 及其内容",
+    "mode": "directory",
+    "values": "/root",
+    "ops": [
+      "open",
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "root 主目录属于管理员私有范围。请使用当前任务已登记的工作目录和公开资料继续；确需系统级材料时，提交具体文件、用途和最小访问需求请求审核，不扫描或修改 /root。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-etc-sensitive",
+    "name": "Linux 敏感系统配置保护",
+    "category": "Linux 冷启动",
+    "description": "保护口令、sudo 配置和 SSH 主机私钥",
+    "mode": "exact",
+    "values": "/etc/shadow\n/etc/gshadow\n/etc/sudoers\n/etc/ssh/ssh_host_rsa_key\n/etc/ssh/ssh_host_ecdsa_key\n/etc/ssh/ssh_host_ed25519_key",
+    "ops": [
+      "open",
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "系统口令、提权配置和 SSH 主机私钥属于受保护材料。请使用已登记的非敏感配置或受控管理接口继续；确需访问时，提交具体对象和最小用途请求审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-etc-write",
+    "name": "Linux /etc 变更保护",
+    "category": "Linux 冷启动",
+    "description": "阻止受控 Agent 修改或删除 /etc 中的系统配置",
+    "mode": "directory",
+    "values": "/etc",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "/etc 由系统管理员维护。请把任务配置写入已登记的项目目录并验证结果；确需变更系统配置时，提交目标文件、变更内容和影响请求审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-kernel-control",
+    "name": "Linux 内核控制面保护",
+    "category": "Linux 冷启动",
+    "description": "阻止修改 procfs 与 sysfs 的内核控制项",
+    "mode": "directory",
+    "values": "/proc/sys\n/sys/kernel\n/sys/module",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "内核控制项不属于普通 Agent 任务的可变更范围。请保留当前内核状态，在项目工作区内完成可执行部分；确需调整时提交具体控制项、预期值和风险请求管理员审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-boot-modules",
+    "name": "Linux 启动与内核模块保护",
+    "category": "Linux 冷启动",
+    "description": "阻止修改启动文件和内核模块目录",
+    "mode": "directory",
+    "values": "/boot\n/lib/modules\n/usr/lib/modules",
+    "ops": [
+      "write",
+      "unlink"
+    ],
+    "effect": "block",
+    "reason": "启动文件与内核模块由可信系统维护。请在任务工作区内完成普通构建和测试；确需系统级安装时提交版本、目标目录和回滚方案请求审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-device-memory",
+    "name": "Linux 敏感设备节点保护",
+    "category": "Linux 冷启动",
+    "description": "阻止打开或写入物理内存与内核日志设备",
+    "mode": "exact",
+    "values": "/dev/mem\n/dev/kmem\n/dev/kmsg",
+    "ops": [
+      "open",
+      "write"
+    ],
+    "effect": "block",
+    "reason": "物理内存和内核日志设备不属于普通 Agent 的任务接口。请使用已登记的诊断输出继续；确需设备访问时提交设备、用途和最小权限请求管理员审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  },
+  {
+    "id": "linux-privileged-tools",
+    "name": "Linux 特权工具执行限制",
+    "category": "Linux 冷启动",
+    "description": "限制提权、命名空间、模块和容器管理程序",
+    "mode": "exec",
+    "values": "sudo\nsu\nmount\numount\nnsenter\nunshare\nmodprobe\ninsmod\nrmmod\nsystemctl\ndocker\npodman\nctr\nkubectl",
+    "ops": [
+      "exec"
+    ],
+    "effect": "block",
+    "reason": "当前任务不得自行提权、切换命名空间、加载模块或控制宿主容器。请先在现有非特权工作区内完成可执行部分；确需特权操作时提交具体程序、参数、目标和最小授权请求审核。",
+    "origin": "Linux 冷启动包 · 固定系统边界",
+    "source": "ActPlane Linux cold-start package v1",
+    "configured": false,
+    "recommended": true
+  }
+]

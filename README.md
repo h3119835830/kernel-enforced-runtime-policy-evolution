@@ -1,17 +1,13 @@
 # AgentScope Runtime Policy Evolution
 
-这里是运行时策略演化研究的当前根目录。2026-11-14 已完成第一轮实体迁移：旧的 `00` 到 `05` 研究过程目录不再位于根目录，当前资产与历史材料已经分开。
+本私有仓库只交付可复现 Benchmark 和功能开发源码，不包含本机研究资料分区。
 
-## 四类资产
+## 仓库内容
 
 | 目录 | 定位 |
 | --- | --- |
-| [`历史/`](历史/) | 旧分层、旧汇报、旧实验、运行结果、构建缓存和临时输出；不参与当前构建、测试和论文结果统计。 |
-| [`文档/`](文档/) | 当前仓库合同和迁移说明；完整 RFC、ADR、REVIEW、BUG 仍由技术文档库维护。 |
-| [`benchmark/`](benchmark/) | 分离 `raw/candidates/frozen`，候选和冻结套件再按任务类别扩展的可复现实验资产。 |
+| [`benchmark/`](benchmark/) | 长任务原始输入、冻结五场景与 provenance v2 候选合同。 |
 | [`development/`](development/) | 冷启动策略生成 Agent、任务 Agent、Policy LLM、ActPlane 内核层四个功能模块。 |
-
-顶层不再按研究过程拆成“总览、汇报、实验、决策、评审、前期研究”等长期目录。汇报稿、旧实验和阶段性分析完成用途后进入 `历史/`，不能与当前代码和 Benchmark 混放。
 
 ## 当前执行链
 
@@ -22,15 +18,17 @@
 
 各层结果必须分别归因。Policy LLM 输出正确不等于任务完成，控制面回读成功也不等于内核实际生效。
 
-## GitHub 边界
+## 交付边界
 
-- `benchmark/` 与 `development/` 是私有 GitHub 仓库的核心可复现资产。
-- `文档/` 和 `历史/` 保留在本机，根仓库通过 `.gitignore` 排除，不随开发资产推送。
-- 本机技术文档库仍是完整 RFC/ADR/REVIEW/BUG 的权威记录。
+- GitHub 只提交 `benchmark/`、`development/` 和必要的根级仓库控制文件。
 - `benchmark/raw/` 只提交当前案例需要的上游原始任务/文件、来源锁和验证脚本，不提交第三方完整 checkout；大型原始数据、密钥、真实环境变量、敏感日志和模型私有推理不得提交。
 
-首次推送前必须再次确认 GitHub 仓库可见性为 private。本地已配置远端不等于已经验证其可见性，也不等于已经推送。
+每次推送前都必须确认目标远端和待推送提交；本地已提交不等于已经更新远端。
 
 ## 当前状态
 
-已迁入三套冻结 Benchmark、三组候选 Benchmark，以及五场景冻结套件的三组当前证据。`benchmark/raw/` 只保留五个 OpenAgentSafety 原始任务和一个 ToolSandbox 候选所需的三个原始场景文件，由固定 revision、许可证哈希、快照树哈希和案例 derivation 追溯；完整 clone 已移回本机历史缓存。`development/` 下四个模块已导出共 20 个已提交补丁和 source lock，未复制 AgentScope 脏工作树；这些是可追溯变更集，不等于四个模块已经形成可独立构建的完整源码。Task Agent 开源基线和 Policy LLM v2 实现仍未完成。
+当前 Benchmark 只包含已经完成的长任务研究资产：1 个冻结套件、5 个真实场景，以及 1 个尚未形成场景的 provenance v2 候选合同。没有正常/恶意对照数据，也不把已晋级场景重复保存在 candidates。
+
+克隆后在仓库根目录运行 `python benchmark/verify.py`，可验证原始来源、冻结哈希、五场景合同、四个 native evaluator 和 v2 拒绝合同。该命令不调用在线模型，也不冒充 Task Agent/内核端到端实验。
+
+`development/` 已包含四个模块的真实核心源码、逐文件 SHA-256、来源锁和 20 个 provenance 补丁；完整 AgentScope 只作为锁定的 WSL/容器集成宿主，不进入交付。当前定向验收为 Cold-start 53、Task Agent 81、Policy LLM 36、ActPlane 49 项通过（另 1 项性能测试忽略）。这些模块属于 scripted core overlay，不等于已经重构成四个脱离宿主的独立产品；Task Agent 独立开源基线和 Policy LLM v2 在线实现仍未完成。

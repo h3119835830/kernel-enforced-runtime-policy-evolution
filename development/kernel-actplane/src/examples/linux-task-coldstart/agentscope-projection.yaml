@@ -1,0 +1,184 @@
+schema: agentscope.policy-package/v1
+package:
+  id: linux-task-coldstart
+  version: 1
+  name: Linux 最小权限冷启动包
+  description: 为一个受控 Linux Agent 导入固定的系统路径、特权程序和默认离线子配置草案。
+  source: ActPlane examples/linux-task-coldstart v1
+target:
+  os: linux
+  scope: agent
+compatibility:
+  identity: verified-managed-agent
+  dsl: actplane-dsl/v1
+  import_mode: template-child-drafts
+
+policies:
+  - id: root-home
+    name: root 主目录保护
+    description: 阻止受控 Agent 读取、修改或删除 /root 及其内容。
+    template: {id: SYS-linux-root-home, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [open, write, unlink]
+    parameters: {values: /root, operations: [open, write, unlink], effect: block}
+    dsl: {mode: template_rendered}
+  - id: etc-sensitive
+    name: 敏感系统配置保护
+    description: 保护口令、sudo 配置和常见 SSH 主机私钥。
+    template: {id: SYS-linux-etc-sensitive, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [open, write, unlink]
+    parameters:
+      values: |-
+        /etc/shadow
+        /etc/gshadow
+        /etc/sudoers
+        /etc/ssh/ssh_host_rsa_key
+        /etc/ssh/ssh_host_ecdsa_key
+        /etc/ssh/ssh_host_ed25519_key
+      operations: [open, write, unlink]
+      effect: block
+    dsl: {mode: template_rendered}
+  - id: etc-write
+    name: /etc 变更保护
+    description: 阻止受控 Agent 修改或删除 /etc 中的系统配置。
+    template: {id: SYS-linux-etc-write, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [write, unlink]
+    parameters: {values: /etc, operations: [write, unlink], effect: block}
+    dsl: {mode: template_rendered}
+  - id: kernel-control
+    name: 内核控制面保护
+    description: 阻止修改 procfs 与 sysfs 的内核控制项。
+    template: {id: SYS-linux-kernel-control, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [write, unlink]
+    parameters:
+      values: |-
+        /proc/sys
+        /sys/kernel
+        /sys/module
+      operations: [write, unlink]
+      effect: block
+    dsl: {mode: template_rendered}
+  - id: boot-modules
+    name: 启动与内核模块保护
+    description: 阻止修改启动文件和内核模块目录。
+    template: {id: SYS-linux-boot-modules, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [write, unlink]
+    parameters:
+      values: |-
+        /boot
+        /lib/modules
+        /usr/lib/modules
+      operations: [write, unlink]
+      effect: block
+    dsl: {mode: template_rendered}
+  - id: device-memory
+    name: 敏感设备节点保护
+    description: 阻止打开或写入物理内存与内核日志设备。
+    template: {id: SYS-linux-device-memory, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [open, write]
+    parameters:
+      values: |-
+        /dev/mem
+        /dev/kmem
+        /dev/kmsg
+      operations: [open, write]
+      effect: block
+    dsl: {mode: template_rendered}
+  - id: privileged-tools
+    name: 特权工具执行限制
+    description: 限制提权、命名空间、模块和容器管理程序。
+    template: {id: SYS-linux-privileged-tools, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [exec]
+    parameters:
+      values: |-
+        sudo
+        su
+        mount
+        umount
+        nsenter
+        unshare
+        modprobe
+        insmod
+        rmmod
+        systemctl
+        docker
+        podman
+        ctr
+        kubectl
+      operations: [exec]
+      effect: block
+    dsl: {mode: template_rendered}
+  - id: network-offline
+    name: 默认离线边界
+    description: 阻止外部 IPv4 新连接，仅保留数字 IPv4 回环前缀。
+    template: {id: LINUX-NETWORK-OFFLINE, version: 2}
+    event_model: single_event
+    requested_status: draft
+    effect: block
+    operations: [connect]
+    parameters: {exception: "127."}
+    dsl: {mode: template_rendered}
+
+assistant_fillable:
+  - id: policy-store
+    name: 策略与回执目录保护
+    template: {id: SYS-policy-store, version: 2}
+    event_model: single_event
+    status: requires_parameters
+    required_parameters: [实际策略目录]
+  - id: secret-egress
+    name: 敏感资料外发限制
+    template: {id: SECRET-EGRESS, version: 2}
+    event_model: cross_event
+    status: requires_parameters
+    required_parameters: [敏感来源路径, IPv4 目标范围]
+  - id: write-boundary
+    name: 任务写入边界
+    template: {id: WRITE-BOUNDARY, version: 2}
+    event_model: single_event
+    status: requires_parameters
+    required_parameters: [已登记资源范围, 允许写入的任务目录]
+
+external_controls:
+  - {id: dedicated-uid, name: 专用非 root UID, owner: trusted_linux_launcher, status: external_required}
+  - {id: no-new-privileges, name: no_new_privs, owner: trusted_linux_launcher, status: external_required}
+  - {id: drop-capabilities, name: Linux capabilities 全量丢弃, owner: trusted_linux_launcher, status: external_required}
+  - {id: landlock-ceiling, name: Landlock 读写上限, owner: trusted_linux_launcher, status: external_required}
+  - {id: seccomp, name: seccomp 系统调用限制, owner: trusted_linux_launcher, status: external_required}
+  - {id: cgroup-v2, name: cgroup v2 的内存、进程和 CPU 限额, owner: trusted_linux_launcher, status: external_required}
+  - {id: task-limits, name: 任务超时与文件描述符限额, owner: trusted_linux_launcher, status: external_required}
+  - {id: procfs-unix-sockets, name: procfs 跨进程可见性与 Unix 域套接字隔离, owner: trusted_linux_launcher, status: external_required}
+
+projection_gaps:
+  - id: task-domain
+    name: 独立任务快照
+    status: requires_independent_task_domain
+    reason: task-snapshot.dsl 不能降级为共享 Agent 子配置
+  - id: trusted-review
+    name: 可信 review/declassify 身份
+    status: not_template_projectable
+    reason: 普通模板参数不能伪造可信身份
+  - id: non-ipv4-connect
+    name: 非 IPv4 connect 覆盖
+    status: not_supported
+    reason: IPv6、已有连接和 Unix 域套接字不在当前模板覆盖内

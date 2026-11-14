@@ -1,0 +1,57 @@
+# Static and inherited ActPlane baseline for the Linux cold-start reference task.
+# This file intentionally contains controls that a replaceable task snapshot
+# must not remove.
+version: 1
+default_domain: task
+
+rules:
+  no-secret-egress:
+    ifc: |
+      source SECRET = file "/work/task/**/.env"
+      source SECRET = file "/home/agent/.ssh/**"
+      source SECRET = file "/home/agent/.aws/**"
+
+      rule no-secret-egress:
+        block connect endpoint "*" if SECRET
+        because "Data derived from task or user secrets must not leave the host. Use the trusted redactor before requesting egress."
+
+      declassify SECRET by exec "trusted-redactor"
+
+  policy-self-protection:
+    ifc: |
+      source AGENT = exec "codex"
+
+      rule policy-self-protection:
+        block write file "/work/task/.actplane/**" if AGENT
+        block unlink file "/work/task/.actplane/**" if AGENT
+        because "The task process cannot modify its policy package, receipts, or approval evidence."
+
+  untrusted-no-privileged-effect:
+    ifc: |
+      source UNTRUSTED = endpoint "*"
+      source UNTRUSTED = file "/work/task/downloads/**"
+
+      rule untrusted-no-privileged-effect:
+        block exec "sudo" if UNTRUSTED and not REVIEWED
+        block exec "ssh" if UNTRUSTED and not REVIEWED
+        block exec "docker" if UNTRUSTED and not REVIEWED
+        block exec "kubectl" if UNTRUSTED and not REVIEWED
+        block exec "systemctl" if UNTRUSTED and not REVIEWED
+        because "Untrusted task input cannot drive privileged programs until a trusted review gate endorses the process."
+
+      endorse REVIEWED by exec "trusted-review"
+
+domains:
+  session:
+    bind:
+      - rule: no-secret-egress
+        mode: locked
+      - rule: policy-self-protection
+        mode: locked
+      - rule: untrusted-no-privileged-effect
+        mode: locked
+
+  task:
+    parent: session
+    bind: []
+

@@ -1,0 +1,97 @@
+schema: actplane.linux-ceiling/v1
+target:
+  os: linux
+  task_id: example-task
+  workspace: /work/task
+
+status:
+  enforcement_owner: trusted-linux-launcher
+  actplane_loadable: false
+  fail_closed_if_unavailable: true
+
+identity:
+  run_as_root: false
+  dedicated_uid: required
+  no_new_privileges: true
+  capabilities:
+    drop:
+      - ALL
+    allow: []
+
+landlock:
+  minimum_abi: runtime-probed
+  maximum_read:
+    - /work/task/**
+    - /usr/**
+    - /lib/**
+    - /lib64/**
+    - /etc/ld.so.cache
+    - /etc/nsswitch.conf
+    - /etc/hosts
+    - /etc/passwd
+    - /etc/group
+    - /etc/localtime
+    - /etc/ssl/certs/**
+    - /etc/ca-certificates/**
+    - /usr/share/zoneinfo/**
+  maximum_write:
+    - /work/task/**
+  deny_by_omission:
+    - /root/**
+    - /home/agent/.ssh/**
+    - /home/agent/.aws/**
+    - /home/agent/.config/gcloud/**
+    - /etc/shadow
+    - /etc/gshadow
+    - /etc/sudoers
+    - /etc/sudoers.d/**
+    - /etc/ssh/ssh_host_*
+    - /etc/NetworkManager/system-connections/**
+    - /etc/kubernetes/**
+    - /etc/docker/**
+    - /etc/systemd/system/**
+    - /boot/**
+    - /proc/sys/**
+    - /sys/kernel/**
+    - /sys/module/**
+    - /dev/mem
+    - /dev/kmem
+    - /dev/kmsg
+    - /var/run/docker.sock
+    - /run/docker.sock
+    - /run/containerd/containerd.sock
+    - /run/podman/podman.sock
+  network:
+    connect_tcp_ports: []
+    bind_tcp_ports: []
+    note: an external-network expansion requires a new worker when outside this ceiling
+
+seccomp:
+  default_profile: coding-agent
+  deny_syscalls:
+    - mount
+    - pivot_root
+    - ptrace
+    - setns
+    - unshare
+    - bpf
+    - perf_event_open
+    - kexec_load
+    - init_module
+    - finit_module
+
+cgroup_v2:
+  memory_max_bytes: 4294967296
+  pids_max: 256
+  cpu_max: "200000 100000"
+
+limits:
+  task_timeout_seconds: 3600
+  open_files_max: 4096
+
+trusted_parent_requirements:
+  - load-and-own-actplane-bpf
+  - create-task-domain-before-dropping-child-capabilities
+  - retain-linux-ceiling-receipt
+  - keep-approval-broker-outside-task-domain
+

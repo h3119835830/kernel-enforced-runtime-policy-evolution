@@ -10,4 +10,6 @@
 
 控制面返回成功不等于内核生效。验收必须观察实际 syscall 结果，并隔离旧 revision、旧 Domain 和绑定不一致事件。
 
-`patches/` 已导出当前 ActPlane 分支的 3 个已提交内核变更：路径锚点设备 ID、策略路径模式校验和精确目标 C 字符串比较。来源、提交顺序和导出 HEAD 见 `source-lock.json`。
+`src/` 是可浏览的 ActPlane 核心源码上下文，共 108 个文件；包含 BPF/LSM 源码、Rust 编译器/运行时源码、策略语料和三份直接相关规则文档，不包含实证研究图片、本地构建目录、子模块工作树或运行状态。`provenance/patches/` 保存当前分支的 3 个来源补丁：路径锚点设备 ID、策略路径模式校验和精确目标 C 字符串比较。
+
+该源码已在 WSL ext4 中执行 `cargo test -p actplane-ifc-compiler`：49 项通过、1 项性能测试按设计忽略。

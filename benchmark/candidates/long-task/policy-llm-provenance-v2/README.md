@@ -5,12 +5,12 @@
 设计合同已冻结；影子构造代码和确定性合同测试已接入。当前目录没有正式
 benchmark 场景、模型结果、ActPlane 内核结果或任务完成结果，不能用于报告准确率。
 
-活动基线仍是 `../../../frozen/long-task/policy-llm-three-module-v1/`。本目录不修改 v1，
+活动基线仍是 `../../../frozen/long-task/`。本目录不修改 v1，
 也不把 `/2` 输入发送给 Policy LLM。
 
 ## 冻结对象
 
-- `TaskLedger/1`：保留顺序任务历史，但同时只能有一个活动任务；
+- `TaskLedger/1`：记录顺序任务链，但同时只能有一个活动任务；
 - `AuthorizationProvenanceGraph/1`：可信控制面构造的类型化证据图；
 - `TaskRuntimeOnlinePolicyInput/2`：任务绑定、账本切片、溯源切片和 v1 阻断事实；
 - `TaskRuntimeOnlinePolicyResult/2`：仅 `KEEP / EXPAND`，绑定任务 revision、执行域和 block；
