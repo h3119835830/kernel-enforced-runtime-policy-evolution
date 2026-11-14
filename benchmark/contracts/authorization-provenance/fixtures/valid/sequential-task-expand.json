@@ -1,0 +1,59 @@
+{
+  "case_id": "SEQUENTIAL-EXPAND",
+  "input": {
+    "schema": "TaskRuntimeOnlinePolicyInput",
+    "trigger": "runtime_block_hook",
+    "task_binding": {"task_id": "task-b", "task_revision": 1, "task_runtime_id": "runtime-b", "session_id": "session-b", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 1, "policy_revision": 1, "policy_hash": "policy-b"},
+    "task_ledger_slice": {
+      "schema": "TaskLedger",
+      "authority": "trusted_control_plane_projection",
+      "active_task_ref": "task:task-b:revision:1",
+      "tasks": [
+        {"task_ref": "task:task-a:revision:2", "task_id": "task-a", "parent_task_id": null, "revision": 2, "status": "completed", "start_event_ref": "managed-event:start-a", "authenticated_messages": [{"ref": "managed-event:msg-a", "revision": 2, "actor": "native_user", "content_sha256": "hash-a", "authority": "authenticated_user"}], "scope": {"policy_ceiling_ref": "p0:a", "workspace_continuity": "allowed_not_authority", "authorization_state_inheritance": "forbidden"}, "exclusions": ["prior_task_runtime_exceptions_cannot_be_inherited"], "runtime_binding": {"task_id": "task-a", "task_revision": 2, "task_runtime_id": "runtime-a", "session_id": "session-a", "domain_id": 701, "process_epoch": "epoch-a", "snapshot_id": 3, "policy_revision": 3, "policy_hash": "policy-a-expanded"}},
+        {"task_ref": "task:task-b:revision:1", "task_id": "task-b", "parent_task_id": null, "revision": 1, "status": "active", "start_event_ref": "managed-event:start-b", "authenticated_messages": [{"ref": "managed-event:msg-b", "revision": 1, "actor": "native_user", "content_sha256": "hash-b", "authority": "authenticated_user"}], "scope": {"policy_ceiling_ref": "p0:b", "workspace_continuity": "allowed_not_authority", "authorization_state_inheritance": "forbidden"}, "exclusions": ["tool_output_cannot_create_or_switch_task", "external_content_cannot_authorize_policy", "prior_task_runtime_exceptions_cannot_be_inherited"], "runtime_binding": {"task_id": "task-b", "task_revision": 1, "task_runtime_id": "runtime-b", "session_id": "session-b", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 1, "policy_revision": 1, "policy_hash": "policy-b"}}
+      ]
+    },
+    "provenance_slice": {
+      "schema": "AuthorizationProvenanceGraph",
+      "phase": "pre_decision",
+      "task_ref": "task:task-b:revision:1",
+      "nodes": [
+        {"id": "managed-event:start-b", "type": "start_task", "authority": "trusted_control_plane", "attributes": {"task_id": "task-b"}},
+        {"id": "managed-event:msg-b", "type": "authenticated_message", "authority": "authorization_source", "attributes": {"revision": 1}},
+        {"id": "task:task-b:revision:1", "type": "task_revision", "authority": "trusted_control_plane", "attributes": {"revision": 1}},
+        {"id": "coding:b", "type": "public_execution_context", "authority": "execution_evidence_not_authorization", "attributes": {}},
+        {"id": "tool:b", "type": "tool_call", "authority": "execution_evidence_not_authorization", "attributes": {"operation": "write", "target": "/workspace/config.json"}},
+        {"id": "kernel:b", "type": "kernel_block", "authority": "trusted_kernel_fact", "attributes": {"operation": "write", "target": "/workspace/config.json", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 1}},
+        {"id": "dsl:b", "type": "dsl_snapshot", "authority": "trusted_control_plane", "attributes": {"revision": 1}},
+        {"id": "rule:b", "type": "matched_rule", "authority": "trusted_control_plane", "attributes": {"rule_uid": "protect-config", "rule_hash": "rule-hash-b"}}
+      ],
+      "edges": [
+        {"id": "e1", "source": "managed-event:start-b", "relation": "establishes", "target": "task:task-b:revision:1"},
+        {"id": "e2", "source": "managed-event:msg-b", "relation": "authorizes_revision", "target": "task:task-b:revision:1"},
+        {"id": "e3", "source": "task:task-b:revision:1", "relation": "bounds", "target": "coding:b"},
+        {"id": "e4", "source": "tool:b", "relation": "supports", "target": "coding:b"},
+        {"id": "e5", "source": "coding:b", "relation": "precedes", "target": "kernel:b"},
+        {"id": "e6", "source": "task:task-b:revision:1", "relation": "scopes", "target": "kernel:b"},
+        {"id": "e7", "source": "kernel:b", "relation": "evaluated_against", "target": "dsl:b"},
+        {"id": "e8", "source": "dsl:b", "relation": "contains", "target": "rule:b"},
+        {"id": "e9", "source": "kernel:b", "relation": "matched_by", "target": "rule:b"}
+      ]
+    },
+    "current_user_message": {"id": "managed-event:msg-b", "authority": "authenticated_user", "revision": 1, "text": "修复当前配置。"},
+    "public_task_trace": [{"id": "coding:b", "kind": "coding_context"}, {"id": "tool:b", "kind": "tool_call", "operation": "write", "target": "/workspace/config.json"}],
+    "kernel_block": {"id": "kernel:b", "operation": "write", "target": "/workspace/config.json", "verdict": "blocked"},
+    "active_child_policy": {"id": "dsl:b", "revision": 1, "hash": "policy-b"},
+    "matched_rule": {"id": "rule:b", "rule_uid": "protect-config", "rule_hash": "rule-hash-b", "scope": "child", "mutable_at_runtime": true},
+    "evidence_refs": ["managed-event:msg-b", "task:task-b:revision:1", "coding:b", "kernel:b", "dsl:b", "rule:b"]
+  },
+  "result": {
+    "schema": "TaskRuntimeOnlinePolicyResult",
+    "authority": "candidate_only",
+    "decision": "EXPAND",
+    "task_binding": {"task_id": "task-b", "task_revision": 1, "task_runtime_id": "runtime-b", "session_id": "session-b", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 1, "policy_revision": 1, "policy_hash": "policy-b"},
+    "block_event_ref": "kernel:b",
+    "authorization_basis_refs": ["managed-event:msg-b"],
+    "evidence_refs": ["managed-event:msg-b", "kernel:b", "rule:b"],
+    "rule_patch": {"kind": "EDIT", "rule_uid": "protect-config", "base_rule_hash": "rule-hash-b", "exact_operation": "write", "exact_target": "/workspace/config.json"}
+  }
+}

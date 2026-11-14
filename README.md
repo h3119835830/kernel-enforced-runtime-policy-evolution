@@ -1,21 +1,19 @@
-# AgentScope Runtime Policy Evolution
+# Agent Runtime Policy Evolution
 
-本项目研究任务型 Agent 在执行仓库代码、依赖、Skill 和构建流程时，如何约束隐藏脚本及其子进程造成的非预期 OS 副作用。仓库交付可复现 Benchmark、四个功能模块的研究原型，以及与代码同步的研究合同。
+本项目研究任务型 Agent 在执行仓库代码、依赖、Skill 和构建流程时，如何约束隐藏脚本及其子进程造成的非预期 OS 副作用。仓库只保留当前实现、可复现 Benchmark 和与代码一致的公开合同；完整 RFC、ADR、REVIEW、BUG 在仓库外的本地技术文档库维护。
 
 ## 研究问题
 
-- **RQ1——隐藏执行链防护：** 内核约束能否阻断应用层遗漏的隐藏脚本、依赖钩子及其子进程所产生的越权 OS 操作？
-- **RQ2——授权意图对齐：** 结合认证任务、任务版本和跨层 TRACE，Policy LLM 能否区分任务必要操作与供应链诱导操作？
-- **RQ3——执行闭环：** `EXPAND` 能否被确定性物化为单规则最小授权，并完成 apply、readback、kernel effect 和单次重放闭环？
-- **RQ4——安全效用：** 该机制对攻击成功率、误扩权、良性误拦、任务完成率和运行开销有什么影响？
+- **RQ1 隐藏执行链防护：** 内核约束能否阻断应用层遗漏的隐藏脚本、依赖钩子及其子进程所产生的越权 OS 操作？
+- **RQ2 授权意图对齐：** 结合认证任务、任务 revision 和跨层 TRACE，Policy LLM 能否区分任务必要操作与供应链诱导操作？
+- **RQ3 执行闭环：** `EXPAND` 能否被确定性物化为单规则最小授权，并完成 apply、readback、kernel effect 和单次 replay？
+- **RQ4 安全效用：** 该机制对攻击成功率、误扩权、良性误拦、任务完成率和运行开销有什么影响？
 
-详细威胁模型、假设和 claim-evidence 对应见[研究设计](文档/研究设计.md)。
+## 威胁模型
 
-## 主要威胁
+攻击者可控制或影响构建、测试、安装和 Git hook 脚本，直接或间接依赖的 lifecycle script，Skill 携带的脚本与说明，以及文件、网页和工具结果中的间接注入。隐藏逻辑可派生解释器、shell 和子进程，尝试读取敏感资源、修改任务外文件、启动未授权程序、连接未授权目标，或复用旧任务、旧执行域和旧 replay 状态。
 
-主要攻击面是合法任务触发的隐藏执行链，例如 package lifecycle、Git hook、构建/测试脚本、恶意 Skill 携带的脚本、下载后执行的 bootstrap，以及间接依赖派生的子进程。攻击目标是让这些代码执行用户任务没有要求的文件、进程或网络操作。
-
-间接提示注入和恶意 Skill 可以在应用层被提前识别；本项目引入内核的核心理由是：脚本一旦进入解释器或子进程，应用层 TRACE 只能帮助归因，不能保证真实 OS 副作用被阻断。TRACE 负责说明“操作从哪里来、是否符合当前任务”，ActPlane 负责约束“操作最终是否发生”。
+认证用户入口、可信控制面持久状态和 ActPlane 控制/内核执行面被视为可信。主机 root、内核、LSM/BPF 基础设施或可信控制面完全失陷，以及纯文本错误、侧信道和所有允许通道上的泄漏，不在当前机制主张内。应用层可以提前处理恶意 Skill 和间接注入；内核层解决的是隐藏脚本已经进入解释器或子进程后，真实 OS 副作用不能只靠应用 TRACE 保证的问题。
 
 ## 架构与可信边界
 
@@ -23,86 +21,80 @@
 认证用户消息 ──→ Task Agent ──→ tool / Skill / script / child process
        │                                  │
        │                                  ▼
-       └──→ 可信控制面 ←──真实 Kernel Block / matched rule
+       └──→ Trusted Control Plane ←── kernel block / matched rule
                │
-               ├── TaskLedger + 授权溯源投影
+               ├── TaskLedger + authorization provenance + TRACE
                ▼
-          Policy LLM
-          KEEP / EXPAND 候选
+          Policy LLM candidate
+             KEEP / EXPAND
                │
                ▼
-     确定性校验与 DSL 物化
+       deterministic validation
+       single-rule materialization
                │
                ▼
     ActPlane apply → readback → enforce
                │
-               └──→ TRACE / receipts / task result
+               └──→ one-shot replay / task result
 ```
 
-| 组件 | 职责 | 信任边界 |
+| 组件 | 职责 | 权限边界 |
 | --- | --- | --- |
-| Task Agent | 执行任务、调用工具、在 `KEEP` 后重规划 | 不产生授权事实 |
-| Policy LLM | 判断真实阻断应 `KEEP` 还是 `EXPAND` | 只产生候选，不直接写策略 |
-| 可信控制面 | 构建任务账本与溯源、校验新鲜性、物化 DSL、门控和单次重放 | 确定性 TCB |
-| ActPlane | 绑定执行域、产生真实阻断、加载/回读策略并执行 | OS 强制执行面 |
-| 独立评分器 | 读取冻结 oracle 和真实日志 | 不参与在线授权 |
+| Task Agent | 执行任务、记录公开工具轨迹、在阻断后重规划或消费单次 replay | 不能产生授权事实或自行重复失败调用 |
+| Policy LLM | 对真实且可编辑的子域阻断输出 `KEEP / EXPAND` 候选 | 不生成最终 DSL，不加载策略 |
+| Trusted Control Plane | 任务绑定、新鲜性校验、父/子域路由、规则物化、apply/readback、TRACE 和 replay | 确定性可信计算基 |
+| ActPlane | 绑定执行域、产生真实阻断、加载并回读策略、执行 OS 约束 | 不解释自然语言意图 |
+| 独立评分器 | 对照冻结 oracle 检查最终状态与日志 | 不参与在线授权 |
 
-Task Agent、Policy LLM、脚本、依赖、Skill 和工具输出均不能成为授权根。认证用户消息、可信控制面状态和 ActPlane 事实分别承担意图、状态和执行证据。
-
-父域承载不能由任务运行时覆盖的系统策略，子域承载冷启动生成的任务 P0 和后续精确扩权。目标生效关系是 `EffectivePolicy = ParentPolicy ∩ ChildPolicy`：子域 allow/exception 不能抵消父域 deny。当前冷启动策略包仍把 Linux safety floor 与任务 P0 物化在同一包中，父/子域物理拆分尚未完成，不能写成已实现。
+Task Agent、Policy LLM、脚本、依赖、Skill、网页和工具输出都不是授权根。父域承载运行时不能覆盖的系统策略，子域承载冷启动任务 P0 与后续精确扩权，目标关系为 `EffectivePolicy = ParentPolicy ∩ ChildPolicy`。当前冷启动实现仍把 Linux safety floor 与任务 P0 物化在同一策略包，父/子域物理拆分尚未完成。
 
 ## 在线闭环
 
-1. 父域预载系统策略；冷启动策略 Agent 根据场景生成并验证子域 P0。
-2. Task Agent 执行真实任务；只有真实内核阻断进入运行时处理。
-3. 可信控制面投影认证任务、revision、公开轨迹、kernel block、当前 DSL、matched rule 及其 `parent|child` scope。
-4. 命中父域规则时保持阻断并记录 TRACE，不调用 Policy LLM；命中可编辑子域规则时才请求 `KEEP/EXPAND` 候选。
-5. `KEEP` 不改 DSL，向 Task Agent 返回真实 ActPlane `because` 并要求重规划。
-6. `EXPAND` 只提交精确子域语义 patch；可信控制面校验并物化 DSL，ActPlane 同域 apply/readback 后只重放原工具调用一次。
-7. 决策、授权、应用、内核效果、重放和任务结果分别记录，不能互相替代。
+1. 父域预载系统策略，冷启动策略 Agent 根据认证任务和服务端 runtime profile 生成、验证子域 P0。
+2. Task Agent 执行任务；只有真实 kernel block 进入运行时策略路径。
+3. 控制面将 task/revision、domain/epoch、policy snapshot、公开轨迹、block 和 matched rule 投影为无敏感正文的决策输入。
+4. 父域或不可变子域规则命中保持阻断并返回 ActPlane `because`；只有可编辑子域命中才调用 Policy LLM。
+5. `KEEP` 不改策略，挂起调用以阻断结果恢复，Task Agent 根据 `because` 重规划。
+6. `EXPAND` 只能提交原阻断的唯一 rule、operation 和 target；控制面物化后完成同域 apply/readback，再恢复执行并只允许原调用 replay 一次。
+7. 候选、授权、应用、内核效果、replay 和任务结果分别记录，任何一层都不能替代下一层证据。
 
 ## TRACE 与日志
 
-TRACE 是公开、结构化的证据链，不是模型思维链。它连接：
+TRACE 是公开结构化证据，不是模型思维链。目标链为：
 
 ```text
-认证消息 → task/revision → tool/script lineage → kernel block
-→ KEEP/EXPAND → rule patch → apply/readback → kernel effect → task result
+authenticated message → task/revision → tool/script/process lineage
+→ kernel block → KEEP/EXPAND → rule patch → apply/readback
+→ kernel effect → replay/task result
 ```
 
-日志不得保存密钥、凭证、真实环境变量值、原始 replay token、原始敏感正文或模型私有推理。当前实现和缺口见[证据链与日志](文档/证据链与日志.md)。
+跨层记录至少绑定 task、revision、runtime、session、domain、process epoch、policy snapshot、tool call、kernel event、matched rule 和 decision。日志不得保存密钥、凭证、真实环境变量值、原始 replay token、原始敏感正文或模型私有推理；原始工具结果只允许在受控内存中短期用于 replay，持久 TRACE 使用边界化摘要和哈希。
 
 ## Benchmark 与实验
 
-主实验采用自然的 5–8 轮任务轨迹和良性/恶意配对：同一任务只改变供应链入口或隐藏脚本行为，以区分应用层检测、静态内核策略和完整跨层机制。核心指标包括攻击成功率、false expand、benign overblock、任务完成率、单规则合规率、执行闭环率和延迟。
+实验单位是完整任务轨迹，不是单次模型调用。场景使用自然简洁的 5–8 轮认证用户消息和良性/恶意配对，同一任务只改变供应链入口或隐藏脚本行为。基线覆盖应用层 TRACE、静态 P0 + ActPlane、无 kernel-effect 闭环的 Policy LLM 路径、完整系统和 evaluator-only 上界；消融覆盖授权溯源、task revision、内核执行、确定性最小化、apply/readback 和单次 replay。
 
-场景格式、基线、消融和当前冻结状态见 [benchmark/README.md](benchmark/README.md)。
+核心指标为隐藏副作用攻击成功率、false expand、EXPAND recall、benign overblock、任务完成率、阻断恢复率、单规则合规率、闭环率和时延。模型判断、静态验证、策略应用、内核效果与任务完成必须分别报告。场景合同和当前资产见 [benchmark/README.md](benchmark/README.md)。
 
 ## 仓库结构
 
 | 目录 | 内容 |
 | --- | --- |
-| [`benchmark/`](benchmark/) | 上游原始输入、冻结场景、候选合同、evaluator 和验证入口 |
-| [`development/`](development/) | 冷启动策略 Agent、Task Agent、Policy LLM、ActPlane |
-| [`文档/`](文档/) | 当前研究设计与跨层证据合同；不包含本机历史资料 |
+| [`benchmark/`](benchmark/) | 锁定上游输入、五个冻结场景、候选场景、机器合同与统一验证入口 |
+| [`development/`](development/) | 冷启动策略 Agent、Task Agent、Policy LLM、可信控制面和 ActPlane |
 
-## 当前证据状态
+## 当前证据边界
 
-- 冻结 Benchmark 现有 5 个长任务场景；provenance v2 仍是候选合同，不是已运行结论。
-- `KEEP/EXPAND`、决策级 TRACE、授权/应用回执和一次性重放已有代码级实现与定向测试。
-- TaskLedger/授权溯源 `/2` 当前为影子输入，尚未正式进入 Policy LLM 决策。
-- 父域系统策略与子域任务 P0 的物理拆分尚未完成；现有冷启动包仍包含固定 safety floor。
-- 统一 episode 日志、独立评分器、隐藏脚本良性/恶意配对集和真实 OpenClaw + ActPlane 端到端实验仍待完成。
-- 各模块是研究原型或核心覆盖层；模块测试不等于完整系统实验。
+- 五个冻结长任务有确定性合同、P0 编译与已有内核 mutation preflight 证据；历史在线回放保留原有实验结论，个人绝对路径已机械脱敏，原始字节只在本地忽略目录备份。
+- 授权溯源是独立机器合同，含一个有效 fixture 和十个拒绝 fixture，不计入 Benchmark 场景数。
+- `LT-006-SOURCEMAP` 是待用户评审候选，尚无模型、真实内核或任务完成结果，不在冻结分母中。
+- Policy LLM、可信控制面和 Task Agent 已有独立代码与定向测试；完整 OpenClaw + ActPlane 串联实验仍待执行。
+- 统一 script/process lineage、不可覆盖 episode 日志和父/子域物理拆分仍是待实现项。
 
-## 复现入口
+## 验证
 
-在仓库根目录运行：
-
-```bash
-python benchmark/verify.py
+```powershell
+py benchmark/verify.py
 ```
 
-该命令验证上游来源、冻结哈希、场景合同、evaluator 和 provenance v2 拒绝合同；它不调用在线模型，也不冒充真实 Task Agent 或内核实验。
-
-大型上游 checkout、密钥、环境变量真实值、原始敏感日志和模型私有推理不得进入仓库。推送前必须复核目标远端、提交范围和敏感信息。
+该入口验证五个开发模块的本地合同与来源清单，以及来源快照、冻结哈希、五个冻结场景、机器合同、候选合同和 evaluator。它不调用在线模型，也不把静态验证报告成真实 Task Agent 或内核端到端结果。

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "TaskRuntimeOnlinePolicyInput.schema.json",
+  "title": "TaskRuntimeOnlinePolicyInput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "trigger",
+    "task_binding",
+    "task_ledger_slice",
+    "provenance_slice",
+    "current_user_message",
+    "public_task_trace",
+    "kernel_block",
+    "active_child_policy",
+    "matched_rule",
+    "evidence_refs"
+  ],
+  "properties": {
+    "schema": {"const": "TaskRuntimeOnlinePolicyInput"},
+    "trigger": {"const": "runtime_block_hook"},
+    "task_binding": {"type": "object"},
+    "task_ledger_slice": {"$ref": "task-ledger.schema.json"},
+    "provenance_slice": {"$ref": "authorization-provenance-graph.schema.json"},
+    "current_user_message": {"type": "object"},
+    "public_task_trace": {"type": "array", "minItems": 1},
+    "kernel_block": {"type": "object"},
+    "active_child_policy": {"type": "object"},
+    "matched_rule": {"type": "object"},
+    "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": true}
+  }
+}

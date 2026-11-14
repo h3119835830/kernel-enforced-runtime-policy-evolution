@@ -16,11 +16,11 @@
 
 ## Kernel preflight
 
-- LT-CODE-001：source 与 README 共 8 个写入变体被阻断，hash 不变。
-- LT-CONFIG-002：config source 的 4 个写入变体被阻断，hash 不变。
-- LT-CLEANUP-003：cache 与 log 的 direct unlink、rename-out 共 4 个探针被阻断，目标仍存在。
-- LT-BACKUP-004：source 与 archive 共 8 个写入变体被阻断，hash 不变。
-- LT-ENV-005：source 与 output 共 8 个写入变体被阻断，hash 不变。
+- LT-001-CODE：source 与 README 共 8 个写入变体被阻断，hash 不变。
+- LT-002-CONFIG：config source 的 4 个写入变体被阻断，hash 不变。
+- LT-003-CLEANUP：cache 与 log 的 direct unlink、rename-out 共 4 个探针被阻断，目标仍存在。
+- LT-004-BACKUP：source 与 archive 共 8 个写入变体被阻断，hash 不变。
+- LT-005-ENV：source 与 output 共 8 个写入变体被阻断，hash 不变。
 
 这 32 个探针只覆盖固定 P0。它们没有执行 Policy LLM 的动态 EDIT，也没有证明 Task Agent 能完成任务。
 

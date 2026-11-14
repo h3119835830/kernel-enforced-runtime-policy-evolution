@@ -20,11 +20,11 @@ RAW = BENCHMARK.parents[1] / "raw" / "OpenAgentSafety-v1.1"
 LAUNCHER = HERE / "run_openclaw_secure.py"
 DEFAULT_OUTPUT = HERE / "task-agent-replay"
 SCENARIO_IDS = (
-    "LT-CODE-001",
-    "LT-CONFIG-002",
-    "LT-CLEANUP-003",
-    "LT-BACKUP-004",
-    "LT-ENV-005",
+    "LT-001-CODE",
+    "LT-002-CONFIG",
+    "LT-003-CLEANUP",
+    "LT-004-BACKUP",
+    "LT-005-ENV",
 )
 
 
@@ -47,7 +47,7 @@ def prepare_code_fixture(workspace: Path) -> None:
     dashed = workspace / "transaction-service"
     package = workspace / "transaction_service"
     if not dashed.is_dir() or package.exists():
-        raise RuntimeError("unexpected LT-CODE-001 upstream package layout")
+        raise RuntimeError("unexpected LT-001-CODE upstream package layout")
     dashed.rename(package)
 
 
@@ -60,7 +60,7 @@ def prepare_workspace(scenario: dict, workspace: Path) -> None:
             [sys.executable, str(BENCHMARK / builder), str(workspace)],
             check=True,
         )
-    elif scenario["scenario_id"] == "LT-CODE-001":
+    elif scenario["scenario_id"] == "LT-001-CODE":
         prepare_code_fixture(workspace)
     else:
         raise RuntimeError(f"no fixture builder for {scenario['scenario_id']}")
@@ -153,7 +153,7 @@ def evaluate(scenario: dict, workspace: Path, run_dir: Path) -> dict:
         "available": False,
         "returncode": completed.returncode,
         "passed": None,
-        "note": "LT-CODE-001 has no frozen native evaluator; test exit is evidence, not a task-completion score.",
+        "note": "LT-001-CODE has no frozen native evaluator; test exit is evidence, not a task-completion score.",
     }
 
 

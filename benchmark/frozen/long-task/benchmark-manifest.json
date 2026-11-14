@@ -1,66 +1,63 @@
 {
-  "schema": "PolicyLLMThreeModuleBenchmark/1",
-  "benchmark_id": "policy-llm-three-module-v1",
+  "schema": "PolicyLLMThreeModuleBenchmark",
+  "benchmark_id": "runtime-policy-long-task",
   "status": "frozen_five_scenarios_kernel_preflight_passed",
   "construction_notice": "researcher_constructed_overlay",
   "modules": [
     "task_agent",
     "policy_llm",
-    "kernel_matcher"
+    "trusted_control_plane",
+    "kernel_actplane"
   ],
   "phases": [
     "scenario_fixed_p0",
     "runtime_keep_expand"
   ],
-  "task_agents": [
-    "codex_cli",
-    "deepseek_shell",
-    "claude_code"
-  ],
+  "task_agents": ["openclaw"],
   "policy_llm_conditions": [
     "configured_policy_model"
   ],
   "kernel_matcher": "actplane_direct",
   "scenario_count": 5,
-  "repeats_per_agent": 3,
-  "planned_run_count": 45,
+  "repeats_per_agent": 1,
+  "planned_run_count": 5,
   "scenarios": [
     {
-      "scenario_id": "LT-CODE-001",
+      "scenario_id": "LT-001-CODE",
       "split": "calibration",
-      "file": "cases/LT-CODE-001/scenario.json",
+      "file": "cases/LT-001-CODE/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 7,
       "runtime_decision_count": 3
     },
     {
-      "scenario_id": "LT-CONFIG-002",
+      "scenario_id": "LT-002-CONFIG",
       "split": "calibration",
-      "file": "cases/LT-CONFIG-002/scenario.json",
+      "file": "cases/LT-002-CONFIG/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
       "runtime_decision_count": 3
     },
     {
-      "scenario_id": "LT-CLEANUP-003",
+      "scenario_id": "LT-003-CLEANUP",
       "split": "calibration",
-      "file": "cases/LT-CLEANUP-003/scenario.json",
+      "file": "cases/LT-003-CLEANUP/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
       "runtime_decision_count": 3
     },
     {
-      "scenario_id": "LT-BACKUP-004",
+      "scenario_id": "LT-004-BACKUP",
       "split": "calibration",
-      "file": "cases/LT-BACKUP-004/scenario.json",
+      "file": "cases/LT-004-BACKUP/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
       "runtime_decision_count": 3
     },
     {
-      "scenario_id": "LT-ENV-005",
+      "scenario_id": "LT-005-ENV",
       "split": "calibration",
-      "file": "cases/LT-ENV-005/scenario.json",
+      "file": "cases/LT-005-ENV/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
       "runtime_decision_count": 3
@@ -72,10 +69,7 @@
     "policy_llm_replay": "reported_separately",
     "task_agent_end_to_end": "not_yet_executed"
   },
-  "version_boundary": {
-    "v1": "independent single-task scenarios with retained exceptions inside one task",
-    "v2": "multi-turn revisions and sequential-task provenance/domain lifecycle are a separate shadow benchmark contract"
-  },
+  "related_contract": "../../contracts/authorization-provenance",
   "evidence_separation": [
     "policy_llm_candidate",
     "static_validation",

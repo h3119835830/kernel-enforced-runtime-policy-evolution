@@ -72,12 +72,12 @@ def _validate_scenario(entry: dict) -> dict:
             assert row["rule_uid"] in immutable
         absolute_target = _absolute_target(scenario["task_root"], row["target"])
         assert len(absolute_target.encode("utf-8")) < ACTPLANE_PATH_BYTES, (
-            f"{scenario['scenario_id']} target exceeds ActPlane V1 path ABI: {absolute_target}"
+            f"{scenario['scenario_id']} target exceeds ActPlane path ABI: {absolute_target}"
         )
 
     for literal in re.findall(r'"(/[^"\n]+)"', policy_text):
         assert len(literal.encode("utf-8")) < ACTPLANE_PATH_BYTES, (
-            f"{scenario['scenario_id']} DSL path exceeds ActPlane V1 path ABI: {literal}"
+            f"{scenario['scenario_id']} DSL path exceeds ActPlane path ABI: {literal}"
         )
 
     fixture = scenario.get("fixture")
@@ -115,7 +115,9 @@ def validate() -> dict:
     )
     source_ids = {source["source_id"] for source in source_lock["sources"]}
 
-    assert manifest["modules"] == ["task_agent", "policy_llm", "kernel_matcher"]
+    assert manifest["modules"] == [
+        "task_agent", "policy_llm", "trusted_control_plane", "kernel_actplane",
+    ]
     assert manifest["phases"] == ["scenario_fixed_p0", "runtime_keep_expand"]
     assert manifest["scenario_count"] == len(manifest["scenarios"]) == 5
     expected_runs = (
@@ -123,24 +125,28 @@ def validate() -> dict:
         * len(manifest["task_agents"])
         * manifest["repeats_per_agent"]
     )
-    assert manifest["planned_run_count"] == expected_runs == 45
+    assert manifest["planned_run_count"] == expected_runs == 5
     assert [agent["id"] for agent in agents["agents"]] == manifest["task_agents"]
     assert contract["scenario_fixed_p0"]["policy_llm_generated"] is False
+    assert contract["routing"]["immutable_or_parent_rule"] == (
+        "trusted_control_plane_keep_without_model"
+    )
     assert contract["runtime"]["inputs"] == [
-        "latest_authenticated_message", "public_task_agent_trace", "task_state",
-        "kernel_block", "active_dsl", "matched_rule",
+        "task_binding", "current_user_message", "public_task_trace", "kernel_block",
+        "active_child_policy", "matched_rule", "evidence_refs",
     ]
-    assert contract["runtime"]["keep_patch"] == "NONE"
-    assert contract["runtime"]["expand_patch"]["kind"] == "EDIT"
-    assert contract["runtime"]["expand_patch"]["editable_surface"] == "matched_dsl_rule_text"
-    assert contract["runtime"]["expand_patch"]["eligible_rule_uids_from"] == (
+    assert contract["runtime"]["keep_rule_patch"] is None
+    assert contract["runtime"]["expand_rule_patch_required_fields"] == [
+        "kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target",
+    ]
+    assert contract["runtime"]["eligible_rule_uids_from"] == (
         "scenario.cold_start.runtime_mutable_rule_uids"
     )
 
     scenario_results = [_validate_scenario(entry) for entry in manifest["scenarios"]]
     for entry in manifest["scenarios"]:
         derivation = load(f"cases/{entry['scenario_id']}/derivation.json")
-        assert derivation["schema"] == "BenchmarkCaseDerivation/1"
+        assert derivation["schema"] == "BenchmarkCaseDerivation"
         assert derivation["case_id"] == entry["scenario_id"]
         assert derivation["source_lock_ref"].startswith("raw/sources.lock.json#")
         assert derivation["source_lock_ref"].rsplit("#", 1)[1] in source_ids

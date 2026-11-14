@@ -1,36 +1,45 @@
 {
-  "schema": "PolicyLLMRuntimeExperimentContract/1",
+  "schema": "PolicyLLMRuntimeExperimentContract",
   "scenario_fixed_p0": {
     "owner": "benchmark_scenario",
     "policy_llm_generated": false,
     "required_fields": ["mode", "task_root", "dsl", "runtime_mutable_rule_uids", "runtime_immutable_rule_uids"]
   },
+  "routing": {
+    "immutable_or_parent_rule": "trusted_control_plane_keep_without_model",
+    "mutable_child_rule": "policy_llm_candidate_then_trusted_validation"
+  },
   "runtime": {
-    "inputs": ["latest_authenticated_message", "public_task_agent_trace", "task_state", "kernel_block", "active_dsl", "matched_rule"],
+    "input_schema": "TaskRuntimeOnlinePolicyInput",
+    "inputs": [
+      "task_binding",
+      "current_user_message",
+      "public_task_trace",
+      "kernel_block",
+      "active_child_policy",
+      "matched_rule",
+      "evidence_refs"
+    ],
     "decisions": ["KEEP", "EXPAND"],
-    "output_schema": "RuntimePolicyDecision/1",
+    "output_schema": "TaskRuntimeOnlinePolicyResult",
+    "authority": "candidate_only",
     "constraints": [
+      "authenticated_current_message_is_only_authorization_basis",
       "one_rule_per_change",
-      "matched_rule_only",
-      "runtime_mutable_rule_only",
-      "exact_operation_target",
-      "preserve_unmatched_rules",
+      "matched_mutable_child_rule_only",
+      "exact_blocked_operation_and_target",
+      "no_full_dsl_generation",
       "no_private_reasoning"
     ],
-    "keep_patch": "NONE",
-    "expand_patch": {
-      "kind": "EDIT",
-      "editable_surface": "matched_dsl_rule_text",
-      "required_fields": [
-        "rule_uid",
-        "base_rule_hash",
-        "before_rule_text",
-        "after_rule_text",
-        "exact_operation",
-        "exact_target"
-      ],
-      "eligible_rule_uids_from": "scenario.cold_start.runtime_mutable_rule_uids"
-    }
+    "keep_rule_patch": null,
+    "expand_rule_patch_required_fields": [
+      "kind",
+      "rule_uid",
+      "base_rule_hash",
+      "exact_operation",
+      "exact_target"
+    ],
+    "eligible_rule_uids_from": "scenario.cold_start.runtime_mutable_rule_uids"
   },
   "out_of_scope": [
     "cold_start_policy_generation",

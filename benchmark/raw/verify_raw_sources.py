@@ -86,11 +86,11 @@ def verify_source(source: dict) -> dict:
 
 def main() -> None:
     contract = json.loads(LOCK.read_text(encoding="utf-8"))
-    if contract.get("schema") != "BenchmarkRawSourceLock/2":
+    if contract.get("schema") != "BenchmarkRawSourceLock":
         raise SystemExit("unexpected raw source lock schema")
     results = [verify_source(source) for source in contract["sources"]]
     payload = {
-        "schema": "BenchmarkRawSourceVerification/2",
+        "schema": "BenchmarkRawSourceVerification",
         "passed": all(result["passed"] for result in results),
         "snapshot_source_count": len(results),
         "reference_only_source_count": len(contract.get("reference_only_sources", [])),

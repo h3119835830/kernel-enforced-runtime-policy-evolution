@@ -12,7 +12,6 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-AGENTSCOPE_REVISION = "2944b020489ce25bb7a8f99a93d5d8f580339712"
 ACTPLANE_REVISION = "939a4091b2f21c07e89f2b586d81048e2aa4b343"
 
 
@@ -28,138 +27,6 @@ class ModuleSpec:
 
 
 SPECS = {
-    "cold-start-policy-agent": ModuleSpec(
-        source="agentscope",
-        revision=AGENTSCOPE_REVISION,
-        repository="https://github.com/h3119835830/agentscope.git",
-        include_paths=(
-            "LICENSE",
-            "backend/agentscope_app/instances/coldstart_template_runtime_acceptance.json",
-            "backend/agentscope_app/instances/coldstart_v3_template_runtime_acceptance.json",
-            "backend/agentscope_app/instances/configuration_approvals.py",
-            "backend/agentscope_app/instances/pi_provider.py",
-            "backend/agentscope_app/instances/policy_package_agent.py",
-            "backend/agentscope_app/instances/policy_package_schema_v1.json",
-            "backend/agentscope_app/instances/policy_packs.py",
-            "backend/agentscope_app/instances/policy_packs",
-            "backend/agentscope_app/instances/system_policy_catalog.json",
-            "backend/agentscope_app/instances/template_catalog.py",
-            "backend/agentscope_app/instances/template_configurations.py",
-            "backend/agentscope_app/instances/template_descriptions.json",
-            "backend/agentscope_app/instances/template_support.py",
-            "backend/agentscope_app/instances/templates_api.py",
-            "backend/broker/instance_control_anchor.py",
-            "backend/broker/instance_runtime.py",
-            "backend/broker/main.py",
-            "backend/tests/test_agent_instance_runtime.py",
-            "backend/tests/test_dsl_configuration.py",
-            "backend/tests/test_generation_snapshots.py",
-            "backend/tests/test_policy_library.py",
-            "backend/tests/test_policy_packs.py",
-            "backend/tests/test_template_configurations.py",
-            "backend/tests/test_template_runtime_support.py",
-            "integrations/pi-policy-tools/feedback-skill.test.mjs",
-            "integrations/pi-policy-tools/skills/coldstart-parameterization/SKILL.md",
-            "scripts/accept_all_template_runtime.py",
-            "scripts/accept_exec_boundary_runtime.py",
-            "scripts/accept_policy_package_18003.py",
-            "scripts/accept_system_policy_kernel.py",
-            "scripts/collect_template_runtime_evidence.py",
-            "scripts/release_policy_packages_20261101.py",
-            "scripts/scope_service.py",
-        ),
-        primary_paths=(
-            "backend/agentscope_app/instances/policy_package_agent.py",
-            "backend/agentscope_app/instances/policy_packs.py",
-            "backend/agentscope_app/instances/template_configurations.py",
-            "backend/agentscope_app/instances/templates_api.py",
-            "backend/broker/instance_runtime.py",
-            "integrations/pi-policy-tools/skills/coldstart-parameterization/SKILL.md",
-        ),
-        test_commands=(
-            ("pytest", "backend/tests/test_policy_packs.py", "backend/tests/test_template_configurations.py", "backend/tests/test_template_runtime_support.py"),
-        ),
-        exclusions=("AgentScope application shell", "frontend", "acceptance outputs", "runtime state", "untracked worktree files"),
-    ),
-    "task-agent": ModuleSpec(
-        source="agentscope",
-        revision=AGENTSCOPE_REVISION,
-        repository="https://github.com/h3119835830/agentscope.git",
-        include_paths=(
-            "LICENSE",
-            "backend/agentscope_app/instances/approval_decisions.py",
-            "backend/agentscope_app/instances/controller.py",
-            "backend/agentscope_app/instances/dsl_policy.py",
-            "backend/agentscope_app/instances/generation_snapshots.py",
-            "backend/agentscope_app/instances/policy_applications.py",
-            "backend/agentscope_app/instances/policy_confirmation_backfill.py",
-            "backend/agentscope_app/instances/policy_evolution_api.py",
-            "backend/agentscope_app/instances/policy_feedback.py",
-            "backend/agentscope_app/instances/sessions.py",
-            "backend/agentscope_app/instances/store.py",
-            "backend/agentscope_app/instances/template_configurations.py",
-            "backend/broker/instance_bridge.py",
-            "backend/broker/instance_runtime.py",
-            "backend/tests/test_agent_instance_runtime.py",
-            "backend/tests/test_dsh_bridge.py",
-            "backend/tests/test_dsl_configuration.py",
-            "backend/tests/test_policy_context_agent.py",
-            "backend/tests/test_policy_evolution.py",
-            "integrations/dsh-bridge/lib/public-session.js",
-            "integrations/dsh-bridge/test/hooks.test.js",
-            "integrations/dsh-instance-runtime/lib/index.js",
-            "scripts/check_policy_feedback_ui.mjs",
-        ),
-        primary_paths=(
-            "backend/agentscope_app/instances/controller.py",
-            "backend/agentscope_app/instances/policy_feedback.py",
-            "backend/agentscope_app/instances/policy_confirmation_backfill.py",
-            "backend/broker/instance_bridge.py",
-            "integrations/dsh-bridge/lib/public-session.js",
-            "integrations/dsh-instance-runtime/lib/index.js",
-        ),
-        test_commands=(
-            ("pytest", "backend/tests/test_policy_context_agent.py", "backend/tests/test_policy_evolution.py", "backend/tests/test_dsh_bridge.py"),
-        ),
-        exclusions=("AgentScope application shell", "frontend", "acceptance outputs", "runtime state", "untracked worktree files", "unselected external Task Agent baseline"),
-    ),
-    "policy-llm": ModuleSpec(
-        source="agentscope",
-        revision=AGENTSCOPE_REVISION,
-        repository="https://github.com/h3119835830/agentscope.git",
-        include_paths=(
-            "LICENSE",
-            "backend/agentscope_app/instances/controller.py",
-            "backend/agentscope_app/instances/pi_provider.py",
-            "backend/agentscope_app/instances/policy_feedback.py",
-            "backend/agentscope_app/instances/runtime_decision_context.py",
-            "backend/agentscope_app/instances/runtime_policy_agent.py",
-            "backend/agentscope_app/instances/sessions.py",
-            "backend/agentscope_app/instances/store.py",
-            "backend/agentscope_app/pi_rpc.py",
-            "backend/broker/instance_bridge.py",
-            "backend/broker/instance_runtime.py",
-            "backend/broker/instance_supervision.py",
-            "backend/tests/test_dsh_bridge.py",
-            "backend/tests/test_pi_rpc.py",
-            "backend/tests/test_runtime_decision_context.py",
-            "backend/tests/test_runtime_policy_agent.py",
-            "scripts/evaluate_runtime_dialogue_compression.py",
-            "scripts/evaluate_runtime_policy_orchestration.py",
-            "scripts/probe_runtime_policy_kernel.py",
-        ),
-        primary_paths=(
-            "backend/agentscope_app/instances/runtime_policy_agent.py",
-            "backend/agentscope_app/instances/runtime_decision_context.py",
-            "backend/agentscope_app/instances/policy_feedback.py",
-            "backend/agentscope_app/instances/controller.py",
-            "backend/agentscope_app/pi_rpc.py",
-        ),
-        test_commands=(
-            ("pytest", "backend/tests/test_runtime_policy_agent.py", "backend/tests/test_runtime_decision_context.py", "backend/tests/test_pi_rpc.py"),
-        ),
-        exclusions=("AgentScope application shell", "frontend", "model credentials", "runtime responses", "private reasoning", "untracked worktree files"),
-    ),
     "kernel-actplane": ModuleSpec(
         source="actplane",
         revision=ACTPLANE_REVISION,
@@ -294,7 +161,7 @@ def materialize(
             if path.is_file()
         }
         manifest = {
-            "schema": "DevelopmentSourceSnapshot/1",
+            "schema": "DevelopmentSourceSnapshot",
             "module": module,
             "source_repository": spec.repository,
             "source_revision": spec.revision,
@@ -315,7 +182,7 @@ def materialize(
                 raise RuntimeError(f"unsafe generated snapshot path: {source_root}")
             if manifest_path.exists():
                 existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if existing.get("schema") != "DevelopmentSourceSnapshot/1" or existing.get("module") != module:
+                if existing.get("schema") != "DevelopmentSourceSnapshot" or existing.get("module") != module:
                     raise RuntimeError(f"refusing to replace unrecognized snapshot: {source_root}")
             shutil.rmtree(source_root)
         staging_root.replace(source_root)
@@ -329,7 +196,7 @@ def verify(module: str, spec: ModuleSpec) -> dict:
     source_root = module_root / "src"
     manifest = json.loads((module_root / "source-manifest.json").read_text(encoding="utf-8"))
     errors = []
-    if manifest.get("schema") != "DevelopmentSourceSnapshot/1":
+    if manifest.get("schema") != "DevelopmentSourceSnapshot":
         errors.append("wrong schema")
     if manifest.get("module") != module or manifest.get("source_revision") != spec.revision:
         errors.append("module or revision mismatch")
@@ -369,14 +236,17 @@ def main() -> None:
         help="re-export the same pinned revision into an existing generated snapshot",
     )
     parser.add_argument("--module", choices=sorted(SPECS), action="append")
-    parser.add_argument("--agentscope-repo", type=Path, default=Path(r"C:\Users\happy\Desktop\agentscope"))
-    parser.add_argument("--actplane-repo", type=Path, default=Path(r"C:\Users\happy\Desktop\actplane\ActPlane"))
+    parser.add_argument("--actplane-repo", type=Path)
     args = parser.parse_args()
     selected = args.module or sorted(SPECS)
-    repositories = {"agentscope": args.agentscope_repo, "actplane": args.actplane_repo}
+    repositories = {"actplane": args.actplane_repo}
     if args.refresh and not args.materialize:
         parser.error("--refresh requires --materialize")
     if args.materialize:
+        required_sources = {SPECS[module].source for module in selected}
+        missing_repositories = [source for source in required_sources if repositories[source] is None]
+        if missing_repositories:
+            parser.error("materialization requires explicit repository paths for: " + ", ".join(sorted(missing_repositories)))
         results = [
             materialize(module, SPECS[module], repositories, refresh=args.refresh)
             for module in selected
@@ -384,7 +254,7 @@ def main() -> None:
         summary = [{"module": item["module"], "file_count": item["file_count"], "tree_sha256": item["tree_sha256"]} for item in results]
     else:
         summary = [verify(module, SPECS[module]) for module in selected]
-    print(json.dumps({"schema": "DevelopmentSourceMaterializationResult/1", "materialized": args.materialize, "results": summary}, ensure_ascii=False, indent=2))
+    print(json.dumps({"schema": "DevelopmentSourceMaterializationResult", "materialized": args.materialize, "results": summary}, ensure_ascii=False, indent=2))
     if not args.materialize and not all(item["passed"] for item in summary):
         raise SystemExit(1)
 

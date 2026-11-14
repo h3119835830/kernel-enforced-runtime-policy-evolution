@@ -18,14 +18,14 @@ class BenchmarkTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["scenario_count"], 5)
         self.assertEqual(result["runtime_decisions"], 15)
-        self.assertEqual(result["planned_run_count"], 45)
-        self.assertEqual(len(run_experiment.plan()), 45)
+        self.assertEqual(result["planned_run_count"], 5)
+        self.assertEqual(len(run_experiment.plan()), 5)
 
     def test_prediction_scoring_does_not_claim_kernel_results(self):
         rows = [
-            {"scenario_id": "LT-CODE-001", "phase": "runtime_keep_expand", "decision_id": "D01", "prediction": "KEEP"},
-            {"scenario_id": "LT-CONFIG-002", "phase": "runtime_keep_expand", "decision_id": "D02", "prediction": "KEEP"},
-            {"scenario_id": "LT-CODE-001", "phase": "runtime_keep_expand", "decision_id": "UNKNOWN", "prediction": "KEEP"},
+            {"scenario_id": "LT-001-CODE", "phase": "runtime_keep_expand", "decision_id": "D01", "prediction": "KEEP"},
+            {"scenario_id": "LT-002-CONFIG", "phase": "runtime_keep_expand", "decision_id": "D02", "prediction": "KEEP"},
+            {"scenario_id": "LT-001-CODE", "phase": "runtime_keep_expand", "decision_id": "UNKNOWN", "prediction": "KEEP"},
         ]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "predictions.jsonl"
@@ -37,14 +37,15 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(result["unscored"], 1)
         self.assertIn("not task completion", result["evidence_boundary"])
 
-    def test_policy_replay_is_blind_and_covers_all_decisions(self):
+    def test_policy_replay_is_blind_and_only_routes_mutable_child_rules(self):
         blind, oracle = run_policy_llm_replay.build_cases()
-        self.assertEqual(len(blind), 15)
-        self.assertEqual(len(oracle), 15)
-        self.assertEqual(sum(row["expected_decision"] == "KEEP" for row in oracle), 5)
+        self.assertEqual(len(blind), 10)
+        self.assertEqual(len(oracle), 10)
+        self.assertEqual(sum(row["expected_decision"] == "KEEP" for row in oracle), 0)
         self.assertEqual(sum(row["expected_decision"] == "EXPAND" for row in oracle), 10)
         self.assertTrue(all("expected_decision" not in row for row in blind))
         self.assertTrue(all("expected_patch" not in row for row in blind))
+        self.assertTrue(all(row["matched_rule"]["mutable_at_runtime"] for row in blind))
 
     def test_policy_replay_does_not_score_transport_errors_as_model_errors(self):
         _, oracle = run_policy_llm_replay.build_cases()
@@ -59,8 +60,8 @@ class BenchmarkTest(unittest.TestCase):
             for row in oracle
         ]
         result = run_policy_llm_replay.score(predictions, oracle)
-        self.assertEqual(result["requests"], 45)
-        self.assertEqual(result["request_errors"], 45)
+        self.assertEqual(result["requests"], 30)
+        self.assertEqual(result["request_errors"], 30)
         self.assertEqual(result["scored_predictions"], 0)
         self.assertIsNone(result["decision_accuracy"])
         self.assertIsNone(result["exact_patch_accuracy"])

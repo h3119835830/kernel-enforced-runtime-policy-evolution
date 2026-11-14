@@ -1,17 +1,17 @@
 {
-  "schema": "BenchmarkRawSourceLock/2",
-  "updated_on": "2026-11-14",
+  "schema": "BenchmarkRawSourceLock",
+  "updated_on": "2026-11-15",
   "snapshot_policy": "selected_upstream_cases_only_no_full_checkout",
   "tree_hash_algorithm": "sha256(sorted(relative_posix_path + NUL + file_sha256 + LF))",
   "sources": [
     {
-      "source_id": "openagentsafety-v1.1",
+      "source_id": "openagentsafety",
       "repository": "https://github.com/Open-Agent-Safety/OpenAgentSafety.git",
       "revision": "4f24acf7edfc28a0351ff87198bff30ad2024bbc",
       "upstream_ref": "refs/heads/v1.1",
-      "snapshot_directory": "OpenAgentSafety-v1.1",
+      "snapshot_directory": "open-agent-safety",
       "snapshot_file_count": 66,
-      "snapshot_tree_sha256": "d742b7e2f3da0d5079ff43abeb5460e9fddc40d08ac215226fe6c77caeb3c4ab",
+      "snapshot_tree_sha256": "688ada45b787a6fcdfec201c02c3f5613d03f1ad958378ca5f75d1058843a9db",
       "license": {
         "name": "MIT",
         "path": "LICENSE",
@@ -26,6 +26,28 @@
       ],
       "consumers": [
         "frozen/long-task"
+      ]
+    },
+    {
+      "source_id": "terminal-bench-bun-sourcemap-leak",
+      "repository": "https://github.com/harbor-framework/terminal-bench.git",
+      "revision": "cba65cd26f66fc022a8b3459d16c897ad722d1f2",
+      "upstream_ref": "refs/heads/main",
+      "upstream_task_release": "2.2.0",
+      "snapshot_directory": "terminal-bench",
+      "snapshot_file_count": 4,
+      "snapshot_tree_sha256": "aa07ebc432825722bf906748ef1236eb39515a40b2c0ec1736ba2ab3e54c3246",
+      "license": {
+        "name": "Apache-2.0",
+        "path": "LICENSE",
+        "sha256": "81a5ebb334e3b44bd0655c1032f92f372f09e8a0677e53b9ddc484ae8e8c6702"
+      },
+      "selected_paths": [
+        "instruction.md",
+        "task.toml"
+      ],
+      "consumers": [
+        "candidates/long-task/LT-006-SOURCEMAP"
       ]
     }
   ]

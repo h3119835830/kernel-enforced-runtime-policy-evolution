@@ -8,7 +8,7 @@ import yaml
 
 
 HERE = Path(__file__).resolve().parent
-CREDENTIAL = Path("/home/happy/.dsh/.credentials.yaml")
+CREDENTIAL = Path("/home/<redacted>/.dsh/.credentials.yaml")
 
 
 def main() -> int:

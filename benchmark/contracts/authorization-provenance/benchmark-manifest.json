@@ -1,0 +1,42 @@
+{
+  "schema": "AuthorizationProvenanceContract",
+  "contract_id": "authorization-provenance",
+  "status": "contract_verified_no_model_or_kernel_results",
+  "parent_benchmark": "long-task",
+  "source_revision": "e591b55",
+  "contract_fixture_count": 1,
+  "rejected_fixture_count": 10,
+  "scenario_count": 0,
+  "planned_run_count": 0,
+  "decision_space": ["KEEP", "EXPAND"],
+  "isolation_claim": "task_scoped_authorization_state_non_inheritance",
+  "workspace_continuity": "allowed_not_authority",
+  "contracts": [
+    "TaskLedger",
+    "AuthorizationProvenanceGraph",
+    "TaskRuntimeOnlinePolicyInput",
+    "TaskRuntimeOnlinePolicyResult"
+  ],
+  "invariants": [
+    "authority_provenance_closure",
+    "revision_and_policy_freshness",
+    "task_domain_binding_and_no_authorization_inheritance",
+    "least_authority_within_p0_ceiling",
+    "application_readback_and_effect_closure"
+  ],
+  "evidence_separation": [
+    "contract_validation",
+    "policy_llm_candidate",
+    "kernel_enforcement",
+    "task_completion"
+  ],
+  "out_of_scope": [
+    "parallel_tasks",
+    "shared_domain_tasks",
+    "workspace_or_credential_isolation",
+    "post_task_policy_reduction",
+    "task_lifecycle_reclaim_experiment",
+    "model_accuracy_claim",
+    "kernel_result_claim"
+  ]
+}

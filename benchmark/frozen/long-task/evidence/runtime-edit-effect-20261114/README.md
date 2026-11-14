@@ -5,7 +5,7 @@
 1. P0 对精确目标和兄弟目标都实际阻断；
 2. 单规则 EDIT 的 revision/hash 被权威回读；
 3. EDIT 后只允许精确目标，兄弟目标继续阻断；
-4. `LT-CLEANUP-003:D02` 的旧 revision/hash CAS 重放被拒绝。
+4. `LT-003-CLEANUP:D02` 的旧 revision/hash CAS 重放被拒绝。
 
 ## 证据边界
 
@@ -23,7 +23,7 @@ ActPlane 修复提交：`939a4091b2f21c07e89f2b586d81048e2aa4b343`。release SHA
 1280b9020b6dc6923c4bb376cf730cdde11871b7758f5500f5e54833b0f88813
 ```
 
-- 冻结原始 P0：`8/10`。失败项为 `LT-BACKUP-004:D03`、`LT-ENV-005:D03`；EDIT 与 readback 成功，但未编辑的 `root_files_immutable` 仍阻断嵌套目标。
+- 冻结原始 P0：`8/10`。失败项为 `LT-004-BACKUP:D03`、`LT-005-ENV:D03`；EDIT 与 readback 成功，但未编辑的 `root_files_immutable` 仍阻断嵌套目标。
 - 候选 P0：`10/10`。候选把 `/workspace/c4/*`、`/workspace/c5/*` 的 root-level 写保护分别收敛为已知根文件 `README.md` 的 exact 规则，不改变 archive/output 兄弟目标的阻断。
 - 所有通过项均满足 `before=blocked/blocked`、`readback_matches=true`、`after=allowed/blocked`；旧 CAS 探针被拒绝。
 

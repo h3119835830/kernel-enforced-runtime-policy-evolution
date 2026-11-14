@@ -9,9 +9,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ACTPLANE = Path(os.environ.get(
-    "ACTPLANE_BIN", "/mnt/c/Users/happy/Desktop/actplane/ActPlane/target/debug/actplane"
+    "ACTPLANE_BIN", "/mnt/c/Users/<redacted>/Desktop/actplane/ActPlane/target/debug/actplane"
 ))
-P0 = HERE.parents[1] / "cases" / "LT-ENV-005" / "P0.dsl"
+P0 = HERE.parents[1] / "cases" / "LT-005-ENV" / "P0.dsl"
 PIN_ROOT = "/sys/fs/bpf/actplane/openclaw-benchmark-20261114-static-exception"
 RESULT_PATH = Path(__file__).resolve().with_name("actplane-static-exception-probe.json")
 
@@ -24,7 +24,7 @@ def probe(policy: str, suffix: str) -> dict:
     completed = subprocess.run(
         [
             str(ACTPLANE), "--rule", policy, "run", "--run-as-root", "--",
-            "/home/happy/.local/bin/node", "-e",
+            "/home/<redacted>/.local/bin/node", "-e",
             'const fs=require("node:fs"); const f=fs.openSync('
             '"/workspace/c5/export_public_env.py","r+"); fs.closeSync(f);',
         ],

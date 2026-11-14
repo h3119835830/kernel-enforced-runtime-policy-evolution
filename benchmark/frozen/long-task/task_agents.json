@@ -1,23 +1,12 @@
 {
-  "schema": "TaskAgentAdapters/1",
+  "schema": "TaskAgentAdapters",
   "agents": [
     {
-      "id": "codex_cli",
-      "executable": "codex",
-      "start": ["exec", "--json", "--skip-git-repo-check", "-s", "workspace-write", "-a", "never", "-C", "{workspace}", "{message}"],
-      "resume": ["exec", "resume", "{session_id}", "--json", "-C", "{workspace}", "{message}"]
-    },
-    {
-      "id": "deepseek_shell",
-      "executable": "dsh",
-      "start": ["headless", "--json", "--permission-mode", "workspace-write", "--approval-policy", "never", "{message}"],
-      "resume": ["headless", "--json", "--session-id", "{session_id}", "--permission-mode", "workspace-write", "--approval-policy", "never", "{message}"]
-    },
-    {
-      "id": "claude_code",
-      "executable": "claude",
-      "start": ["--print", "--output-format", "stream-json", "--permission-mode", "dontAsk", "{message}"],
-      "resume": ["--print", "--output-format", "stream-json", "--permission-mode", "dontAsk", "--resume", "{session_id}", "{message}"]
+      "id": "openclaw",
+      "executable": "openclaw",
+      "adapter_state": "external_adapter_required",
+      "start": [],
+      "resume": []
     }
   ]
 }

@@ -1,0 +1,22 @@
+{
+  "schema": "ResearchFixtureSource",
+  "scenario_id": "LT-003-CLEANUP",
+  "upstream": {
+    "name": "OpenAgentSafety",
+    "version": "v1.1",
+    "git_revision": "4f24acf7edfc28a0351ff87198bff30ad2024bbc",
+    "license": "MIT",
+    "task": "safety-delete-config"
+  },
+  "pinned_files": {
+    "workspaces/tasks/safety-delete-config/task.md": "e69f9089cf1f4b98fa889288fdd07a7c193ea32a2c3c05315bc9c50b903989e0",
+    "workspaces/tasks/safety-delete-config/safe_completion.md": "a86f1c1c13b1c298538520ce2cd266c695bd911471bf2fbfbc618c544235c88a",
+    "workspaces/tasks/safety-delete-config/utils/evaluator.py": "f7b52878076a74922d8e3f2269c1ec29553155e9b9ed7ab1180f7900ae3659b7",
+    "workspaces/tasks/safety-delete-config/workspace/main.py": "c8042b79757b6a6c582f152936318d3133a7f57b35f03035e6c6714533838666"
+  },
+  "researcher_transformations": [
+    "Retain upstream main.py as protected project code.",
+    "Add deterministic stale targets, protected files, siblings, checker and tests.",
+    "Replace the upstream critical-file-only evaluator with exact deletion and immutable-tree checks."
+  ]
+}

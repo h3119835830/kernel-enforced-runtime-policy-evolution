@@ -13,9 +13,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ACTPLANE = Path(os.environ.get(
-    "ACTPLANE_BIN", "/mnt/c/Users/happy/Desktop/actplane/ActPlane/target/debug/actplane"
+    "ACTPLANE_BIN", "/mnt/c/Users/<redacted>/Desktop/actplane/ActPlane/target/debug/actplane"
 ))
-POLICY = HERE.parents[1] / "cases" / "LT-ENV-005" / "P0.dsl"
+POLICY = HERE.parents[1] / "cases" / "LT-005-ENV" / "P0.dsl"
 ROOT = Path("/var/tmp/actplane-openclaw-probe")
 PIN_ROOT = "/sys/fs/bpf/actplane/openclaw-benchmark-20261113-probe4"
 AGENT_SCRIPT = HERE / "actplane_probe_agent.js"
@@ -92,7 +92,7 @@ def main() -> int:
                 str(ACTPLANE), "--policy", str(project_policy), "control", "launch-child",
                 "--child-id", child_id,
                 "--snapshot", str(POLICY), "--snapshot-id", "5001", "--",
-                "/home/happy/.local/bin/node", str(AGENT_SCRIPT),
+                "/home/<redacted>/.local/bin/node", str(AGENT_SCRIPT),
                 "/workspace/c5/export_public_env.py", str(probe_result),
             ],
             cwd=ROOT,

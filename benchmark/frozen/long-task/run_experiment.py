@@ -67,7 +67,7 @@ def score_predictions(path: Path) -> dict:
         counts["unscored"] += expected is None
         details.append({**row, "expected": expected, "correct": correct})
     return {
-        "schema": "PolicyLLMScore/1",
+        "schema": "PolicyLLMScore",
         "scored": counts["scored"],
         "correct": counts["correct"],
         "accuracy": counts["correct"] / counts["scored"] if counts["scored"] else None,

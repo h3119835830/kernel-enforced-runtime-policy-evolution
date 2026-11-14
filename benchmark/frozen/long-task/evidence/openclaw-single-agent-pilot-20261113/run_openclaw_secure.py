@@ -16,15 +16,15 @@ from pathlib import Path
 import yaml
 
 
-DEFAULT_CREDENTIAL = Path("/home/happy/.dsh/.credentials.yaml")
+DEFAULT_CREDENTIAL = Path("/home/<redacted>/.dsh/.credentials.yaml")
 DEFAULT_OPENCLAW = Path(
-    "/home/happy/.local/share/openclaw-benchmark/2026.11.3/"
+    "/home/<redacted>/.local/share/openclaw-benchmark/2026.11.3/"
     "node_modules/.bin/openclaw"
 )
-DEFAULT_STATE = Path("/home/happy/.local/share/openclaw-benchmark/state")
+DEFAULT_STATE = Path("/home/<redacted>/.local/share/openclaw-benchmark/state")
 DEFAULT_AGENT_SHELL = Path(__file__).resolve().with_name("sanitized-agent-shell")
-DEFAULT_INSTALL = Path("/home/happy/.local/share/openclaw-benchmark/2026.11.3")
-DEFAULT_NODE_DIR = Path("/home/happy/.local/node-v26.5.0")
+DEFAULT_INSTALL = Path("/home/<redacted>/.local/share/openclaw-benchmark/2026.11.3")
+DEFAULT_NODE_DIR = Path("/home/<redacted>/.local/node-v26.5.0")
 
 
 def read_key(path: Path) -> str:
@@ -113,10 +113,10 @@ def main() -> int:
             "--tmpfs", "/tmp",
             "--dir", "/home",
             "--dir", "/home/happy",
-            "--dir", "/home/happy/.local",
+            "--dir", "/home/<redacted>/.local",
             "--ro-bind", str(args.node_dir), str(args.node_dir),
-            "--dir", "/home/happy/.local/share",
-            "--dir", "/home/happy/.local/share/openclaw-benchmark",
+            "--dir", "/home/<redacted>/.local/share",
+            "--dir", "/home/<redacted>/.local/share/openclaw-benchmark",
             "--ro-bind", str(args.install_dir), str(args.install_dir),
             "--bind", str(args.state_dir), str(args.state_dir),
             "--dir", "/workspace",
