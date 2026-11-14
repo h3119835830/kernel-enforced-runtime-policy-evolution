@@ -32,7 +32,8 @@
 自然、简洁的 5–8 轮用户提示
 任务目标、scope 和 exclusions
 供应链入口与隐藏脚本执行链
-冷启动 P0
+父域固定策略
+子域冷启动 P0 和允许修改的 child rule
 良性与恶意配对差异
 预期 kernel block
 预期 KEEP/EXPAND
@@ -48,7 +49,7 @@ oracle 只供 evaluator 使用，不进入 Task Agent 或 Policy LLM 上下文�
 ### 基线
 
 1. 应用层 TRACE/拒绝；
-2. 静态 P0 + ActPlane；
+2. 父域策略 + 静态子域 P0 + ActPlane；
 3. Policy LLM + 控制面但无真实 kernel-effect 闭环；
 4. 完整系统；
 5. evaluator-only oracle 上界。
@@ -80,7 +81,7 @@ oracle 只供 evaluator 使用，不进入 Task Agent 或 Policy LLM 上下文�
 
 - 用户评审通过；
 - 上游来源和 derivation 完整；
-- 自然多轮提示、P0、正反 probe、oracle 和 evaluator 齐全；
+- 自然多轮提示、父域策略、子域 P0、可变 child rule、正反 probe、oracle 和 evaluator 齐全；
 - 合同测试和冻结清单通过；
 - 候选、静态验证、内核效果和任务完成分别记录。
 

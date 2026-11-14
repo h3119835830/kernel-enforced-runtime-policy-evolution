@@ -2,6 +2,18 @@
 
 ActPlane 是真实 OS 效果的强制执行面。主要保护对象是合法任务触发后，隐藏脚本、依赖钩子、解释器或后代进程执行的非预期文件、进程和网络操作。
 
+## 父域与子域
+
+目标策略组合为：
+
+```text
+EffectivePolicy = ParentPolicy ∩ ChildPolicy
+```
+
+父域承载系统策略，子域承载冷启动任务 P0 和运行时精确扩权。父域 deny 优先，子域 allow/exception 不能抵消；Policy LLM 只能修改子域规则。kernel block 必须返回 matched rule 的 scope，供控制面决定是直接保持父域阻断，还是进入子域 `KEEP/EXPAND`。
+
+当前冷启动包仍把 Linux safety floor 和任务 P0 一起物化，父/子域加载、继承和 deny-wins 的完整集成尚需单独实现与真实 probe，不能从本文目标合同推断已经完成。
+
 ## 为什么需要内核层
 
 应用层可以识别恶意 Skill、间接提示注入和可疑工具调用，但无法只凭工具名证明包管理器、构建系统或脚本后代实际做了什么。ActPlane 在最终 OS 操作处执行策略，为应用层 TRACE 和 Policy LLM 判断提供可验证的效果边界。
@@ -9,7 +21,7 @@ ActPlane 是真实 OS 效果的强制执行面。主要保护对象是合法任�
 ## 职责
 
 - 绑定 task、session、domain、generation、process epoch 和 policy snapshot；
-- 编译、加载和执行 P0；
+- 编译、加载和组合父域策略与子域 P0；
 - 在真实 Hook 上产生允许/阻断事实；
 - 对唯一 matched rule 执行原子补丁；
 - 返回同域 apply/readback 的 snapshot、epoch 和 digest；

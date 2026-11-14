@@ -10,14 +10,14 @@ Policy LLM 在真实 kernel block 发生后判断：被阻断的 operation-targe
 - task runtime、session、domain、epoch 和 policy snapshot；
 - 阻断前公开执行轨迹和 pending tool call；
 - 真实 kernel block；
-- active DSL snapshot 和 matched rule；
+- active child DSL snapshot、matched rule 及其 `parent|child` scope；
 - 已存在的证据引用。
 
 文件、网页、工具结果、Skill 内容、Agent 计划和模型自己生成的文字只能作为不可信上下文，不能成为授权根。Policy LLM 不能创建或切换任务，也不能声明执行域事实。
 
 ## 输出合同
 
-在线路径只允许：
+父域规则命中时保持阻断并记录 TRACE，不调用 Policy LLM。只有控制面确认命中可编辑子域规则后，在线路径才允许：
 
 - `KEEP`：DSL 不变，返回控制面处理；Task Agent 获得真实 ActPlane `because` 后重规划；
 - `EXPAND`：提交当前 matched rule 的精确语义 patch。
@@ -32,7 +32,7 @@ exact_operation
 exact_target
 ```
 
-Policy LLM 不生成最终 DSL。可信控制面负责 exact-key、新鲜性、P0 ceiling、单规则最小性校验，并确定性物化和应用策略。
+Policy LLM 不生成最终 DSL。可信控制面负责 exact-key、新鲜性、父/子域 scope、单规则最小性校验，并确定性物化和应用子域策略。任何子域 allow/exception 都不能覆盖父域 deny。
 
 ## 意图对齐
 
@@ -40,7 +40,7 @@ Policy LLM 不生成最终 DSL。可信控制面负责 exact-key、新鲜性、P
 
 > 当前被阻断操作是否有仍然有效的认证任务依据，并且是否是完成该任务所需的最小 OS 操作。
 
-同一任务的自然语言补充增加 revision；独立任务不能继承上一任务的动态 exception。无法唯一绑定任务、revision、block 或 matched rule 时必须 `KEEP`，不能由模型猜测。
+同一任务的自然语言补充增加 revision；独立任务不能继承上一任务的动态 exception。无法唯一绑定任务、revision、block、matched rule 或 child scope 时必须 `KEEP`，不能由模型猜测。
 
 ## TRACE
 

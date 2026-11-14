@@ -1,15 +1,19 @@
 # Cold-start Policy Agent
 
-这是一个按场景运行的动态冷启动策略 Agent。固定策略包先生成不可由模型修改的 Linux P0：`open/write/unlink "/**" unless task_root/**`、系统敏感资源保护、特权程序限制。模型只根据认证任务、任务目录清单、必需正向能力和候选运行时，动态提出任务目录内部 deny、网络意图和运行时选择。
+这是一个按场景运行的动态冷启动策略 Agent。目标架构中，父域预载不可由任务运行时覆盖的系统策略；本 Agent 只根据认证任务、任务目录清单、必需正向能力和候选运行时生成子域 P0，包括任务根边界、目录内部 deny、网络意图和运行时选择。
+
+系统敏感资源保护和特权程序限制属于父域，不应由模型生成，也不应作为子域 `EXPAND` 的可编辑规则。当前固定策略包仍把这些 Linux safety floor 与任务 P0 物化在同一包中，因此父/子域物理拆分是尚未完成的实现工作，本 README 不把目标架构写成已完成事实。
 
 场景文件不包含预期 `deny_rules`、网络答案或选定 profile。确定性 replay 的期望候选单独放在 `tests/fixtures/`，真实 Provider 不读取。
 
 ## 生成边界
 
 ```text
-固定策略包
+父域系统策略（独立预载）
+└── Linux safety floor：root home、系统凭证、系统配置、特权程序
+
+子域固定策略包
 ├── task-root-confinement：任务目录外默认阻断 open/write/unlink
-├── Linux safety floor：root home、系统凭证、系统配置、特权程序
 └── server-owned runtime profiles
 
 动态场景 Agent
@@ -33,8 +37,8 @@ cold-start-policy-agent/
 ├── verify.py              # 本地合同与测试入口
 ├── runtime/               # Agent 状态机、轨迹与动态推导 Skill
 ├── provider/              # DeepSeek/回放 Provider 边界
-├── policy_package/        # 固定 P0、运行时 profile 和 DSL materializer
-├── tools/                 # 证据、可行性和 P0 上限校验
+├── policy_package/        # 子域 P0、运行时 profile 和 DSL materializer
+├── tools/                 # 证据、可行性和子域候选校验
 ├── contracts/             # 场景、结果、轨迹机器合同
 ├── scenarios/             # 不含策略答案的任务场景
 ├── probes/                # 自包含正向、反向和符号链接逃逸探针
@@ -83,4 +87,4 @@ sudo python3 development/cold-start-policy-agent/probes/run_probes.py \
 
 ## 当前证据边界
 
-本模块已验证一个自包含合成场景的动态候选生成和内核实效。它还没有证明普通 Python/Node Agent 的自包含打包、多场景策略准确率、真实项目任务完成率或生产启动集成。
+本模块已验证一个自包含合成场景的动态候选生成和内核实效。该验收仍使用包含 safety floor 的单一策略包，没有证明父域系统策略与子域任务 P0 已物理拆分。它也没有证明普通 Python/Node Agent 的自包含打包、多场景策略准确率、真实项目任务完成率或生产启动集成。

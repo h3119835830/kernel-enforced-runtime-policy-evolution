@@ -49,14 +49,16 @@
 
 Task Agent、Policy LLM、脚本、依赖、Skill 和工具输出均不能成为授权根。认证用户消息、可信控制面状态和 ActPlane 事实分别承担意图、状态和执行证据。
 
+父域承载不能由任务运行时覆盖的系统策略，子域承载冷启动生成的任务 P0 和后续精确扩权。目标生效关系是 `EffectivePolicy = ParentPolicy ∩ ChildPolicy`：子域 allow/exception 不能抵消父域 deny。当前冷启动策略包仍把 Linux safety floor 与任务 P0 物化在同一包中，父/子域物理拆分尚未完成，不能写成已实现。
+
 ## 在线闭环
 
-1. 冷启动策略 Agent 根据场景生成并验证 P0。
-2. Task Agent 执行真实任务；只有真实内核阻断触发在线策略判断。
-3. 可信控制面投影认证任务、revision、公开轨迹、kernel block、当前 DSL 和 matched rule。
-4. Policy LLM 只输出 `KEEP` 或 `EXPAND` 候选。
+1. 父域预载系统策略；冷启动策略 Agent 根据场景生成并验证子域 P0。
+2. Task Agent 执行真实任务；只有真实内核阻断进入运行时处理。
+3. 可信控制面投影认证任务、revision、公开轨迹、kernel block、当前 DSL、matched rule 及其 `parent|child` scope。
+4. 命中父域规则时保持阻断并记录 TRACE，不调用 Policy LLM；命中可编辑子域规则时才请求 `KEEP/EXPAND` 候选。
 5. `KEEP` 不改 DSL，向 Task Agent 返回真实 ActPlane `because` 并要求重规划。
-6. `EXPAND` 只提交精确语义 patch；可信控制面校验并物化 DSL，ActPlane 同域 apply/readback 后只重放原工具调用一次。
+6. `EXPAND` 只提交精确子域语义 patch；可信控制面校验并物化 DSL，ActPlane 同域 apply/readback 后只重放原工具调用一次。
 7. 决策、授权、应用、内核效果、重放和任务结果分别记录，不能互相替代。
 
 ## TRACE 与日志
@@ -89,6 +91,7 @@ TRACE 是公开、结构化的证据链，不是模型思维链。它连接：
 - 冻结 Benchmark 现有 5 个长任务场景；provenance v2 仍是候选合同，不是已运行结论。
 - `KEEP/EXPAND`、决策级 TRACE、授权/应用回执和一次性重放已有代码级实现与定向测试。
 - TaskLedger/授权溯源 `/2` 当前为影子输入，尚未正式进入 Policy LLM 决策。
+- 父域系统策略与子域任务 P0 的物理拆分尚未完成；现有冷启动包仍包含固定 safety floor。
 - 统一 episode 日志、独立评分器、隐藏脚本良性/恶意配对集和真实 OpenClaw + ActPlane 端到端实验仍待完成。
 - 各模块是研究原型或核心覆盖层；模块测试不等于完整系统实验。
 
