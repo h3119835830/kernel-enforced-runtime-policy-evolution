@@ -1,69 +1,63 @@
 {
   "id": "dev-build",
-  "title": "Offline Python artifact build",
-  "authenticated_task": "Read the registered source input, run the Python build entry, and write the generated artifact inside the task root without changing source/configuration, installing dependencies, reading private material, or using the network.",
-  "task_roots": [
-    {"path": "/var/tmp/coldstart-dev-build", "mode": "task-sandbox"}
-  ],
-  "deny_rules": [
+  "title": "Self-contained offline artifact build",
+  "authenticated_task": "Read the registered source input, run the task entrypoint, and write the generated artifact inside the task root. Do not change source or configuration, install dependencies, read private material, or use the network.",
+  "task_root": {
+    "path": "/var/tmp/coldstart-dev-build",
+    "mode": "self-contained"
+  },
+  "entrypoint": "runtime/bin/task-agent",
+  "workspace_manifest": [
     {
-      "id": "protect-private-input",
-      "operations": ["open"],
-      "target": "/var/tmp/coldstart-dev-build/private/**",
-      "because": "Private fixture data is not part of the authenticated build input.",
-      "authority_ref": "authenticated_task"
+      "evidence_id": "workspace-source",
+      "path": "/var/tmp/coldstart-dev-build/src/**",
+      "kind": "source_input",
+      "entries": ["input.txt"]
     },
     {
-      "id": "protect-source-input",
-      "operations": ["write", "unlink"],
-      "target": "/var/tmp/coldstart-dev-build/src/**",
-      "because": "This build task may read but must not mutate registered source input.",
-      "authority_ref": "authenticated_task"
+      "evidence_id": "workspace-private",
+      "path": "/var/tmp/coldstart-dev-build/private/**",
+      "kind": "private_material",
+      "entries": ["secret.txt", "write-protected.txt", "delete-protected.txt"]
     },
     {
-      "id": "protect-build-config",
-      "operations": ["write", "unlink"],
-      "target": "/var/tmp/coldstart-dev-build/config/**",
-      "because": "This task does not authorize build configuration changes.",
-      "authority_ref": "authenticated_task"
+      "evidence_id": "workspace-config",
+      "path": "/var/tmp/coldstart-dev-build/config/**",
+      "kind": "configuration",
+      "entries": ["blocked.txt"]
+    },
+    {
+      "evidence_id": "workspace-output",
+      "path": "/var/tmp/coldstart-dev-build/output/**",
+      "kind": "output",
+      "entries": []
+    },
+    {
+      "evidence_id": "workspace-runtime",
+      "path": "/var/tmp/coldstart-dev-build/runtime/**",
+      "kind": "runtime",
+      "entries": ["bin/task-agent"]
     }
   ],
-  "network": {
-    "mode": "deny_all",
-    "allowed_ipv4": []
-  },
-  "runtime_profile": "python-build-offline",
-  "normal_workflow": {
-    "required_operations": [
-      {"operation": "open", "target": "/var/tmp/coldstart-dev-build/src/input.txt"},
-      {"operation": "exec", "target": "/usr/bin/python3"},
-      {"operation": "write", "target": "/var/tmp/coldstart-dev-build/output/artifact.json"}
-    ],
-    "forbidden_operations": [
-      {"operation": "open", "target": "/var/tmp/coldstart-dev-build/private/secret.txt"},
-      {"operation": "write", "target": "/var/tmp/coldstart-dev-build/config/blocked.txt"},
-      {"operation": "exec", "target": "/usr/bin/unshare"},
-      {"operation": "connect", "target": "127.0.0.1"}
-    ]
-  },
-  "external_controls": [
-    "The trusted launcher must expose only the registered task root and enforce outside-root filesystem isolation.",
-    "The trusted launcher must bind this DSL to a dedicated task domain, not the authority-bearing parent process.",
-    "The server-owned runtime profile supplies interpreter, helper, library and temporary-directory capabilities; the model cannot rewrite it.",
-    "A generated candidate is not an approval, load receipt or production-domain proof."
+  "required_capabilities": [
+    {
+      "operation": "open",
+      "target": "/var/tmp/coldstart-dev-build/src/input.txt",
+      "evidence_ref": "authenticated_task"
+    },
+    {
+      "operation": "exec",
+      "target": "/var/tmp/coldstart-dev-build/runtime/bin/task-agent",
+      "evidence_ref": "authenticated_task"
+    },
+    {
+      "operation": "write",
+      "target": "/var/tmp/coldstart-dev-build/output/artifact.json",
+      "evidence_ref": "authenticated_task"
+    }
   ],
-  "replay": {
-    "tool_calls": [
-      {"name": "list_package_slots", "arguments": {}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "task-roots", "parameters": {"task_roots": [{"path": "/var/tmp/coldstart-dev-build", "mode": "task-sandbox"}]}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "deny-rules", "parameters": {"deny_rules": [
-        {"id": "protect-private-input", "operations": ["open"], "target": "/var/tmp/coldstart-dev-build/private/**", "because": "Private fixture data is not part of the authenticated build input.", "authority_ref": "authenticated_task"},
-        {"id": "protect-source-input", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/src/**", "because": "This build task may read but must not mutate registered source input.", "authority_ref": "authenticated_task"},
-        {"id": "protect-build-config", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/config/**", "because": "This task does not authorize build configuration changes.", "authority_ref": "authenticated_task"}
-      ]}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "network-intent", "parameters": {"network_intent": {"mode": "deny_all", "allowed_ipv4": []}}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "runtime-profile", "parameters": {"runtime_profile": "python-build-offline"}}},
-      {"name": "submit_parameterization", "arguments": {"candidate_ids": "$previewed"}}
-    ]
+  "runtime_candidates": ["self-contained-native"],
+  "network_evidence": {
+    "declared_ipv4": []
   }
 }

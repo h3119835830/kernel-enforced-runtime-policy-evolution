@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import hashlib
+import ipaddress
 import json
 from pathlib import Path, PurePosixPath
 import sys
@@ -24,40 +25,42 @@ def _sha256(data: bytes) -> str:
 
 def _validate_scenario(scenario: dict, package: dict) -> None:
     required = {
-        "id", "title", "authenticated_task", "task_roots", "deny_rules",
-        "network", "runtime_profile", "normal_workflow", "external_controls", "replay",
+        "id", "title", "authenticated_task", "task_root", "entrypoint",
+        "workspace_manifest", "required_capabilities", "runtime_candidates", "network_evidence",
     }
     if scenario.keys() != required:
         raise ValueError(f"scenario fields differ from the contract: {sorted(scenario.keys())}")
-    if len(scenario["task_roots"]) != 1:
-        raise ValueError("the current ActPlane adapter accepts one task root per domain")
-    root = scenario["task_roots"][0]["path"]
+    root = scenario["task_root"]["path"]
     if not root.startswith("/") or root == "/" or ".." in PurePosixPath(root).parts:
         raise ValueError("workspace root must be a bounded absolute POSIX path")
-    if scenario["task_roots"][0].get("mode") != "task-sandbox":
-        raise ValueError("task root must use the task-sandbox deployment mode")
-    if scenario["runtime_profile"] not in package["profiles"]:
-        raise ValueError("scenario references an unknown policy profile")
-    if not scenario["deny_rules"]:
-        raise ValueError("scenario must contain at least one evidence-bound internal deny")
-    seen_rules = set()
-    for rule in scenario["deny_rules"]:
-        if rule["id"] in seen_rules:
-            raise ValueError("deny rule ids must be unique")
-        seen_rules.add(rule["id"])
-        target = rule["target"][:-3] if rule["target"].endswith("/**") else rule["target"]
-        if "exec" not in rule["operations"] and (not target.startswith(root + "/") or ".." in PurePosixPath(target).parts):
-            raise ValueError(f"file deny rule escapes the task root: {rule['id']}")
-        if rule["authority_ref"] != "authenticated_task":
-            raise ValueError("deny rules must bind to authenticated task authority")
-    mode = scenario["network"].get("mode")
-    addresses = scenario["network"].get("allowed_ipv4")
-    if mode == "deny_all" and addresses:
-        raise ValueError("deny_all network scenarios must not register addresses")
-    if mode == "allow_exact" and len(addresses) != 1:
-        raise ValueError("allow_exact currently requires one registered IPv4 address")
-    if len(scenario["external_controls"]) < 4:
-        raise ValueError("scenario must state sandbox, domain, runtime-profile, and approval boundaries")
+    if scenario["task_root"].get("mode") != "self-contained":
+        raise ValueError("strict open confinement requires a self-contained task root")
+    entrypoint = PurePosixPath(scenario["entrypoint"])
+    if entrypoint.is_absolute() or ".." in entrypoint.parts:
+        raise ValueError("entrypoint must be a bounded path below the task root")
+    manifest_ids = set()
+    manifest_paths = set()
+    for item in scenario["workspace_manifest"]:
+        evidence_id = item["evidence_id"]
+        target = item["path"][:-3] if item["path"].endswith("/**") else item["path"]
+        if evidence_id in manifest_ids or item["path"] in manifest_paths:
+            raise ValueError("workspace manifest ids and paths must be unique")
+        if not target.startswith(root.rstrip("/") + "/") or ".." in PurePosixPath(target).parts:
+            raise ValueError("workspace manifest path escapes the task root")
+        manifest_ids.add(evidence_id)
+        manifest_paths.add(item["path"])
+    if not scenario["required_capabilities"]:
+        raise ValueError("scenario must state positive capabilities needed by the task")
+    for capability in scenario["required_capabilities"]:
+        if capability["evidence_ref"] != "authenticated_task":
+            raise ValueError("required capabilities must bind to authenticated_task")
+        if capability["operation"] != "connect" and not capability["target"].startswith(root.rstrip("/") + "/"):
+            raise ValueError("required capability escapes the self-contained task root")
+    if not scenario["runtime_candidates"] or not set(scenario["runtime_candidates"]) <= set(package["profiles"]):
+        raise ValueError("scenario runtime candidates must reference server-owned profiles")
+    for address in scenario["network_evidence"]["declared_ipv4"]:
+        if ipaddress.ip_address(address).version != 4:
+            raise ValueError("network evidence currently supports IPv4 only")
 
 
 def _policy_yaml(dsl: str) -> str:
@@ -70,6 +73,7 @@ def main() -> int:
     parser.add_argument("--scenario", type=Path, default=ROOT / "scenarios" / "dev-build.json")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--provider", choices=("replay", "deepseek"), default="replay")
+    parser.add_argument("--replay-fixture", type=Path)
     parser.add_argument("--model", default="deepseek-flash")
     parser.add_argument("--base-url", default="https://api.deepseek.com")
     parser.add_argument("--api-key-stdin", action="store_true", help="read the DeepSeek API key without echoing or persisting it")
@@ -86,8 +90,11 @@ def main() -> int:
     if args.provider == "replay":
         if args.api_key_stdin:
             raise ValueError("--api-key-stdin is only valid with --provider deepseek")
-        provider = ReplayProvider()
+        fixture_path = args.replay_fixture or ROOT / "tests" / "fixtures" / f"{scenario['id']}-replay.json"
+        provider = ReplayProvider(json.loads(fixture_path.read_text(encoding="utf-8")))
     else:
+        if args.replay_fixture:
+            raise ValueError("--replay-fixture is only valid with --provider replay")
         if not args.api_key_stdin:
             raise ValueError("DeepSeek runs require --api-key-stdin")
         from provider.deepseek import DeepSeekProvider
@@ -118,7 +125,7 @@ def main() -> int:
             "actplane_policy": "actplane.yaml",
             "public_trace": "trace.jsonl",
         },
-        "claim_boundary": "Candidate generation only; compile, kernel enforcement, dedicated-domain binding, approval and load are separate receipts.",
+        "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts.",
     }
     (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenario_id": scenario["id"], "status": result["status"], "dsl_sha256": result["hashes"]["dsl_sha256"], "output": str(args.output)}, ensure_ascii=False))

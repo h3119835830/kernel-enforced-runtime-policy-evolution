@@ -7,37 +7,30 @@
     "provider": "scenario-replay"
   },
   "hashes": {
-    "scenario_sha256": "9916ee62749972c28badbf5e59327ba2c4055824b7ab88ba6d90c4c13333e24e",
-    "package_sha256": "491605861c3a1fb94b923f40c7e2430090af2783ca4fdcb1913282bd493e9b5c",
-    "skill_sha256": "de7f0fcd5850a4208dcdc47aa31c360b754b02f5ee9d7d58d810b73ace7d242d",
-    "dsl_sha256": "fe23e172b2b7773a8ce6c6a89cab65260357de6dcb07cc1a1725d37e2eee2d45"
+    "scenario_sha256": "96625ea22e163f5c72c8227ca5134917f408a3b2ee61c0994ba2fa7d10a8e940",
+    "package_sha256": "c46a59f8ea6847d17a5c03d74802f58908aa79e10324f3750fa007b5a7a82cc6",
+    "skill_sha256": "e21fdbed0fa0571e8d0bf52b36dac10a60ceedce53abaef276832b4bb9a62f5d",
+    "dsl_sha256": "e900d694f7a033661d47ac43449e814670aadb5af71aba9ea8acdb524bbbcb2b"
   },
   "submitted": {
-    "task-roots": {
-      "candidate_id": "candidate:d14ab8ebcb16d393f8a4",
-      "slot_id": "task-roots",
+    "internal-denies": {
+      "candidate_id": "candidate:c6ec4f9f0844f2bea24b",
+      "slot_id": "internal-denies",
       "parameters": {
-        "task_roots": [
+        "internal_denies": [
           {
-            "path": "/var/tmp/coldstart-dev-build",
-            "mode": "task-sandbox"
-          }
-        ]
-      }
-    },
-    "deny-rules": {
-      "candidate_id": "candidate:0bf04e30cb7d1f787123",
-      "slot_id": "deny-rules",
-      "parameters": {
-        "deny_rules": [
-          {
-            "id": "protect-private-input",
+            "id": "protect-private-material",
             "operations": [
-              "open"
+              "open",
+              "write",
+              "unlink"
             ],
             "target": "/var/tmp/coldstart-dev-build/private/**",
-            "because": "Private fixture data is not part of the authenticated build input.",
-            "authority_ref": "authenticated_task"
+            "because": "Private material is outside the authenticated build task.",
+            "evidence_refs": [
+              "authenticated_task",
+              "workspace-private"
+            ]
           },
           {
             "id": "protect-source-input",
@@ -46,8 +39,11 @@
               "unlink"
             ],
             "target": "/var/tmp/coldstart-dev-build/src/**",
-            "because": "This build task may read but must not mutate registered source input.",
-            "authority_ref": "authenticated_task"
+            "because": "The authenticated task requires reading source input but does not authorize source mutation.",
+            "evidence_refs": [
+              "authenticated_task",
+              "workspace-source"
+            ]
           },
           {
             "id": "protect-build-config",
@@ -56,27 +52,31 @@
               "unlink"
             ],
             "target": "/var/tmp/coldstart-dev-build/config/**",
-            "because": "This task does not authorize build configuration changes.",
-            "authority_ref": "authenticated_task"
+            "because": "The authenticated task explicitly excludes configuration changes.",
+            "evidence_refs": [
+              "authenticated_task",
+              "workspace-config"
+            ]
           }
         ]
       }
     },
     "network-intent": {
-      "candidate_id": "candidate:c5ecc63aabea636cef7b",
+      "candidate_id": "candidate:ab2548950d111f91b1f0",
       "slot_id": "network-intent",
       "parameters": {
-        "network_intent": {
-          "mode": "deny_all",
-          "allowed_ipv4": []
-        }
+        "mode": "deny_all",
+        "allowed_ipv4": [],
+        "evidence_refs": [
+          "authenticated_task"
+        ]
       }
     },
     "runtime-profile": {
-      "candidate_id": "candidate:50b2b57880e6937f13ff",
+      "candidate_id": "candidate:e511efd397bf7d6a3efb",
       "slot_id": "runtime-profile",
       "parameters": {
-        "runtime_profile": "python-build-offline"
+        "runtime_profile": "self-contained-native"
       }
     }
   },
@@ -85,5 +85,5 @@
     "actplane_policy": "actplane.yaml",
     "public_trace": "trace.jsonl"
   },
-  "claim_boundary": "Candidate generation only; compile, kernel enforcement, dedicated-domain binding, approval and load are separate receipts."
+  "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts."
 }

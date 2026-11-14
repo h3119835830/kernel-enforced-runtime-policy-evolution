@@ -36,10 +36,19 @@ class ColdStartPolicyAgent:
                     raise ValueError("package slots may only be listed once")
                 result = tool.list_slots()
                 listed = True
-            elif name == "preview_parameter_candidate":
+            elif name in {
+                "preview_internal_denies",
+                "preview_network_intent",
+                "preview_runtime_profile",
+            }:
                 if not listed:
                     raise ValueError("list_package_slots must run before preview")
-                result = tool.preview(arguments["slot_id"], arguments["parameters"])
+                slot_id = {
+                    "preview_internal_denies": "internal-denies",
+                    "preview_network_intent": "network-intent",
+                    "preview_runtime_profile": "runtime-profile",
+                }[name]
+                result = tool.preview(slot_id, arguments)
             elif name == "submit_parameterization":
                 if not listed:
                     raise ValueError("list_package_slots must run before submission")

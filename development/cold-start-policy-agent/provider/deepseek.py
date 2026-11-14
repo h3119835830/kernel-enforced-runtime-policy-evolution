@@ -15,7 +15,7 @@ def _canonical(value) -> bytes:
 
 
 class DeepSeekProvider:
-    """DeepSeek Chat Completions provider with one validated tool call per turn."""
+    """DeepSeek Chat Completions provider with a sequentially validated call queue."""
 
     def __init__(self, api_key: str, *, model: str = "deepseek-flash", base_url: str = "https://api.deepseek.com"):
         if not api_key or not api_key.strip():
@@ -25,6 +25,7 @@ class DeepSeekProvider:
         self.base_url = base_url.rstrip("/")
         self.requests: list[dict] = []
         self._scenario = None
+        self._pending_calls: list[dict] = []
 
     @property
     def name(self) -> str:
@@ -34,6 +35,7 @@ class DeepSeekProvider:
         public_scenario = {key: value for key, value in scenario.items() if key != "replay"}
         self._scenario = public_scenario
         self.requests = []
+        self._pending_calls = []
 
     def _tools(self) -> list[dict]:
         object_schema = {"type": "object", "additionalProperties": False}
@@ -49,30 +51,67 @@ class DeepSeekProvider:
             {
                 "type": "function",
                 "function": {
-                    "name": "preview_parameter_candidate",
-                    "description": "Validate one evidence-bound candidate. Parameters must be copied from the trusted scenario, never broadened.",
+                    "name": "preview_internal_denies",
+                    "description": "Validate task-specific internal file denies derived from authenticated task and manifest evidence.",
                     "parameters": {
                         **object_schema,
                         "properties": {
-                            "slot_id": {
-                                "type": "string",
-                                "enum": ["task-roots", "deny-rules", "network-intent", "runtime-profile"],
-                            },
-                            "parameters": {
-                                "type": "object",
-                                "description": "Use exactly one key matching the slot: task_roots, deny_rules, network_intent, or runtime_profile. Copy its value exactly from the trusted scenario.",
-                                "properties": {
-                                    "task_roots": {"type": "array", "items": {"type": "object"}},
-                                    "deny_rules": {"type": "array", "items": {"type": "object"}},
-                                    "network_intent": {"type": "object"},
-                                    "runtime_profile": {"type": "string"},
+                            "internal_denies": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "properties": {
+                                        "id": {"type": "string"},
+                                        "operations": {
+                                            "type": "array",
+                                            "minItems": 1,
+                                            "uniqueItems": True,
+                                            "items": {"type": "string", "enum": ["open", "write", "unlink"]},
+                                        },
+                                        "target": {"type": "string"},
+                                        "because": {"type": "string"},
+                                        "evidence_refs": {
+                                            "type": "array",
+                                            "minItems": 2,
+                                            "uniqueItems": True,
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "required": ["id", "operations", "target", "because", "evidence_refs"],
                                 },
-                                "minProperties": 1,
-                                "maxProperties": 1,
-                                "additionalProperties": False,
                             },
                         },
-                        "required": ["slot_id", "parameters"],
+                        "required": ["internal_denies"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "preview_network_intent",
+                    "description": "Validate network intent derived from authenticated task and registered network evidence.",
+                    "parameters": {
+                        **object_schema,
+                        "properties": {
+                            "mode": {"type": "string", "enum": ["deny_all", "allow_exact"]},
+                            "allowed_ipv4": {"type": "array", "items": {"type": "string"}, "uniqueItems": True},
+                            "evidence_refs": {"type": "array", "items": {"type": "string"}, "uniqueItems": True},
+                        },
+                        "required": ["mode", "allowed_ipv4", "evidence_refs"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "preview_runtime_profile",
+                    "description": "Validate one server-owned runtime profile selected from runtime_candidates.",
+                    "parameters": {
+                        **object_schema,
+                        "properties": {"runtime_profile": {"type": "string"}},
+                        "required": ["runtime_profile"],
                     },
                 },
             },
@@ -87,8 +126,8 @@ class DeepSeekProvider:
                             "candidate_ids": {
                                 "type": "array",
                                 "items": {"type": "string"},
-                                "minItems": 4,
-                                "maxItems": 4,
+                                "minItems": 3,
+                                "maxItems": 3,
                                 "uniqueItems": True,
                             }
                         },
@@ -105,9 +144,9 @@ class DeepSeekProvider:
                 "role": "system",
                 "content": (
                     skill
-                    + "\nUse exactly one tool call per response. Begin with list_package_slots. "
-                    + "Preview each required slot once, using only exact trusted scenario values. "
-                    + "Finish with submit_parameterization and the four opaque candidate IDs returned by previews. "
+                    + "\nBegin with list_package_slots. Independent preview calls may be batched, but submission must wait for preview results. "
+                    + "Derive task-specific candidates from the authenticated task and evidence; the scenario contains no expected deny answer. "
+                    + "Preview each required slot once. Finish with submit_parameterization and the three opaque candidate IDs returned by previews. "
                     + "Do not emit DSL, commands, approval claims, or private reasoning."
                 ),
             },
@@ -155,6 +194,8 @@ class DeepSeekProvider:
         return messages
 
     def next_tool_call(self, history: list[dict]) -> dict | None:
+        if self._pending_calls:
+            return self._pending_calls.pop(0)
         messages = self._messages(history)
         payload = {
             "model": self.model,
@@ -204,14 +245,16 @@ class DeepSeekProvider:
         self.requests.append(receipt)
         if not tool_calls:
             return None
-        if len(tool_calls) != 1:
-            raise ValueError("DeepSeek must emit exactly one tool call per response")
-        function = tool_calls[0].get("function") or {}
-        try:
-            arguments = json.loads(function.get("arguments") or "{}")
-        except json.JSONDecodeError as failure:
-            raise ValueError("DeepSeek emitted invalid tool arguments") from failure
-        return {"name": function.get("name"), "arguments": arguments}
+        parsed = []
+        for tool_call in tool_calls:
+            function = tool_call.get("function") or {}
+            try:
+                arguments = json.loads(function.get("arguments") or "{}")
+            except json.JSONDecodeError as failure:
+                raise ValueError("DeepSeek emitted invalid tool arguments") from failure
+            parsed.append({"name": function.get("name"), "arguments": arguments})
+        self._pending_calls.extend(parsed[1:])
+        return parsed[0]
 
     def receipt(self) -> dict:
         return {

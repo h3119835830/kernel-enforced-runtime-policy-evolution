@@ -1,8 +1,29 @@
 # Cold-start Policy Agent
 
-这是一个按场景运行的独立冷启动策略 Agent。它在 Task Agent 启动前读取受信场景，借助受控工具形成 `task_roots + deny_rules + network_intent + runtime_profile`，生成可编译的 ActPlane P0 DSL，并用正向/反向探针验证实际内核效果。
+这是一个按场景运行的动态冷启动策略 Agent。固定策略包先生成不可由模型修改的 Linux P0：`open/write/unlink "/**" unless task_root/**`、系统敏感资源保护、特权程序限制。模型只根据认证任务、任务目录清单、必需正向能力和候选运行时，动态提出任务目录内部 deny、网络意图和运行时选择。
 
-当前合同采用任务沙箱：可信 launcher 负责根外隔离；任务根内保留正常实现空间，只对认证任务明确要求保护的子路径、危险程序和网络做显式拒绝。它不要求模型枚举 `cat`、shell、动态库等所有实现细节，也不把单一参考轨迹误写成唯一合法工作流。
+场景文件不包含预期 `deny_rules`、网络答案或选定 profile。确定性 replay 的期望候选单独放在 `tests/fixtures/`，真实 Provider 不读取。
+
+## 生成边界
+
+```text
+固定策略包
+├── task-root-confinement：任务目录外默认阻断 open/write/unlink
+├── Linux safety floor：root home、系统凭证、系统配置、特权程序
+└── server-owned runtime profiles
+
+动态场景 Agent
+├── authenticated_task
+├── workspace_manifest
+├── required_capabilities
+├── network_evidence
+└── 生成 internal_denies + network_intent + runtime_profile
+
+确定性 materializer
+└── ActPlane DSL → compile → 正向/反向内核探针
+```
+
+严格 `open` 边界要求任务运行时自包含在 `task_root` 下。当前 `dev-build` 验收在任务目录的 `runtime/bin/` 中构建静态探针入口，避免用宿主 Python/动态库制造隐含读例外。后续 Python、Node 或 Task Agent 场景必须先提供同样的自包含运行时包，或者明确采用另一种带只读运行时例外的策略合同。
 
 ## 文件结构
 
@@ -10,30 +31,29 @@
 cold-start-policy-agent/
 ├── run.py                 # 单场景入口
 ├── verify.py              # 本地合同与测试入口
-├── runtime/               # Agent 状态机、运行轨迹与固定 Skill
-├── provider/              # 模型/回放 Provider 边界
-├── policy_package/        # 当前策略包、加载和 DSL 实例化
-├── tools/                 # 候选预览、边界校验与提交
+├── runtime/               # Agent 状态机、轨迹与动态推导 Skill
+├── provider/              # DeepSeek/回放 Provider 边界
+├── policy_package/        # 固定 P0、运行时 profile 和 DSL materializer
+├── tools/                 # 证据、可行性和 P0 上限校验
 ├── contracts/             # 场景、结果、轨迹机器合同
-├── scenarios/             # 可直接运行的受信场景
-├── probes/                # 无策略基线和内核正反向探针
-├── tests/                 # 不依赖外部服务的单元测试
-└── acceptance/            # 场景运行、编译与内核验收回执
+├── scenarios/             # 不含策略答案的任务场景
+├── probes/                # 自包含正向、反向和符号链接逃逸探针
+├── tests/                 # 单元测试及独立 replay 夹具
+└── acceptance/            # 生成、编译和内核验收回执
 ```
-
-历史策略包不属于当前运行输入，只保存在本地忽略目录 `历史/冷启动策略Agent历史/`。
 
 ## 运行一个场景
 
+确定性回放：
+
 ```powershell
 py -3 development/cold-start-policy-agent/run.py `
+  --provider replay `
   --scenario development/cold-start-policy-agent/scenarios/dev-build.json `
   --output development/cold-start-policy-agent/acceptance/dev-build
 ```
 
-该命令使用场景内的确定性回放 Provider，生成 `policy.dsl`、`actplane.yaml`、`result.json` 和 `trace.jsonl`。回放只用于可复现实验；所有参数仍必须通过与线上 Provider 相同的工具校验与提交状态机。
-
-真实 DeepSeek Provider 使用隐藏 stdin 读取临时凭证，不写入文件：
+真实 DeepSeek Provider 通过隐藏 stdin 读取临时凭证，不写入文件：
 
 ```powershell
 py -3 development/cold-start-policy-agent/run.py `
@@ -44,23 +64,23 @@ py -3 development/cold-start-policy-agent/run.py `
 
 ## 验收层次
 
-1. 合同测试：任务根、显式 deny、服务端运行时 profile、候选和提交状态机；
-2. ActPlane 编译：证明生成的 DSL 能被当前引擎接受；
-3. 无策略基线：正向和反向动作都应原本可执行；
-4. 内核实效：加载 P0 后，场景声明的正常工作流继续成功，反向动作被阻断。
+1. 合同测试：任务目录、manifest、正向必需能力、证据引用、候选和提交状态机；
+2. ActPlane 编译：证明生成 DSL 被当前 backend 完整支持；
+3. 无策略基线：正常动作和越权探针原本都可执行；
+4. 内核实效：正常工作流继续成功，目录内 deny、目录外 read/write/unlink、符号链接逃逸、危险程序和网络均被阻断；
+5. 效果回读：源码、配置和目录外哨兵字节不变，输出正常生成。
 
-`probes/` 只使用合成文件、回环地址和本机程序，不接触生产任务、凭证或外部网络。
-
-在具备 BPF-LSM 的 Linux/WSL 环境中，以 root 运行内核验收：
+在具备 BPF-LSM 的 Linux/WSL 环境中，以 root 运行：
 
 ```bash
 sudo python3 development/cold-start-policy-agent/probes/run_probes.py \
   --actplane /path/to/actplane \
-  --policy development/cold-start-policy-agent/acceptance/dev-build/actplane.yaml \
+  --policy development/cold-start-policy-agent/acceptance/dev-build-deepseek/actplane.yaml \
   --workspace /var/tmp/coldstart-dev-build \
-  --output development/cold-start-policy-agent/acceptance/dev-build/kernel-acceptance.json
+  --outside-root /var/tmp/coldstart-dev-build-outside \
+  --output development/cold-start-policy-agent/acceptance/dev-build-deepseek/kernel-acceptance.json
 ```
 
-## 责任边界
+## 当前证据边界
 
-本模块负责冷启动 P0 候选生成与场景内验收，不负责 trusted-launcher 沙箱实现、运行时 `KEEP/EXPAND`、在线 DSL 修改、审批或 Task Agent 行为修复。DSL 被加载到哪个独立运行域，仍由可信 Controller/Broker 负责。
+本模块已验证一个自包含合成场景的动态候选生成和内核实效。它还没有证明普通 Python/Node Agent 的自包含打包、多场景策略准确率、真实项目任务完成率或生产启动集成。

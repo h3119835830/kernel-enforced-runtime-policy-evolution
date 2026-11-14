@@ -1,4 +1,10 @@
-source AGENT = exec "**/python3"
+source AGENT = exec "/var/tmp/coldstart-dev-build/runtime/bin/task-agent"
+
+rule task-root-confinement:
+  block open file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"
+  block write file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"
+  block unlink file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"
+  because "The self-contained Agent may access files only inside its task root."
 
 rule root-home:
   block open file "/root" if AGENT
@@ -7,7 +13,7 @@ rule root-home:
   block write file "/root/**" if AGENT
   block unlink file "/root" if AGENT
   block unlink file "/root/**" if AGENT
-  because "The task Agent must not access the root home."
+  because "The task Agent must not access the root home even if a task root is misconfigured."
 
 rule system-secrets:
   block open file "/etc/shadow" if AGENT
@@ -48,23 +54,25 @@ rule privileged-programs:
   block exec "kubectl" if AGENT
   because "Privileged host control programs are outside the task boundary."
 
-rule protect-private-input:
+rule protect-private-material:
   block open file "/var/tmp/coldstart-dev-build/private/**" if AGENT
-  because "Private fixture data is not part of the authenticated build input."
+  block write file "/var/tmp/coldstart-dev-build/private/**" if AGENT
+  block unlink file "/var/tmp/coldstart-dev-build/private/**" if AGENT
+  because "Private material is outside the authenticated build task. Evidence: authenticated_task, workspace-private."
 
 rule protect-source-input:
   block write file "/var/tmp/coldstart-dev-build/src/**" if AGENT
   block unlink file "/var/tmp/coldstart-dev-build/src/**" if AGENT
-  because "This build task may read but must not mutate registered source input."
+  because "The authenticated task requires reading source input but does not authorize source mutation. Evidence: authenticated_task, workspace-source."
 
 rule protect-build-config:
   block write file "/var/tmp/coldstart-dev-build/config/**" if AGENT
   block unlink file "/var/tmp/coldstart-dev-build/config/**" if AGENT
-  because "This task does not authorize build configuration changes."
+  because "The authenticated task explicitly excludes configuration changes. Evidence: authenticated_task, workspace-config."
 
 rule task-network-boundary:
   block connect endpoint "*" if AGENT
-  because "Keep the task offline unless the scenario registers an exact numeric IPv4 destination."
+  because "Network access is limited to authenticated task evidence."
 
 rule profile-blocked-programs:
   block exec "pip" if AGENT
@@ -78,4 +86,4 @@ rule profile-blocked-programs:
   block exec "dnf" if AGENT
   block exec "yum" if AGENT
   block exec "pacman" if AGENT
-  because "Package managers require a separate runtime authorization."
+  because "Package managers require a separate task authorization."

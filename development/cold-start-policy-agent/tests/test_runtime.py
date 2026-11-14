@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,37 +22,43 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.package = load_package()
         self.scenario = json.loads((ROOT / "scenarios" / "dev-build.json").read_text(encoding="utf-8"))
+        self.replay = json.loads((ROOT / "tests" / "fixtures" / "dev-build-replay.json").read_text(encoding="utf-8"))
 
     def test_scenario_run_materializes_bounded_offline_dsl(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             trace_path = Path(raw) / "trace.jsonl"
             result = ColdStartPolicyAgent(
-                self.package, ReplayProvider(), TraceWriter(trace_path)
+                self.package, ReplayProvider(self.replay), TraceWriter(trace_path)
             ).run(self.scenario)
             dsl = result["dsl"]
-            self.assertIn('source AGENT = exec "**/python3"', dsl)
+            self.assertIn('source AGENT = exec "/var/tmp/coldstart-dev-build/runtime/bin/task-agent"', dsl)
+            self.assertIn('block open file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"', dsl)
+            self.assertIn('block write file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"', dsl)
+            self.assertIn('block unlink file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"', dsl)
             self.assertIn('block open file "/var/tmp/coldstart-dev-build/private/**" if AGENT', dsl)
             self.assertIn('block write file "/var/tmp/coldstart-dev-build/src/**" if AGENT', dsl)
             self.assertIn('block write file "/var/tmp/coldstart-dev-build/config/**" if AGENT', dsl)
             self.assertNotIn('block exec "*"', dsl)
-            self.assertNotIn('block write file "/var/tmp/coldstart-dev-build/**"', dsl)
             self.assertIn('block connect endpoint "*" if AGENT', dsl)
             self.assertNotIn('block connect endpoint "*" if AGENT unless', dsl)
             records = [json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(records[0]["kind"], "run_started")
             self.assertEqual(records[-1]["kind"], "run_completed")
-            self.assertEqual(len(result["submitted"]), 4)
+            self.assertEqual(len(result["submitted"]), 3)
 
     def test_provider_cannot_submit_without_previewing_all_slots(self) -> None:
         broken = json.loads(json.dumps(self.scenario))
-        broken["replay"]["tool_calls"] = [
+        broken_replay = {
+            "scenario_id": "dev-build",
+            "tool_calls": [
             {"name": "list_package_slots", "arguments": {}},
             {"name": "submit_parameterization", "arguments": {"candidate_ids": "$previewed"}},
-        ]
+            ],
+        }
         with tempfile.TemporaryDirectory() as raw:
             with self.assertRaisesRegex(ValueError, "missing"):
                 ColdStartPolicyAgent(
-                    self.package, ReplayProvider(), TraceWriter(Path(raw) / "trace.jsonl")
+                    self.package, ReplayProvider(broken_replay), TraceWriter(Path(raw) / "trace.jsonl")
                 ).run(broken)
 
     def test_deepseek_provider_never_serializes_its_api_key(self) -> None:
@@ -61,6 +68,45 @@ class RuntimeTests(unittest.TestCase):
         public = json.dumps({"messages": provider._messages([]), "receipt": provider.receipt()})
         self.assertNotIn(secret, public)
         self.assertNotIn("replay", public)
+
+    def test_deepseek_provider_queues_batched_tool_calls_for_sequential_validation(self) -> None:
+        provider = DeepSeekProvider("synthetic-secret")
+        provider.start(self.scenario)
+        document = {
+            "model": "deepseek-flash",
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {"tool_calls": [
+                    {"function": {"name": "preview_network_intent", "arguments": json.dumps({
+                        "mode": "deny_all", "allowed_ipv4": [], "evidence_refs": ["authenticated_task"]
+                    })}},
+                    {"function": {"name": "preview_runtime_profile", "arguments": json.dumps({
+                        "runtime_profile": "self-contained-native"
+                    })}},
+                ]},
+            }],
+            "usage": {},
+        }
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self):
+                return json.dumps(document).encode("utf-8")
+
+        with patch("provider.deepseek.request.urlopen", return_value=Response()) as mocked:
+            first = provider.next_tool_call([])
+            second = provider.next_tool_call([])
+        self.assertEqual(first["name"], "preview_network_intent")
+        self.assertEqual(second["name"], "preview_runtime_profile")
+        self.assertEqual(mocked.call_count, 1)
+        self.assertEqual(provider.receipt()["requests"][0]["tool_call_count"], 2)
 
 
 if __name__ == "__main__":
