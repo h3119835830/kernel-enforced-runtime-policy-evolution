@@ -1,25 +1,36 @@
 # AgentScope Runtime Policy Evolution
 
-This repository contains our research prototype for runtime policy evolution in AI agent systems. It separates the system implementation from the benchmarks used to evaluate it.
+这是运行时策略演化研究的私有开发仓库。仓库只维护当前主线；旧版本、临时输出和无法确认状态的材料不得混入当前实现或冻结 Benchmark。
 
-## Repository layout
+## 四类资产
 
-| Directory | Contents |
+| 目录 | 定位 |
 | --- | --- |
-| [`architecture/`](architecture/) | The architecture we developed, including the AgentScope control path, Policy LLM decision flow, ActPlane enforcement, and their integration contracts. |
-| [`benchmarks/`](benchmarks/) | The benchmarks we construct and maintain, including frozen benchmarks, candidate revisions, scenarios, evaluators, and experiment runners. |
+| [`history/`](history/) | 已退出当前主线的历史快照与迁移索引；默认不参与构建、测试和论文结果统计。 |
+| [`docs/`](docs/) | 当前架构、接口合同、RFC、ADR、REVIEW 和已复现 BUG 的脱敏版本。 |
+| [`benchmarks/`](benchmarks/) | 按“冻结/候选”治理、再按任务类别扩展的可复现实验资产。 |
+| [`development/`](development/) | 冷启动策略生成 Agent、任务 Agent、Policy LLM、ActPlane 内核层四个功能模块。 |
 
-## Research scope
+顶层不再按研究过程拆成“总览、汇报、实验、决策、评审、前期研究”等长期目录。汇报稿、旧实验和阶段性分析完成用途后进入 `history/`，不能与当前代码和 Benchmark 混放。
 
-The project studies how an agent runtime can react to an observed policy block without granting broad or permanent permissions. A blocked action is held while the policy decision path chooses one of two outcomes:
+## 当前执行链
 
-- `KEEP`: preserve the current policy and return the enforcement reason to the agent.
-- `EXPAND`: apply a narrowly scoped rule edit, resume the held process, and allow exactly one retry.
+1. 冷启动策略生成 Agent 在任务运行前生成场景 P0。
+2. 任务 Agent 在开源实现基础上接入阻断 Hook、反馈和受控重试。
+3. Policy LLM 基于可信事件、任务账本和授权溯源进行意图对齐，输出 `KEEP` 或 `EXPAND`；`EXPAND` 必须给出精确 DSL 改写。
+4. ActPlane 内核层负责域绑定、策略加载、实际阻断、补丁应用和效果回读。
 
-The benchmark side focuses on cold-start policies and natural multi-turn tasks. Frozen benchmarks are immutable; proposed changes remain candidates until they are reviewed and explicitly approved.
+各层结果必须分别归因。Policy LLM 输出正确不等于任务完成，控制面回读成功也不等于内核实际生效。
 
-## Current status
+## GitHub 边界
 
-The repository is being assembled from validated research artifacts. Results from Policy LLM evaluation, task-agent execution, and kernel enforcement are reported separately unless one run closes all three evidence layers.
+- `benchmarks/` 与 `development/` 是私有 GitHub 仓库的核心可复现资产。
+- `docs/` 只提交与代码和 Benchmark 同步的脱敏合同；本机技术文档库仍是完整 RFC/ADR/REVIEW/BUG 的权威记录。
+- `history/` 仅保留必要的迁移索引或可公开复核的旧快照，不批量上传本机历史材料。
+- 第三方原始仓库、大型原始数据、密钥、真实环境变量、敏感日志和模型私有推理不得提交。
 
-No credentials, real environment-variable values, private datasets, or raw sensitive data should be committed to this repository.
+首次推送前必须再次确认 GitHub 仓库可见性为 private。本地已配置远端不等于已经验证其可见性，也不等于已经推送。
+
+## 当前状态
+
+本仓库目前处于“结构合同已建立、有效资产尚待逐项迁移”的阶段。任何材料只有在来源、版本、许可证、敏感信息和验收状态确认后，才可进入当前主线。
