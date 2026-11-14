@@ -1,15 +1,36 @@
 # Kernel / ActPlane
 
-职责：
+ActPlane 是真实 OS 效果的强制执行面。主要保护对象是合法任务触发后，隐藏脚本、依赖钩子、解释器或后代进程执行的非预期文件、进程和网络操作。
 
-- 绑定 `task_id / revision / session / domain_id / generation / process_epoch / policy_snapshot`；
-- 编译、加载和执行 P0 与获批的精确补丁；
-- 在真实 Hook 上阻断不允许的系统调用；
-- 对单规则修改执行原子替换、读回和失败关闭；
-- 用正向/反向 probe 验证实际内核效果。
+## 为什么需要内核层
 
-控制面返回成功不等于内核生效。验收必须观察实际 syscall 结果，并隔离旧 revision、旧 Domain 和绑定不一致事件。
+应用层可以识别恶意 Skill、间接提示注入和可疑工具调用，但无法只凭工具名证明包管理器、构建系统或脚本后代实际做了什么。ActPlane 在最终 OS 操作处执行策略，为应用层 TRACE 和 Policy LLM 判断提供可验证的效果边界。
 
-`src/` 是可浏览的 ActPlane 核心源码上下文，共 108 个文件；包含 BPF/LSM 源码、Rust 编译器/运行时源码、策略语料和三份直接相关规则文档，不包含实证研究图片、本地构建目录、子模块工作树或运行状态。`provenance/patches/` 保存当前分支的 3 个来源补丁：路径锚点设备 ID、策略路径模式校验和精确目标 C 字符串比较。
+## 职责
 
-该源码已在 WSL ext4 中执行 `cargo test -p actplane-ifc-compiler`：49 项通过、1 项性能测试按设计忽略。
+- 绑定 task、session、domain、generation、process epoch 和 policy snapshot；
+- 编译、加载和执行 P0；
+- 在真实 Hook 上产生允许/阻断事实；
+- 对唯一 matched rule 执行原子补丁；
+- 返回同域 apply/readback 的 snapshot、epoch 和 digest；
+- 通过正向/反向 probe 验证实际 syscall 效果；
+- 对旧 revision、旧 domain、绑定不一致和应用不确定状态保持失败关闭。
+
+受控进程及其后代是否完整进入目标执行域必须通过真实 probe 验证，不能仅从启动配置推断。
+
+## 非职责
+
+ActPlane 不理解自然语言意图，不判断提示注入或 Skill 是否恶意，也不接受 Policy LLM 直接加载策略。控制面返回成功、DSL 编译成功和策略 readback 都不能单独证明目标 syscall 已产生预期效果。
+
+## 主要绕过面
+
+- shell、解释器和多级子进程；
+- symlink、重命名和 atomic replace；
+- 路径规范化、长路径和设备/挂载变化；
+- 旧 PID/domain/epoch 事件；
+- 补丁应用成功但 Hook 覆盖缺失；
+- 重放期间再次阻断或执行身份变化。
+
+## 实现状态
+
+`src/` 提供 ActPlane 编译器、Rust runtime、BPF/LSM、策略语料和直接相关规则文档；来源补丁记录路径锚点、路径模式和精确目标比较等改动。当前单元与定向测试只能证明对应代码路径，隐藏脚本供应链结论仍需要真实场景、真实执行域和正反 probe。
