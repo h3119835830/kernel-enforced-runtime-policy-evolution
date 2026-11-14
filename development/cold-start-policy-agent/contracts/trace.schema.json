@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "coldstart-trace-record.schema.json",
+  "title": "Cold-start public trace record",
+  "type": "object",
+  "required": ["position", "kind"],
+  "properties": {
+    "position": {"type": "integer", "minimum": 0},
+    "kind": {"enum": ["run_started", "tool_call", "tool_result", "run_completed"]}
+  },
+  "additionalProperties": true
+}

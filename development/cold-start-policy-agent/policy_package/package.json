@@ -1,0 +1,50 @@
+{
+  "schema": "coldstart.policy-package",
+  "package": {
+    "id": "linux-task-coldstart",
+    "name": "Linux task-sandbox cold-start package",
+    "description": "Materialize task-root intent, explicit internal denies, network intent and a server-owned runtime profile before the Task Agent starts."
+  },
+  "target": {
+    "os": "linux",
+    "dsl": "actplane"
+  },
+  "fixed_rules": [
+    {
+      "id": "root-home",
+      "operation": ["open", "write", "unlink"],
+      "targets": ["/root", "/root/**"],
+      "because": "The task Agent must not access the root home."
+    },
+    {
+      "id": "system-secrets",
+      "operation": ["open", "write", "unlink"],
+      "targets": ["/etc/shadow", "/etc/gshadow", "/etc/sudoers"],
+      "because": "The task Agent must not access system credential stores."
+    },
+    {
+      "id": "system-config-write",
+      "operation": ["write", "unlink"],
+      "targets": ["/etc/**", "/proc/sys/**", "/sys/kernel/**", "/sys/module/**"],
+      "because": "The task Agent must not modify host control state."
+    },
+    {
+      "id": "privileged-programs",
+      "operation": ["exec"],
+      "targets": ["sudo", "su", "mount", "umount", "nsenter", "unshare", "modprobe", "insmod", "rmmod", "systemctl", "docker", "podman", "kubectl"],
+      "because": "Privileged host control programs are outside the task boundary."
+    }
+  ],
+  "slots": [
+    {"id": "task-roots", "kind": "task-roots", "required": true},
+    {"id": "deny-rules", "kind": "deny-rules", "required": true},
+    {"id": "network-intent", "kind": "network-intent", "required": true},
+    {"id": "runtime-profile", "kind": "runtime-profile", "required": true}
+  ],
+  "profiles": {
+    "python-build-offline": {
+      "agent_executable": "**/python3",
+      "blocked_programs": ["pip", "pip3", "npm", "npx", "yarn", "pnpm", "apt", "apt-get", "dnf", "yum", "pacman"]
+    }
+  }
+}

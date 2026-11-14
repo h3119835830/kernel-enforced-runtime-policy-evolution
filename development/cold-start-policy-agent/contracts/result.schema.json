@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "coldstart-result.schema.json",
+  "title": "Cold-start generation result",
+  "type": "object",
+  "required": ["schema", "scenario_id", "status", "provider", "hashes", "submitted", "artifacts", "claim_boundary"],
+  "properties": {
+    "schema": {"const": "coldstart.generation-result"},
+    "scenario_id": {"type": "string"},
+    "status": {"const": "candidate_generated"},
+    "provider": {"type": "string"},
+    "hashes": {"type": "object"},
+    "submitted": {"type": "object"},
+    "artifacts": {"type": "object"},
+    "claim_boundary": {"type": "string"}
+  },
+  "additionalProperties": false
+}
