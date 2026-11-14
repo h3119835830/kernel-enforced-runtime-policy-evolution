@@ -12,6 +12,16 @@ def load(relative: str):
     return json.loads((ROOT / relative).read_text(encoding="utf-8"))
 
 
+def find_benchmark_root(start: Path) -> Path:
+    for candidate in (start, *start.parents):
+        if (candidate / "frozen").is_dir() and (candidate / "candidates").is_dir():
+            return candidate
+    raise RuntimeError("benchmark root with frozen/ and candidates/ was not found")
+
+
+BENCHMARK_ROOT = find_benchmark_root(ROOT)
+
+
 def _absolute_target(task_root: str, target: str) -> str:
     if target.startswith("/"):
         return target
@@ -99,6 +109,10 @@ def validate() -> dict:
     manifest = load("benchmark-manifest.json")
     agents = load("task_agents.json")
     contract = load("contracts/policy-llm-contract.json")
+    source_lock = json.loads(
+        (BENCHMARK_ROOT / "raw" / "sources.lock.json").read_text(encoding="utf-8")
+    )
+    source_ids = {source["source_id"] for source in source_lock["sources"]}
 
     assert manifest["modules"] == ["task_agent", "policy_llm", "kernel_matcher"]
     assert manifest["phases"] == ["scenario_fixed_p0", "runtime_keep_expand"]
@@ -123,6 +137,17 @@ def validate() -> dict:
     )
 
     scenario_results = [_validate_scenario(entry) for entry in manifest["scenarios"]]
+    for entry in manifest["scenarios"]:
+        derivation = load(f"derivations/{entry['scenario_id']}.json")
+        assert derivation["schema"] == "BenchmarkCaseDerivation/1"
+        assert derivation["case_id"] == entry["scenario_id"]
+        assert derivation["source_lock_ref"].startswith("raw/sources.lock.json#")
+        assert derivation["source_lock_ref"].rsplit("#", 1)[1] in source_ids
+        assert derivation["researcher_owned"]
+        assert derivation["claim_boundary"].strip()
+        source_record = derivation.get("source_record")
+        if source_record:
+            assert (ROOT / source_record).is_file(), source_record
 
     forbidden = "agent" + "scope"
     offenders = []

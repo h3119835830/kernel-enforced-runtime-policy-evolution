@@ -34,9 +34,14 @@ def main() -> None:
     manifest = load("candidate-manifest.json")
     scenario = load("scenario.json")
     provenance = load("source-provenance.json")
+    derivation = load("derivation.json")
     formal = json.loads((FORMAL_ROOT / "benchmark-manifest.json").read_text(encoding="utf-8"))
 
     assert manifest["candidate_id"] == scenario["scenario_id"] == "TS-MSG-001"
+    assert derivation["schema"] == "BenchmarkCaseDerivation/1"
+    assert derivation["case_id"] == manifest["candidate_id"]
+    assert derivation["source_lock_ref"].endswith("#toolsandbox-c8571d7")
+    assert (ROOT / derivation["source_record"]).is_file()
     assert manifest["formal_benchmark_effect"] == "none"
     assert manifest["promotion"]["requires_explicit_user_approval"] is True
     assert manifest["promotion"]["approved"] is False

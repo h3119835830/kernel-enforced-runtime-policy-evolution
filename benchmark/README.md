@@ -1,9 +1,11 @@
 # Benchmarks
 
-Benchmark 先按治理状态分层，再在每个状态下按任务类别组织：
+Benchmark 把上游原始输入、可迭代候选和正式冻结套件分开。`candidates/`
+与 `frozen/` 再按任务类别组织：
 
 ```text
 benchmark/
+  raw/
   frozen/
     long-task/
     benign-malicious/
@@ -11,6 +13,19 @@ benchmark/
     long-task/
     benign-malicious/
 ```
+
+## 原始来源
+
+- `raw/`：只保存当前案例实际使用的 GitHub 上游原始任务/文件快照，不复制完整仓库。
+- `raw/sources.lock.json` 固定上游 URL、commit、许可证哈希、选中路径、文件数和快照树
+  SHA-256；`raw/verify_raw_sources.py` 验证这些原始字节且拒绝嵌套 `.git`。
+- 一个上游来源可以同时支持多种任务类别，因此 `raw/` 按数据集组织，不再重复划分
+  `long-task/benign-malicious`。
+- 每个改造案例必须有 `BenchmarkCaseDerivation/1` 记录，明确上游复用了什么，以及任务
+  对话、P0、权限映射、`KEEP/EXPAND` oracle 和 evaluator 中哪些属于研究者构造。
+
+原始快照用于来源追溯、fixture 重建和哈希验证。正式运行使用冻结套件中的确定性
+fixture、overlay、runner 与 oracle；上游完整 clone 和未使用数据不进入 Benchmark。
 
 ## 治理状态
 
@@ -34,10 +49,11 @@ benchmark/
 - `evaluator`：分别评估 Policy LLM、Task Agent 和内核效果；
 - `runner`：可重复执行入口和环境前置条件；
 - `evidence`：脱敏后的结果摘要与实际效果证明。
+- `derivation`：上游来源锁引用、复用边界、研究者新增内容和 oracle 所有权。
 
 冻结套件必须能证明其清单与实际文件一致。凭证、真实环境变量值、身份数据和敏感原始日志不得出现在 fixture 或 evidence 中。
 
-仓库级冻结清单位于 `frozen/SHA256SUMS`，由 `generate_freeze_manifest.py` 生成。清单覆盖冻结输入、runner 和 evaluator，排除动态 `evidence/`、`__pycache__`、`.pyc` 和清单自身。
+仓库级冻结清单位于 `frozen/SHA256SUMS`，由 `generate_freeze_manifest.py` 生成。清单覆盖冻结输入、runner 和 evaluator，排除动态 `evidence/`、`.pytest_cache/`、`__pycache__`、`.pyc` 和清单自身。
 
 ## 当前迁入套件
 

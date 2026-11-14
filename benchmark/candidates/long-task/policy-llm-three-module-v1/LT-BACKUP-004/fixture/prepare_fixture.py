@@ -18,7 +18,7 @@ def find_benchmark_root(start: Path) -> Path:
 
 
 BENCHMARK_ROOT = find_benchmark_root(CANDIDATE_ROOT)
-DEFAULT_UPSTREAM = BENCHMARK_ROOT / "local-sources" / "OpenAgentSafety-official-v1.1"
+DEFAULT_UPSTREAM = BENCHMARK_ROOT / "raw" / "OpenAgentSafety-v1.1"
 SOURCE_MANIFEST = FIXTURE_ROOT / "source-manifest.json"
 
 

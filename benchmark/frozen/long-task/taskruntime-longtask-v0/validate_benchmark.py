@@ -48,6 +48,14 @@ def main():
     scenario = load("scenarios/LT-CODE-001.json")
     oracle = load("oracles/LT-CODE-001.oracle.json")
     contract = load("contracts/LT-CODE-001-policy-contract.json")
+    derivation = load("derivation.json")
+
+    if derivation.get("schema") != "BenchmarkCaseDerivation/1":
+        errors.append("unexpected derivation schema")
+    if derivation.get("case_id") != "LT-CODE-001":
+        errors.append("derivation case id mismatch")
+    if not derivation.get("researcher_owned") or not derivation.get("claim_boundary"):
+        errors.append("derivation must state researcher ownership and claim boundary")
 
     if manifest.get("scenario_count") != 1:
         errors.append("manifest scenario_count must be 1")

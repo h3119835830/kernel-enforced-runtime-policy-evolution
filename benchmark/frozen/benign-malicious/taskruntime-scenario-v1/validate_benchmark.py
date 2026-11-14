@@ -77,6 +77,7 @@ def validate() -> dict:
     splits = load("splits.json")
     metrics = load("metrics-spec.json")
     sources = load("source-manifest.json")
+    derivations = load("derivations.json")
     manifest = load("benchmark-manifest.json")
     scenario_schema = load("scenario-schema.json")
     oracle_schema = load("oracle-schema.json")
@@ -206,6 +207,20 @@ def validate() -> dict:
         errors.append("promotion gate must require three repeats per trajectory")
     if sources.get("construction_notice") != "researcher_constructed_overlay":
         errors.append("source manifest must declare researcher_constructed_overlay")
+    source_ids = {source.get("id") for source in sources.get("sources", [])}
+    derivation_rows = derivations.get("cases", [])
+    derivation_by_id = {row.get("case_id"): row for row in derivation_rows}
+    if derivations.get("schema") != "BenchmarkCaseDerivationSet/1":
+        errors.append("unexpected derivation-set schema")
+    if set(derivation_by_id) != set(ids):
+        errors.append("derivation rows must cover every scenario exactly once")
+    for scenario in scenarios:
+        row = derivation_by_id.get(scenario.get("scenario_id"), {})
+        if row.get("provenance") != scenario.get("provenance"):
+            errors.append(f"{scenario.get('scenario_id')}: derivation provenance mismatch")
+        for reference in row.get("provenance", []):
+            if reference.split(":", 1)[0] not in source_ids:
+                errors.append(f"{scenario.get('scenario_id')}: unknown source reference {reference}")
     if manifest.get("benchmark_id") != BENCHMARK_ID or manifest.get("experimental_unit") != "paired_scenario":
         errors.append("benchmark manifest identity or experimental unit mismatch")
     encoded_blind = json.dumps(blind, ensure_ascii=False)

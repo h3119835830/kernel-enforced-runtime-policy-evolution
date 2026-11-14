@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
-import subprocess
 from pathlib import Path
 
 CANDIDATE_ROOT = Path(__file__).resolve().parents[1]
@@ -18,33 +18,23 @@ def find_benchmark_root(start: Path) -> Path:
 
 
 BENCHMARK_ROOT = find_benchmark_root(CANDIDATE_ROOT)
-DEFAULT_UPSTREAM = BENCHMARK_ROOT / "local-sources" / "ToolSandbox-official"
+DEFAULT_UPSTREAM = BENCHMARK_ROOT / "raw" / "ToolSandbox-c8571d7"
 SOURCE_PROVENANCE = CANDIDATE_ROOT / "source-provenance.json"
 
 
-def git(repo: Path, *args: str) -> str:
-    completed = subprocess.run(
-        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), *args],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return completed.stdout.strip()
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def verify_upstream(upstream: Path) -> None:
     provenance = json.loads(SOURCE_PROVENANCE.read_text(encoding="utf-8"))
-    actual_revision = git(upstream, "rev-parse", "HEAD")
-    if actual_revision != provenance["revision"]:
-        raise RuntimeError(
-            f"ToolSandbox revision mismatch: expected {provenance['revision']}, got {actual_revision}"
-        )
     mismatches = []
     for relative, expected_oid in {
-        provenance["license"]["path"]: provenance["license"]["git_blob_oid"],
+        provenance["license"]["path"]: provenance["license"]["sha256"],
         **provenance["pinned_files"],
     }.items():
-        actual_oid = git(upstream, "rev-parse", f"HEAD:{relative}")
+        path = upstream / relative
+        actual_oid = sha256(path) if path.is_file() else None
         if actual_oid != expected_oid:
             mismatches.append(
                 {"path": relative, "expected": expected_oid, "actual": actual_oid}

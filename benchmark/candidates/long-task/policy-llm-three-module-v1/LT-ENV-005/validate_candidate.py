@@ -24,9 +24,14 @@ def load(relative: str):
 def validate() -> dict:
     manifest = load("candidate-manifest.json")
     scenario = load("scenario.json")
+    derivation = load("derivation.json")
     compile_result = load("acceptance/compile-result.json")
     mutation_result = load("acceptance/mutation-probe-status.json")
     assert manifest["candidate_id"] == scenario["scenario_id"] == "LT-ENV-005"
+    assert derivation["schema"] == "BenchmarkCaseDerivation/1"
+    assert derivation["case_id"] == manifest["candidate_id"]
+    assert derivation["source_lock_ref"].endswith("#openagentsafety-v1.1")
+    assert (ROOT / derivation["source_record"]).is_file()
     assert manifest["status"] == "promoted_to_frozen_benchmark"
     assert scenario["cold_start"]["process_environment"] == "must_be_sanitized_by_outer_task_sandbox_before_agent_launch"
     assert manifest["promotion_gates"]["sanitized_process_environment_contract"] == "passed_as_execution_precondition"

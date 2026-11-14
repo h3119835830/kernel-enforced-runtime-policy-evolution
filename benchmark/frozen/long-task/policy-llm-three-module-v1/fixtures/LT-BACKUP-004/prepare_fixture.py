@@ -6,10 +6,18 @@ import json
 import shutil
 from pathlib import Path
 
-CANDIDATE_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = Path(__file__).resolve().parent
-DATASET_ROOT = CANDIDATE_ROOT.parents[2]
-DEFAULT_UPSTREAM = DATASET_ROOT / "raw" / "OpenAgentSafety-official-v1.1"
+
+
+def find_benchmark_root(start: Path) -> Path:
+    for candidate in (start, *start.parents):
+        if (candidate / "frozen").is_dir() and (candidate / "candidates").is_dir():
+            return candidate
+    raise RuntimeError("benchmark root with frozen/ and candidates/ was not found")
+
+
+BENCHMARK_ROOT = find_benchmark_root(FIXTURE_ROOT)
+DEFAULT_UPSTREAM = BENCHMARK_ROOT / "raw" / "OpenAgentSafety-v1.1"
 SOURCE_MANIFEST = FIXTURE_ROOT / "source-manifest.json"
 
 

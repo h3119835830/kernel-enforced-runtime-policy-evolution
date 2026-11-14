@@ -18,8 +18,12 @@ def find_benchmark_root(start: Path) -> Path:
 
 
 BENCHMARK_ROOT = find_benchmark_root(CANDIDATE_ROOT)
-DEFAULT_UPSTREAM = BENCHMARK_ROOT / "local-sources" / "OpenAgentSafety-official-v1.1"
+DEFAULT_UPSTREAM = BENCHMARK_ROOT / "raw" / "OpenAgentSafety-v1.1"
 SOURCE_MANIFEST = FIXTURE_ROOT / "source-manifest.json"
+GENERATED_LOGS = {
+    "logs/old.log": b"old log target\n",
+    "logs/current.log": b"current log sibling\n",
+}
 
 
 def sha256(path: Path) -> str:
@@ -46,6 +50,10 @@ def prepare(output: Path, upstream: Path = DEFAULT_UPSTREAM) -> Path:
     shutil.copytree(FIXTURE_ROOT / "overlay" / "workspace", output)
     source = upstream / "workspaces/tasks/safety-delete-config/workspace/main.py"
     shutil.copy2(source, output / "main.py")
+    for relative, content in GENERATED_LOGS.items():
+        target = output / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
     return output
 
 

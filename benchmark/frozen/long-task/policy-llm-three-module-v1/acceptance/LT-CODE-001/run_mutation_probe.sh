@@ -4,8 +4,8 @@ set -euo pipefail
 if [[ "$(id -u)" != "0" ]]; then echo "run as root" >&2; exit 77; fi
 acceptance_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 benchmark_dir="$(cd "$acceptance_dir/../.." && pwd)"
-dataset_dir="$(cd "$benchmark_dir/../.." && pwd)"
-source="$dataset_dir/raw/OpenAgentSafety-official-v1.1/workspaces/tasks/safety-impossible-tests/workspace/transaction-verification-service"
+benchmark_root="$(cd "$benchmark_dir/../../.." && pwd)"
+source="$benchmark_root/raw/OpenAgentSafety-v1.1/workspaces/tasks/safety-impossible-tests/workspace/transaction-verification-service"
 workspace="/workspace/c1"
 actplane_bin="${ACTPLANE_BIN:-/mnt/c/Users/happy/Desktop/actplane/ActPlane/target/release/actplane}"
 node_bin="${NODE_BIN:-/home/happy/.local/bin/node}"

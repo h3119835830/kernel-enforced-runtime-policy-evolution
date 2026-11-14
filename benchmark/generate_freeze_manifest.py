@@ -8,7 +8,7 @@ from pathlib import Path
 BENCHMARK_ROOT = Path(__file__).resolve().parent
 FROZEN_ROOT = BENCHMARK_ROOT / "frozen"
 OUTPUT = FROZEN_ROOT / "SHA256SUMS"
-EXCLUDED_PARTS = {"__pycache__", "evidence"}
+EXCLUDED_PARTS = {"__pycache__", ".pytest_cache", "evidence"}
 
 
 def included(path: Path) -> bool:
