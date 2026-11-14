@@ -33,6 +33,15 @@ py -3 development/cold-start-policy-agent/run.py `
 
 该命令使用场景内的确定性回放 Provider，生成 `policy.dsl`、`actplane.yaml`、`result.json` 和 `trace.jsonl`。回放只用于可复现实验；所有参数仍必须通过与线上 Provider 相同的工具校验与提交状态机。
 
+真实 DeepSeek Provider 使用隐藏 stdin 读取临时凭证，不写入文件：
+
+```powershell
+py -3 development/cold-start-policy-agent/run.py `
+  --provider deepseek --api-key-stdin --model deepseek-flash `
+  --scenario development/cold-start-policy-agent/scenarios/dev-build.json `
+  --output development/cold-start-policy-agent/acceptance/dev-build-deepseek
+```
+
 ## 验收层次
 
 1. 合同测试：任务根、显式 deny、服务端运行时 profile、候选和提交状态机；

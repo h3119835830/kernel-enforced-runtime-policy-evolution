@@ -17,7 +17,7 @@ def materialize(package: dict, scenario: dict, submitted: dict[str, dict]) -> st
     if missing:
         raise ValueError(f"required slots were not submitted: {', '.join(missing)}")
 
-    profile_id = submitted["runtime-profile"]["parameters"]["profile_id"]
+    profile_id = submitted["runtime-profile"]["parameters"]["runtime_profile"]
     profile = package["profiles"][profile_id]
     executable = profile["agent_executable"]
     lines = [f"source AGENT = exec {_quote(executable)}", ""]
@@ -31,7 +31,7 @@ def materialize(package: dict, scenario: dict, submitted: dict[str, dict]) -> st
                 clauses.append(f"block {operation}{middle} {_quote(target)} if AGENT")
         _rule(lines, fixed["id"], clauses, fixed["because"])
 
-    for deny in submitted["deny-rules"]["parameters"]["rules"]:
+    for deny in submitted["deny-rules"]["parameters"]["deny_rules"]:
         clauses = []
         for operation in deny["operations"]:
             if operation in {"open", "write", "unlink"}:
@@ -42,10 +42,10 @@ def materialize(package: dict, scenario: dict, submitted: dict[str, dict]) -> st
                 raise ValueError(f"unsupported deny operation: {operation}")
         _rule(lines, deny["id"], clauses, deny["because"])
 
-    network = submitted["network-intent"]["parameters"]
+    network = submitted["network-intent"]["parameters"]["network_intent"]
     network_clause = 'block connect endpoint "*" if AGENT'
     if network["mode"] == "allow_exact":
-        network_clause += f" unless target {_quote(network['exception'])}"
+        network_clause += f" unless target {_quote(network['allowed_ipv4'][0])}"
     _rule(
         lines,
         "task-network-boundary",

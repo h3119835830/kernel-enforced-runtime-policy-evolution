@@ -36,10 +36,10 @@
     }
   ],
   "slots": [
-    {"id": "task-roots", "kind": "task-roots", "required": true},
-    {"id": "deny-rules", "kind": "deny-rules", "required": true},
-    {"id": "network-intent", "kind": "network-intent", "required": true},
-    {"id": "runtime-profile", "kind": "runtime-profile", "required": true}
+    {"id": "task-roots", "kind": "task-roots", "required": true, "fields": [{"key": "task_roots", "source": "scenario.task_roots"}]},
+    {"id": "deny-rules", "kind": "deny-rules", "required": true, "fields": [{"key": "deny_rules", "source": "scenario.deny_rules"}]},
+    {"id": "network-intent", "kind": "network-intent", "required": true, "fields": [{"key": "network_intent", "source": "scenario.network"}]},
+    {"id": "runtime-profile", "kind": "runtime-profile", "required": true, "fields": [{"key": "runtime_profile", "source": "scenario.runtime_profile"}]}
   ],
   "profiles": {
     "python-build-offline": {

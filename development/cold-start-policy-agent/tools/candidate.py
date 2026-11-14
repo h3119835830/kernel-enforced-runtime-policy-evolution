@@ -31,32 +31,31 @@ class CandidateTool:
 
     def _validate(self, slot_id: str, parameters: dict) -> None:
         if slot_id == "task-roots":
-            if parameters != {"roots": self.scenario["task_roots"]}:
+            if parameters != {"task_roots": self.scenario["task_roots"]}:
                 raise ValueError("task roots must exactly match the trusted scenario registry")
             return
         if slot_id == "deny-rules":
-            if parameters != {"rules": self.scenario["deny_rules"]}:
+            if parameters != {"deny_rules": self.scenario["deny_rules"]}:
                 raise ValueError("deny rules must exactly match the evidence-bound scenario rules")
             return
         if slot_id == "network-intent":
-            if parameters == {"mode": "deny_all"}:
-                if self.scenario["network"]["mode"] != "deny_all":
-                    raise ValueError("deny_all is not the registered network mode")
+            if parameters != {"network_intent": self.scenario["network"]}:
+                raise ValueError("network intent must exactly match the trusted scenario")
+            intent = parameters["network_intent"]
+            if intent["mode"] == "deny_all":
                 return
-            if self.scenario["network"]["mode"] == "deny_all":
-                raise ValueError("network scenario requires deny_all")
-            if set(parameters) != {"mode", "exception"} or parameters["mode"] != "allow_exact":
-                raise ValueError("network intent requires deny_all or one exact exception")
+            if intent["mode"] != "allow_exact" or len(intent["allowed_ipv4"]) != 1:
+                raise ValueError("network intent requires deny_all or one exact IPv4 address")
             try:
-                parsed = ipaddress.ip_address(parameters["exception"])
+                parsed = ipaddress.ip_address(intent["allowed_ipv4"][0])
             except ValueError as error:
                 raise ValueError("network exception must be a numeric IPv4 address") from error
-            if parsed.version != 4 or parameters["exception"] not in self.scenario["network"]["allowed_ipv4"]:
+            if parsed.version != 4:
                 raise ValueError("network exception is not a registered IPv4 destination")
             return
         if slot_id == "runtime-profile":
-            profile_id = parameters.get("profile_id")
-            if parameters != {"profile_id": self.scenario["runtime_profile"]} or profile_id not in self.package["profiles"]:
+            profile_id = parameters.get("runtime_profile")
+            if parameters != {"runtime_profile": self.scenario["runtime_profile"]} or profile_id not in self.package["profiles"]:
                 raise ValueError("runtime profile is not server-owned or scenario registered")
             return
         raise ValueError(f"unsupported policy slot: {slot_id}")

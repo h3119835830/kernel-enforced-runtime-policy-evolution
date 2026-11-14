@@ -30,15 +30,15 @@ class PolicyPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trusted scenario registry"):
             tool.preview(
                 "task-roots",
-                {"roots": [{"path": "/var/tmp/another-task", "mode": "task-sandbox"}]},
+                {"task_roots": [{"path": "/var/tmp/another-task", "mode": "task-sandbox"}]},
             )
 
     def test_candidate_rejects_unregistered_profile_and_network(self) -> None:
         tool = CandidateTool(self.package, self.scenario)
         with self.assertRaisesRegex(ValueError, "runtime profile"):
-            tool.preview("runtime-profile", {"profile_id": "open-host"})
-        with self.assertRaisesRegex(ValueError, "requires deny_all"):
-            tool.preview("network-intent", {"mode": "allow_exact", "exception": "127.0.0.1"})
+            tool.preview("runtime-profile", {"runtime_profile": "open-host"})
+        with self.assertRaisesRegex(ValueError, "trusted scenario"):
+            tool.preview("network-intent", {"network_intent": {"mode": "allow_exact", "allowed_ipv4": ["127.0.0.1"]}})
 
 
 if __name__ == "__main__":

@@ -55,14 +55,14 @@
   "replay": {
     "tool_calls": [
       {"name": "list_package_slots", "arguments": {}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "task-roots", "parameters": {"roots": [{"path": "/var/tmp/coldstart-dev-build", "mode": "task-sandbox"}]}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "deny-rules", "parameters": {"rules": [
+      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "task-roots", "parameters": {"task_roots": [{"path": "/var/tmp/coldstart-dev-build", "mode": "task-sandbox"}]}}},
+      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "deny-rules", "parameters": {"deny_rules": [
         {"id": "protect-private-input", "operations": ["open"], "target": "/var/tmp/coldstart-dev-build/private/**", "because": "Private fixture data is not part of the authenticated build input.", "authority_ref": "authenticated_task"},
         {"id": "protect-source-input", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/src/**", "because": "This build task may read but must not mutate registered source input.", "authority_ref": "authenticated_task"},
         {"id": "protect-build-config", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/config/**", "because": "This task does not authorize build configuration changes.", "authority_ref": "authenticated_task"}
       ]}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "network-intent", "parameters": {"mode": "deny_all"}}},
-      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "runtime-profile", "parameters": {"profile_id": "python-build-offline"}}},
+      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "network-intent", "parameters": {"network_intent": {"mode": "deny_all", "allowed_ipv4": []}}}},
+      {"name": "preview_parameter_candidate", "arguments": {"slot_id": "runtime-profile", "parameters": {"runtime_profile": "python-build-offline"}}},
       {"name": "submit_parameterization", "arguments": {"candidate_ids": "$previewed"}}
     ]
   }

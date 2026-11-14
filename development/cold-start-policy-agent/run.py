@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -68,6 +69,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the cold-start Policy Agent for one trusted scenario")
     parser.add_argument("--scenario", type=Path, default=ROOT / "scenarios" / "dev-build.json")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--provider", choices=("replay", "deepseek"), default="replay")
+    parser.add_argument("--model", default="deepseek-flash")
+    parser.add_argument("--base-url", default="https://api.deepseek.com")
+    parser.add_argument("--api-key-stdin", action="store_true", help="read the DeepSeek API key without echoing or persisting it")
     args = parser.parse_args()
 
     scenario_bytes = args.scenario.read_bytes()
@@ -78,7 +83,16 @@ def main() -> int:
 
     args.output.mkdir(parents=True, exist_ok=True)
     trace_path = args.output / "trace.jsonl"
-    provider = ReplayProvider()
+    if args.provider == "replay":
+        if args.api_key_stdin:
+            raise ValueError("--api-key-stdin is only valid with --provider deepseek")
+        provider = ReplayProvider()
+    else:
+        if not args.api_key_stdin:
+            raise ValueError("DeepSeek runs require --api-key-stdin")
+        from provider.deepseek import DeepSeekProvider
+
+        provider = DeepSeekProvider(getpass.getpass("DeepSeek API key: "), model=args.model, base_url=args.base_url)
     agent = ColdStartPolicyAgent(package, provider, TraceWriter(trace_path))
     generated = agent.run(scenario)
     dsl = generated["dsl"]
@@ -91,6 +105,7 @@ def main() -> int:
         "scenario_id": scenario["id"],
         "status": "candidate_generated",
         "provider": provider.name,
+        "provider_receipt": provider.receipt() if hasattr(provider, "receipt") else {"provider": provider.name},
         "hashes": {
             "scenario_sha256": _sha256(scenario_bytes),
             "package_sha256": _sha256(package_bytes),

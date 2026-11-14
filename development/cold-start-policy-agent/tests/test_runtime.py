@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from policy_package.loader import load_package
+from provider.deepseek import DeepSeekProvider
 from provider.replay import ReplayProvider
 from runtime.agent import ColdStartPolicyAgent
 from runtime.trace import TraceWriter
@@ -52,6 +53,14 @@ class RuntimeTests(unittest.TestCase):
                 ColdStartPolicyAgent(
                     self.package, ReplayProvider(), TraceWriter(Path(raw) / "trace.jsonl")
                 ).run(broken)
+
+    def test_deepseek_provider_never_serializes_its_api_key(self) -> None:
+        secret = "synthetic-secret-never-persist"
+        provider = DeepSeekProvider(secret)
+        provider.start(self.scenario)
+        public = json.dumps({"messages": provider._messages([]), "receipt": provider.receipt()})
+        self.assertNotIn(secret, public)
+        self.assertNotIn("replay", public)
 
 
 if __name__ == "__main__":
