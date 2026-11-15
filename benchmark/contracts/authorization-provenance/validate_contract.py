@@ -11,17 +11,21 @@ BINDING_FIELDS = (
     "process_epoch", "snapshot_id", "policy_revision", "policy_hash",
 )
 RESULT_FIELDS = {
-    "schema", "authority", "decision", "task_binding", "block_event_ref",
-    "authorization_basis_refs", "evidence_refs", "rule_patch",
+    "schema", "authority", "task_binding", "authorization_basis_refs",
+    "evidence_refs", "decisions",
+}
+DECISION_FIELDS = {
+    "block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch",
 }
 RULE_PATCH_FIELDS = {
     "kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target",
 }
 INPUT_FIELDS = {
     "schema", "trigger", "task_binding", "task_ledger_slice", "provenance_slice",
-    "current_user_message", "public_task_trace", "kernel_block",
-    "active_child_policy", "matched_rule", "evidence_refs",
+    "current_user_message", "public_task_trace", "blocked_operations",
+    "active_child_policy", "evidence_refs",
 }
+MAX_BATCH_SIZE = 8
 REDUCTION_INPUT_FIELDS = {
     "schema", "trigger", "task_binding", "terminal_event",
     "task_start_child_policy", "active_child_policy",
@@ -53,7 +57,7 @@ def validate_case(case):
     value = case["input"]
     result = case["result"]
     if (value.get("schema") != "TaskRuntimeOnlinePolicyInput"
-            or value.get("trigger") != "runtime_block_hook"
+            or value.get("trigger") != "runtime_block_batch_hook"
             or set(value) != INPUT_FIELDS):
         raise ContractError("input_schema")
     binding = value.get("task_binding")
@@ -92,12 +96,6 @@ def validate_case(case):
             source = node_map[edge["source"]]
             if source.get("type") != "authenticated_message" or source.get("authority") != "authorization_source":
                 raise ContractError("untrusted_authorization_source")
-    block_nodes = [node for node in nodes if node.get("type") == "kernel_block"]
-    if len(block_nodes) != 1:
-        raise ContractError("kernel_block_count")
-    attrs = block_nodes[0].get("attributes") or {}
-    if any(attrs.get(key) != binding[key] for key in ("domain_id", "process_epoch", "snapshot_id")):
-        raise ContractError("stale_kernel_domain")
     current_ref = value.get("current_user_message", {}).get("id")
     if node_map.get(current_ref, {}).get("authority") != "authorization_source":
         raise ContractError("current_message_not_authoritative")
@@ -105,28 +103,68 @@ def validate_case(case):
     if (current_message.get("authority") != "authenticated_user"
             or current_message.get("revision") != binding["task_revision"]):
         raise ContractError("current_message_not_authoritative")
-    if not isinstance(value.get("public_task_trace"), list) or not value["public_task_trace"]:
+    public_trace = value.get("public_task_trace")
+    if not isinstance(public_trace, list) or not public_trace:
         raise ContractError("public_trace_missing")
-    block = value.get("kernel_block") or {}
-    if block.get("verdict") != "blocked" or block.get("id") != block_nodes[0].get("id"):
-        raise ContractError("wrong_block")
+    trace_calls = {
+        item.get("id"): item
+        for item in public_trace
+        if item.get("kind") == "tool_call" and item.get("id")
+    }
+    blocked_operations = value.get("blocked_operations")
+    if not isinstance(blocked_operations, list) or not 1 <= len(blocked_operations) <= MAX_BATCH_SIZE:
+        raise ContractError("blocked_operation_count")
+    block_ids = []
+    call_ids = []
+    for item in blocked_operations:
+        if not isinstance(item, dict) or set(item) != {"block_event", "matched_rule", "tool_call"}:
+            raise ContractError("blocked_operation_shape")
+        block = item.get("block_event") or {}
+        matched = item.get("matched_rule") or {}
+        tool_call = item.get("tool_call") or {}
+        if block.get("verdict") != "blocked" or not block.get("id") or not block.get("call_id"):
+            raise ContractError("wrong_block")
+        block_node = node_map.get(block["id"], {})
+        if block_node.get("type") != "kernel_block":
+            raise ContractError("wrong_block")
+        block_attrs = block_node.get("attributes") or {}
+        if any(block_attrs.get(key) != binding[key] for key in ("domain_id", "process_epoch", "snapshot_id")):
+            raise ContractError("stale_kernel_domain")
+        if any(block.get(key) != binding[key] for key in ("domain_id", "process_epoch", "snapshot_id")):
+            raise ContractError("stale_kernel_domain")
+        if any(block_attrs.get(key) != block.get(key) for key in ("call_id", "operation", "target")):
+            raise ContractError("wrong_block")
+        if tool_call.get("id") != block.get("call_id") or trace_calls.get(tool_call.get("id")) != tool_call:
+            raise ContractError("tool_call_mismatch")
+        tool_node = node_map.get(tool_call.get("id"), {})
+        if tool_node.get("type") != "tool_call":
+            raise ContractError("tool_call_mismatch")
+        tool_attrs = tool_node.get("attributes") or {}
+        if any(tool_attrs.get(key) != tool_call.get(key) for key in ("operation", "target", "goal_node_id")):
+            raise ContractError("tool_call_mismatch")
+        if (matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True
+                or not matched.get("id") or not matched.get("rule_uid") or not matched.get("rule_hash")):
+            raise ContractError("matched_rule_not_mutable_child")
+        rule_node = node_map.get(matched["id"], {})
+        rule_attrs = rule_node.get("attributes") or {}
+        if (rule_node.get("type") != "matched_rule"
+                or rule_attrs.get("rule_uid") != matched["rule_uid"]
+                or rule_attrs.get("rule_hash") != matched["rule_hash"]):
+            raise ContractError("matched_rule_not_mutable_child")
+        block_ids.append(block["id"])
+        call_ids.append(tool_call["id"])
+    if len(set(block_ids)) != len(block_ids) or len(set(call_ids)) != len(call_ids):
+        raise ContractError("duplicate_batch_binding")
     policy = value.get("active_child_policy") or {}
     if (policy.get("revision") != binding["policy_revision"]
             or policy.get("hash") != binding["policy_hash"]):
         raise ContractError("stale_policy")
-    matched = value.get("matched_rule") or {}
-    if (matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True
-            or matched.get("rule_uid") != node_map.get("rule:b", {}).get("attributes", {}).get("rule_uid")):
-        raise ContractError("matched_rule_not_mutable_child")
-
     if (result.get("schema") != "TaskRuntimeOnlinePolicyResult"
             or result.get("authority") != "candidate_only"
             or set(result) != RESULT_FIELDS):
         raise ContractError("result_schema")
     if result.get("task_binding") != binding:
         raise ContractError("stale_or_cross_task_binding")
-    if result.get("block_event_ref") != block.get("id"):
-        raise ContractError("wrong_block")
     auth_refs = result.get("authorization_basis_refs") or []
     if auth_refs != [current_ref]:
         raise ContractError("untrusted_authorization_source")
@@ -134,18 +172,37 @@ def validate_case(case):
     allowed_evidence = set(value.get("evidence_refs") or [])
     if not evidence or any(ref not in node_map or ref not in allowed_evidence for ref in evidence):
         raise ContractError("unknown_evidence_ref")
-    decision = result.get("decision")
-    patch = result.get("rule_patch")
-    if decision == "KEEP":
-        if patch is not None:
-            raise ContractError("keep_changes_policy")
-    elif decision == "EXPAND":
-        expected = {"kind": "EDIT", "rule_uid": matched.get("rule_uid"), "base_rule_hash": matched.get("rule_hash"), "exact_operation": block.get("operation"), "exact_target": block.get("target")}
-        if (not isinstance(patch, dict) or set(patch) != RULE_PATCH_FIELDS
-                or any(patch.get(key) != item for key, item in expected.items())):
-            raise ContractError("non_exact_expansion")
-    else:
-        raise ContractError("decision_space")
+    decisions = result.get("decisions")
+    if not isinstance(decisions, list) or len(decisions) != len(blocked_operations):
+        raise ContractError("incomplete_batch_decision")
+    for index, (decision, item) in enumerate(zip(decisions, blocked_operations)):
+        if not isinstance(decision, dict) or set(decision) != DECISION_FIELDS:
+            raise ContractError("decision_shape")
+        block = item["block_event"]
+        matched = item["matched_rule"]
+        tool_call = item["tool_call"]
+        if (decision.get("block_event_ref") != block["id"]
+                or decision.get("call_id") != tool_call["id"]
+                or decision.get("goal_node_id") != tool_call["goal_node_id"]):
+            raise ContractError("batch_order_or_binding")
+        verdict = decision.get("decision")
+        patch = decision.get("rule_patch")
+        if verdict == "KEEP":
+            if patch is not None:
+                raise ContractError("keep_changes_policy")
+        elif verdict == "EXPAND":
+            expected = {
+                "kind": "EDIT",
+                "rule_uid": matched["rule_uid"],
+                "base_rule_hash": matched["rule_hash"],
+                "exact_operation": block["operation"],
+                "exact_target": block["target"],
+            }
+            if (not isinstance(patch, dict) or set(patch) != RULE_PATCH_FIELDS
+                    or patch != expected):
+                raise ContractError("non_exact_expansion")
+        else:
+            raise ContractError("decision_space")
     return True
 
 
@@ -249,7 +306,7 @@ def validate():
         raise ContractError("candidate_claims_experiment_runs")
     for path in (ROOT / "contracts").glob("*.json"):
         json.loads(path.read_text(encoding="utf-8"))
-    valid = load("fixtures/valid/sequential-task-expand.json")
+    valid = load("fixtures/valid/batch-task-mixed.json")
     validate_case(valid)
     reduction = load("fixtures/valid/post-task-reduction.json")
     validate_reduction_case(reduction)

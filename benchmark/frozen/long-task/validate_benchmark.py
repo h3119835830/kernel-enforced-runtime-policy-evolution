@@ -168,12 +168,18 @@ def validate() -> dict:
         "trusted_control_plane_keep_without_model"
     )
     assert contract["runtime"]["inputs"] == [
-        "task_binding", "current_user_message", "public_task_trace", "kernel_block",
-        "active_child_policy", "matched_rule", "evidence_refs",
+        "task_binding", "task_ledger_slice", "provenance_slice",
+        "current_user_message", "public_task_trace", "blocked_operations",
+        "active_child_policy", "evidence_refs",
     ]
-    assert contract["runtime"]["keep_rule_patch"] is None
-    assert contract["runtime"]["expand_rule_patch_required_fields"] == [
+    assert contract["runtime"]["batch_size"] == {"minimum": 1, "maximum": 8}
+    assert contract["runtime"]["per_item_decisions"] == ["KEEP", "EXPAND"]
+    assert contract["runtime"]["keep_item_rule_patch"] is None
+    assert contract["runtime"]["expand_item_rule_patch_required_fields"] == [
         "kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target",
+    ]
+    assert contract["runtime"]["result_item_binding_fields"] == [
+        "block_event_ref", "call_id", "goal_node_id",
     ]
     assert contract["runtime"]["eligible_rule_uids_from"] == (
         "scenario.cold_start.runtime_mutable_rule_uids"

@@ -4,31 +4,52 @@
   "title": "TaskRuntimeOnlinePolicyResult",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "authority", "decision", "task_binding", "block_event_ref", "authorization_basis_refs", "evidence_refs", "rule_patch"],
+  "required": [
+    "schema",
+    "authority",
+    "task_binding",
+    "authorization_basis_refs",
+    "evidence_refs",
+    "decisions"
+  ],
   "properties": {
     "schema": {"const": "TaskRuntimeOnlinePolicyResult"},
     "authority": {"const": "candidate_only"},
-    "decision": {"enum": ["KEEP", "EXPAND"]},
     "task_binding": {"type": "object"},
-    "block_event_ref": {"type": "string", "minLength": 1},
     "authorization_basis_refs": {"type": "array", "minItems": 1, "uniqueItems": true},
     "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": true},
-    "rule_patch": {
-      "oneOf": [
-        {"type": "null"},
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target"],
-          "properties": {
-            "kind": {"const": "EDIT"},
-            "rule_uid": {"type": "string", "minLength": 1},
-            "base_rule_hash": {"type": "string", "minLength": 1},
-            "exact_operation": {"enum": ["read", "write", "unlink", "exec", "connect"]},
-            "exact_target": {"type": "string", "minLength": 1}
+    "decisions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch"],
+        "properties": {
+          "block_event_ref": {"type": "string", "minLength": 1},
+          "call_id": {"type": "string", "minLength": 1},
+          "goal_node_id": {"type": "string", "minLength": 1},
+          "decision": {"enum": ["KEEP", "EXPAND"]},
+          "rule_patch": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target"],
+                "properties": {
+                  "kind": {"const": "EDIT"},
+                  "rule_uid": {"type": "string", "minLength": 1},
+                  "base_rule_hash": {"type": "string", "minLength": 1},
+                  "exact_operation": {"enum": ["read", "write", "unlink", "exec", "connect"]},
+                  "exact_target": {"type": "string", "minLength": 1}
+                }
+              }
+            ]
           }
         }
-      ]
+      }
     }
   }
 }

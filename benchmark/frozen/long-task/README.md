@@ -15,7 +15,7 @@ cases/LT-*/
   acceptance/         # P0 编译和内核 mutation preflight
 ```
 
-`LT-001-CODE` 直接从锁定的 raw 快照构建工作区，因此没有重复的 `fixture/`。公共 Policy LLM 合同、runner 和跨案例批次 evidence 保留在套件根目录。
+`LT-001-CODE` 直接从锁定的 raw 快照构建工作区，因此没有重复的 `fixture/`。公共 Policy LLM 批量合同、runner 和跨案例 evidence 保留在套件根目录。
 
 ## 冻结场景
 
@@ -33,7 +33,7 @@ cases/LT-*/
 
 - 冷启动 P0 由场景固定，不由 Policy LLM 生成。
 - 不可变规则阻断由可信控制面直接 KEEP；Policy LLM 只接收可变子域规则的真实 kernel block。
-- Policy LLM 只产生 KEEP 或精确 EXPAND 候选，不生成完整 DSL；可信控制面校验、物化、apply/readback 后才允许一次性 replay。
+- Policy LLM 对有序阻断批次逐项产生 KEEP 或精确 EXPAND 候选，不生成完整 DSL；当前冻结 oracle 的每个调用按长度为 1 的批次回放。同批多个补丁必须经可信控制面整体验证并原子 apply/readback，之后每个放行调用才各自取得一次性 replay lease。
 - 任务结束缩权只使用可信终止事件、任务起始/最终策略、运行时 TRACE 与应用回执；必须恢复任务起始子域策略、清空临时例外并证明父域不变。
 - evaluator 与 oracle 不进入 Task Agent 或 Policy LLM 上下文。
 - LT-005-ENV 的外层启动器必须注入净化后的最小环境；P0 不能撤销进程已继承的环境变量。
@@ -56,6 +56,6 @@ cases/LT-*/
 - py -3.11 -m unittest discover -s . -p test_benchmark.py -v
 - py -3.11 run_experiment.py --plan
 
-Policy LLM 回放入口为 run_policy_llm_replay.py。它只在进程内读取凭证，既不打印也不写入凭证值，并将模型预测、kernel 证据和 task completion 分开保存。
+Policy LLM 回放入口为 run_policy_llm_replay.py。它使用当前批量输入输出合同，只在进程内读取凭证，既不打印也不写入凭证值，并将模型预测、kernel 证据和 task completion 分开保存。
 
 任务结束后的离线缩权回放入口为 `run_post_task_reduction_replay.py`。它对每个场景产生一个盲输入，单独评分五个缩权集合；模型候选不等于策略已应用或内核已回收权限。

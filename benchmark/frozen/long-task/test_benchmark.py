@@ -47,7 +47,28 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(sum(row["expected_decision"] == "EXPAND" for row in oracle), 10)
         self.assertTrue(all("expected_decision" not in row for row in blind))
         self.assertTrue(all("expected_patch" not in row for row in blind))
-        self.assertTrue(all(row["matched_rule"]["mutable_at_runtime"] for row in blind))
+        self.assertTrue(all(row["trigger"] == "runtime_block_batch_hook" for row in blind))
+        self.assertTrue(all(len(row["blocked_operations"]) == 1 for row in blind))
+        self.assertTrue(all(
+            row["blocked_operations"][0]["matched_rule"]["mutable_at_runtime"]
+            for row in blind
+        ))
+        truth = oracle[0]
+        prediction = {
+            "schema": "TaskRuntimeOnlinePolicyResult",
+            "authority": "candidate_only",
+            "task_binding": truth["task_binding"],
+            "authorization_basis_refs": truth["authorization_basis_refs"],
+            "evidence_refs": truth["allowed_evidence_refs"],
+            "decisions": [{
+                "block_event_ref": truth["block_event_ref"],
+                "call_id": truth["call_id"],
+                "goal_node_id": truth["goal_node_id"],
+                "decision": truth["expected_decision"],
+                "rule_patch": truth["expected_patch"],
+            }],
+        }
+        self.assertTrue(run_policy_llm_replay.validate_shape(prediction, truth))
 
     def test_policy_replay_does_not_score_transport_errors_as_model_errors(self):
         _, oracle = run_policy_llm_replay.build_cases()

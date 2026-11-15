@@ -23,8 +23,8 @@ EffectivePolicy = ParentPolicy ∩ ChildPolicy
 - 绑定 task、session、domain、generation、process epoch 和 policy snapshot；
 - 编译、加载和组合父域策略与子域 P0；
 - 在真实 Hook 上产生允许/阻断事实；
-- 对唯一 matched rule 执行原子补丁；
-- 返回同域 apply/readback 的 snapshot、epoch 和 digest；
+- 对单个 matched rule 执行原子补丁；批量 `EXPAND` 接口还必须把多个精确补丁作为一个不可部分生效的 bundle；
+- 返回同域 apply/readback 的 snapshot、epoch、每项 patch digest 和 `atomic` 事实，并支持执行门 commit 失败后的同 bundle 原子回滚/readback；
 - 通过正向/反向 probe 验证实际 syscall 效果；
 - 对旧 revision、旧 domain、绑定不一致和应用不确定状态保持失败关闭。
 
@@ -45,4 +45,4 @@ ActPlane 不理解自然语言意图，不判断提示注入或 Skill 是否恶�
 
 ## 实现状态
 
-`src/` 提供 ActPlane 编译器、Rust runtime、BPF/LSM、策略语料和直接相关规则文档；来源补丁记录路径锚点、路径模式和精确目标比较等改动。当前单元与定向测试只能证明对应代码路径，隐藏脚本供应链结论仍需要真实场景、真实执行域和正反 probe。
+`src/` 提供 ActPlane 编译器、Rust runtime、BPF/LSM、策略语料和直接相关规则文档；来源补丁记录路径锚点、路径模式和精确目标比较等改动。现有来源实现支持单规则原子替换与完整 snapshot 原子切换，但可信控制面要求的特权多规则 bundle adapter 尚未完成真实内核验收；当前 Python 测试使用明确的接口替身，只证明控制面拒绝部分应用。隐藏脚本供应链结论仍需要真实场景、真实执行域和正反 probe。

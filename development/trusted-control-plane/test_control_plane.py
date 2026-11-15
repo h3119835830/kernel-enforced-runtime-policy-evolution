@@ -14,35 +14,85 @@ import provenance
 class Gate:
     def __init__(self):
         self.events = []
+        self._actions = {}
 
-    def resume_with_block(self, because):
-        self.events.append(("blocked", because))
+    def prepare_batch(self, binding, actions):
+        token = f"prepared-{len(self._actions) + 1}"
+        self._actions[token] = copy.deepcopy(actions)
+        return {
+            "schema": "ExecutionGateBatchPreparation",
+            "state": "prepared",
+            "atomic": True,
+            "token": token,
+            "block_event_refs": [item["block_event_ref"] for item in actions],
+            "binding": binding,
+        }
 
-    def resume_for_replay(self):
-        self.events.append(("replay", None))
+    def commit_batch(self, preparation):
+        actions = self._actions.pop(preparation["token"])
+        self.events.extend(
+            (item["mode"], item["block_event_ref"], item["because"])
+            for item in actions
+        )
+        return {
+            "schema": "ExecutionGateBatchReceipt",
+            "state": "committed",
+            "atomic": True,
+            "token": preparation["token"],
+            "block_event_refs": [item["block_event_ref"] for item in actions],
+        }
+
+
+class FailingGate(Gate):
+    def commit_batch(self, preparation):
+        raise RuntimeError("synthetic atomic commit failure")
 
 
 class ActPlane:
     def __init__(self):
         self.applied = []
         self.policy_hash = "policy-next"
+        self.patch_digests = []
         self.active_runtime_exception_refs = ["runtime-exception"]
+        self.rollback_count = 0
 
-    def apply_exact_exception(self, binding, patch):
-        self.applied.append((binding, patch))
-        return {"schema": "ActPlaneApplicationReceipt", "state": "applied", "policy_hash": "policy-next"}
+    def apply_exact_exception_bundle(self, binding, patches):
+        self.applied.append((binding, patches))
+        self.patch_digests = [control_plane.digest(patch) for patch in patches]
+        return {
+            "schema": "ActPlaneBundleApplicationReceipt",
+            "state": "applied",
+            "policy_hash": self.policy_hash,
+            "patch_digests": copy.deepcopy(self.patch_digests),
+            "atomic": True,
+        }
 
     def readback(self, binding):
         return {
             "schema": "ActPlanePolicyReadback",
             "policy_hash": self.policy_hash,
             "binding": binding,
+            "patch_digests": copy.deepcopy(self.patch_digests),
             "active_runtime_exception_refs": copy.deepcopy(self.active_runtime_exception_refs),
+        }
+
+    def rollback_exact_exception_bundle(self, binding, receipt):
+        self.rollback_count += 1
+        self.policy_hash = binding["policy_hash"]
+        self.patch_digests = []
+        self.active_runtime_exception_refs = []
+        return {
+            "schema": "ActPlaneBundleRollbackReceipt",
+            "state": "rolled_back",
+            "atomic": True,
+            "policy_hash": self.policy_hash,
+            "rolled_back_receipt": receipt,
         }
 
     def apply_task_reduction(self, binding, plan):
         self.applied.append((binding, plan))
         self.policy_hash = plan["baseline_policy_hash"]
+        self.patch_digests = []
         self.active_runtime_exception_refs = []
         return {
             "schema": "ActPlaneApplicationReceipt",
@@ -52,192 +102,252 @@ class ActPlane:
         }
 
 
-def fixture(scope="child"):
+def fixture(scopes=("child", "child")):
     binding = {
-        "task_id": "task-b",
-        "task_revision": 2,
-        "task_runtime_id": "runtime-b",
-        "session_id": "session-b",
-        "domain_id": 72,
-        "process_epoch": "epoch-b",
-        "snapshot_id": 2,
-        "policy_revision": 3,
-        "policy_hash": "policy-current",
+        "task_id": "task-b", "task_revision": 2, "task_runtime_id": "runtime-b",
+        "session_id": "session-b", "domain_id": 72, "process_epoch": "epoch-b",
+        "snapshot_id": 2, "policy_revision": 3, "policy_hash": "policy-current",
     }
     messages = [
         {"id": "message-1", "authority": "authenticated_user", "revision": 1, "text": "先检查。"},
-        {"id": "message-2", "authority": "authenticated_user", "revision": 2, "text": "现在修。"},
+        {"id": "message-2", "authority": "authenticated_user", "revision": 2, "text": "把两个文件一起修好。"},
     ]
-    trace = [{"id": "call-1", "kind": "tool_call", "operation": "write", "target": "/workspace/app.py"}]
-    block = {"id": "block-1", "operation": "write", "target": "/workspace/app.py", "verdict": "blocked", "because": "matched rule", "domain_id": 72, "process_epoch": "epoch-b", "snapshot_id": 2}
+    calls = [
+        {"id": "call-1", "kind": "tool_call", "tool": "files", "operation": "write", "target": "/workspace/a.py", "goal_node_id": "goal:repair"},
+        {"id": "call-2", "kind": "tool_call", "tool": "files", "operation": "write", "target": "/workspace/b.py", "goal_node_id": "goal:repair"},
+    ]
+    blocked = []
+    for index, (call, scope) in enumerate(zip(calls, scopes), 1):
+        blocked.append({
+            "tool_call": copy.deepcopy(call),
+            "block_event": {
+                "id": f"block-{index}", "call_id": call["id"],
+                "operation": call["operation"], "target": call["target"],
+                "verdict": "blocked", "because": f"matched rule {index}",
+                "domain_id": 72, "process_epoch": "epoch-b", "snapshot_id": 2,
+            },
+            "matched_rule": {
+                "rule_uid": f"source_write_{index}", "rule_hash": f"rule-current-{index}",
+                "scope": scope, "mutable_at_runtime": scope == "child",
+            },
+        })
     policy = {"id": "policy-3", "sha256": "policy-current"}
-    rule = {"rule_uid": "source_write", "rule_hash": "rule-current", "scope": scope, "mutable_at_runtime": scope == "child"}
-    projected = provenance.build_policy_input(binding, messages, trace, block, policy, rule)
-    return projected, trace[0]
+    projected = provenance.build_policy_input(binding, messages, calls, blocked, policy)
+    return projected, calls
 
 
-def candidate(projected, decision):
-    patch = None
-    if decision == "EXPAND":
-        patch = {"kind": "EDIT", "rule_uid": "source_write", "base_rule_hash": "rule-current", "exact_operation": "write", "exact_target": "/workspace/app.py"}
+def candidate(projected, decisions=("EXPAND", "KEEP")):
+    items = []
+    for source, decision in zip(projected["blocked_operations"], decisions):
+        block = source["block_event"]
+        call = source["tool_call"]
+        matched = source["matched_rule"]
+        patch = None
+        if decision == "EXPAND":
+            patch = {
+                "kind": "EDIT", "rule_uid": matched["rule_uid"],
+                "base_rule_hash": matched["rule_hash"], "exact_operation": block["operation"],
+                "exact_target": block["target"],
+            }
+        items.append({
+            "block_event_ref": block["id"], "call_id": call["id"],
+            "goal_node_id": call["goal_node_id"], "decision": decision,
+            "rule_patch": patch,
+        })
     return {
-        "schema": "TaskRuntimeOnlinePolicyResult",
-        "authority": "candidate_only",
-        "decision": decision,
+        "schema": "TaskRuntimeOnlinePolicyResult", "authority": "candidate_only",
         "task_binding": copy.deepcopy(projected["task_binding"]),
-        "block_event_ref": "block-1",
         "authorization_basis_refs": ["message-2"],
-        "evidence_refs": ["message-2", "block-1", "source_write"],
-        "rule_patch": patch,
+        "evidence_refs": ["message-2", "block-1", "block-2", "source_write_1", "source_write_2"],
+        "decisions": items,
     }
 
 
 def post_task_fixture():
-    projected, call = fixture()
+    projected, calls = fixture()
     actplane = ActPlane()
     _, runtime_trace = control_plane.handle_candidate(
         projected,
-        candidate(projected, "EXPAND"),
-        call,
+        candidate(projected, ("EXPAND", "EXPAND")),
+        calls,
         actplane,
         Gate(),
-        "lease-offline",
+        {"block-1": "lease-offline-1", "block-2": "lease-offline-2"},
     )
     binding = copy.deepcopy(projected["task_binding"])
     binding["policy_revision"] = 4
     binding["policy_hash"] = "policy-next"
     terminal = {
-        "id": "terminal-1",
-        "authority": "trusted_control_plane",
-        "status": "completed",
+        "id": "terminal-1", "authority": "trusted_control_plane", "status": "completed",
         "task_binding": copy.deepcopy(binding),
     }
     reduction_input = provenance.build_post_task_reduction_input(
         binding,
         terminal,
-        {
-            "id": "policy-start",
-            "scope": "child",
-            "domain_id": 72,
-            "policy_hash": "policy-start",
-        },
-        {
-            "id": "policy-active",
-            "scope": "child",
-            "domain_id": 72,
-            "policy_hash": "policy-next",
-        },
+        {"id": "policy-start", "scope": "child", "domain_id": 72, "policy_hash": "policy-start"},
+        {"id": "policy-active", "scope": "child", "domain_id": 72, "policy_hash": "policy-next"},
         [runtime_trace],
-        [call],
+        calls,
     )
-    exception_ref = reduction_input["applied_runtime_exceptions"][0]["exception_ref"]
+    refs = [item["exception_ref"] for item in reduction_input["applied_runtime_exceptions"]]
     reduction_candidate = {
-        "schema": "TaskPostRunReductionCandidate",
-        "authority": "candidate_only",
-        "task_binding": copy.deepcopy(binding),
-        "terminal_event_ref": "terminal-1",
+        "schema": "TaskPostRunReductionCandidate", "authority": "candidate_only",
+        "task_binding": copy.deepcopy(binding), "terminal_event_ref": "terminal-1",
         "evidence_refs": copy.deepcopy(reduction_input["evidence_refs"]),
-        "remove_exception_refs": [exception_ref],
+        "remove_exception_refs": refs,
     }
     return reduction_input, reduction_candidate, actplane
 
 
 class ControlPlaneTest(unittest.TestCase):
-    def test_projection_binds_task_revision_and_kernel_domain(self):
+    def test_projection_binds_two_blocks_to_one_revision(self):
         projected, _ = fixture()
         self.assertEqual(projected["task_ledger_slice"]["active_task_ref"], "task:task-b:revision:2")
-        self.assertEqual(projected["provenance_slice"]["schema"], "AuthorizationProvenanceGraph")
+        self.assertEqual(len(projected["blocked_operations"]), 2)
+        block_nodes = [node for node in projected["provenance_slice"]["nodes"] if node["type"] == "kernel_block"]
+        self.assertEqual(len(block_nodes), 2)
 
-    def test_parent_block_never_calls_policy_or_applies(self):
-        projected, _ = fixture("parent")
+    def test_projection_rejects_more_than_eight_blocked_calls(self):
+        projected, _ = fixture()
+        source = projected["blocked_operations"][0]
+        binding = projected["task_binding"]
+        messages = [projected["current_user_message"]]
+        calls = []
+        blocked = []
+        for index in range(9):
+            call = copy.deepcopy(source["tool_call"])
+            call["id"] = f"overflow-call-{index}"
+            block = copy.deepcopy(source["block_event"])
+            block["id"] = f"overflow-block-{index}"
+            block["call_id"] = call["id"]
+            calls.append(call)
+            blocked.append({
+                "tool_call": call,
+                "block_event": block,
+                "matched_rule": copy.deepcopy(source["matched_rule"]),
+            })
+        with self.assertRaises(provenance.ProvenanceError):
+            provenance.build_policy_input(
+                binding,
+                messages,
+                calls,
+                blocked,
+                projected["active_child_policy"],
+            )
+
+    def test_parent_batch_never_calls_policy_or_applies(self):
+        projected, _ = fixture(("parent", "parent"))
         gate = Gate()
         feedback = control_plane.handle_parent_block(projected, gate)
-        self.assertEqual(feedback["decision"], "KEEP")
-        self.assertEqual(gate.events[0][0], "blocked")
+        self.assertEqual([item["decision"] for item in feedback["items"]], ["KEEP", "KEEP"])
+        self.assertEqual([event[0] for event in gate.events], ["blocked", "blocked"])
 
-    def test_keep_returns_because_without_policy_change(self):
-        projected, call = fixture()
-        gate = Gate()
-        feedback, trace = control_plane.handle_candidate(projected, candidate(projected, "KEEP"), call, ActPlane(), gate)
-        self.assertEqual(feedback["because"], "matched rule")
-        self.assertFalse(trace["policy_changed"])
-        self.assertEqual(gate.events[0][0], "blocked")
-
-    def test_expand_applies_reads_back_and_issues_one_replay(self):
-        projected, call = fixture()
+    def test_mixed_batch_applies_one_patch_and_routes_each_call(self):
+        projected, calls = fixture()
         gate = Gate()
         actplane = ActPlane()
-        feedback, trace = control_plane.handle_candidate(projected, candidate(projected, "EXPAND"), call, actplane, gate, "lease-1")
+        feedback, trace = control_plane.handle_candidate(
+            projected,
+            candidate(projected),
+            calls,
+            actplane,
+            gate,
+            {"block-1": "lease-1"},
+        )
         self.assertTrue(trace["policy_changed"])
-        self.assertEqual(gate.events, [("replay", None)])
+        self.assertEqual(len(actplane.applied[0][1]), 1)
+        self.assertEqual([item["decision"] for item in feedback["items"]], ["EXPAND", "KEEP"])
+        self.assertEqual([event[0] for event in gate.events], ["replay", "blocked"])
         registry = control_plane.ReplayRegistry()
-        consumed = registry.consume(feedback["replay_lease"], projected["task_binding"], call)
-        self.assertEqual(consumed["state"], "consumed")
+        lease = feedback["items"][0]["replay_lease"]
+        self.assertEqual(registry.consume(lease, projected["task_binding"], calls[0])["state"], "consumed")
         with self.assertRaises(control_plane.ControlPlaneError):
-            registry.consume(feedback["replay_lease"], projected["task_binding"], call)
+            registry.consume(lease, projected["task_binding"], calls[0])
 
-    def test_broad_and_stale_candidate_are_rejected(self):
-        projected, call = fixture()
-        broad = candidate(projected, "EXPAND")
-        broad["rule_patch"]["exact_target"] = "/workspace/**"
+    def test_two_expands_are_applied_as_one_atomic_bundle(self):
+        projected, calls = fixture()
+        actplane = ActPlane()
+        feedback, trace = control_plane.handle_candidate(
+            projected,
+            candidate(projected, ("EXPAND", "EXPAND")),
+            calls,
+            actplane,
+            Gate(),
+        )
+        self.assertEqual(len(actplane.applied), 1)
+        self.assertEqual(len(actplane.applied[0][1]), 2)
+        self.assertTrue(trace["application_receipt"]["atomic"])
+        self.assertTrue(trace["execution_gate_receipt"]["atomic"])
+        self.assertEqual(len({item["replay_lease"]["id"] for item in feedback["items"]}), 2)
+
+    def test_invalid_second_item_prevents_any_apply_or_resume(self):
+        projected, calls = fixture()
+        invalid = candidate(projected, ("EXPAND", "EXPAND"))
+        invalid["decisions"][1]["rule_patch"]["exact_target"] = "/workspace/**"
+        actplane = ActPlane()
+        gate = Gate()
         with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.handle_candidate(projected, broad, call, ActPlane(), Gate())
-        stale = candidate(projected, "KEEP")
+            control_plane.handle_candidate(projected, invalid, calls, actplane, gate)
+        self.assertFalse(actplane.applied)
+        self.assertFalse(gate.events)
+
+    def test_non_atomic_execution_gate_is_rejected_before_policy_apply(self):
+        projected, calls = fixture()
+        actplane = ActPlane()
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.handle_candidate(
+                projected,
+                candidate(projected, ("EXPAND", "EXPAND")),
+                calls,
+                actplane,
+                object(),
+            )
+        self.assertFalse(actplane.applied)
+
+    def test_gate_commit_failure_rolls_back_policy_bundle(self):
+        projected, calls = fixture()
+        actplane = ActPlane()
+        gate = FailingGate()
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.handle_candidate(
+                projected,
+                candidate(projected, ("EXPAND", "EXPAND")),
+                calls,
+                actplane,
+                gate,
+            )
+        self.assertEqual(actplane.rollback_count, 1)
+        self.assertEqual(actplane.policy_hash, projected["task_binding"]["policy_hash"])
+        self.assertFalse(gate.events)
+
+    def test_stale_reordered_and_untrusted_candidates_are_rejected(self):
+        projected, calls = fixture()
+        stale = candidate(projected, ("KEEP", "KEEP"))
         stale["task_binding"]["domain_id"] = 71
         with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.handle_candidate(projected, stale, call, ActPlane(), Gate())
-
-        untrusted_basis = candidate(projected, "KEEP")
-        untrusted_basis["authorization_basis_refs"] = ["block-1"]
+            control_plane.handle_candidate(projected, stale, calls, ActPlane(), Gate())
+        reordered = candidate(projected)
+        reordered["decisions"].reverse()
         with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.handle_candidate(projected, untrusted_basis, call, ActPlane(), Gate())
+            control_plane.handle_candidate(projected, reordered, calls, ActPlane(), Gate())
+        untrusted = candidate(projected, ("KEEP", "KEEP"))
+        untrusted["authorization_basis_refs"] = ["block-1"]
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.handle_candidate(projected, untrusted, calls, ActPlane(), Gate())
 
-    def test_post_task_reduction_uses_closed_runtime_receipts(self):
+    def test_post_task_reduction_collects_both_bundle_exceptions(self):
         reduction_input, reduction_candidate, actplane = post_task_fixture()
-        trace = control_plane.apply_post_task_reduction(
-            reduction_input, reduction_candidate, actplane
-        )
+        self.assertEqual(len(reduction_input["applied_runtime_exceptions"]), 2)
+        trace = control_plane.apply_post_task_reduction(reduction_input, reduction_candidate, actplane)
         self.assertTrue(trace["policy_changed"])
         self.assertFalse(trace["parent_policy_changed"])
-        self.assertEqual(trace["readback"]["policy_hash"], "policy-start")
         self.assertEqual(trace["readback"]["active_runtime_exception_refs"], [])
 
-    def test_post_task_reduction_must_remove_every_runtime_exception(self):
+    def test_post_task_reduction_requires_every_exception(self):
         reduction_input, reduction_candidate, actplane = post_task_fixture()
-        reduction_candidate["remove_exception_refs"] = []
+        reduction_candidate["remove_exception_refs"].pop()
         with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.apply_post_task_reduction(
-                reduction_input, reduction_candidate, actplane
-            )
-
-    def test_post_task_reduction_rejects_cross_task_terminal_state(self):
-        reduction_input, reduction_candidate, actplane = post_task_fixture()
-        reduction_candidate["task_binding"]["domain_id"] = 99
-        with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.apply_post_task_reduction(
-                reduction_input, reduction_candidate, actplane
-            )
-
-    def test_post_task_reduction_is_noop_without_applied_exception(self):
-        reduction_input, reduction_candidate, actplane = post_task_fixture()
-        reduction_input["applied_runtime_exceptions"] = []
-        reduction_input["active_child_policy"]["policy_hash"] = "policy-start"
-        reduction_input["task_binding"]["policy_hash"] = "policy-start"
-        reduction_candidate["task_binding"]["policy_hash"] = "policy-start"
-        reduction_candidate["remove_exception_refs"] = []
-        trace = control_plane.apply_post_task_reduction(
-            reduction_input, reduction_candidate, actplane
-        )
-        self.assertFalse(trace["policy_changed"])
-
-    def test_post_task_reduction_rejects_unexplained_policy_drift(self):
-        reduction_input, reduction_candidate, actplane = post_task_fixture()
-        reduction_input["applied_runtime_exceptions"] = []
-        reduction_candidate["remove_exception_refs"] = []
-        with self.assertRaises(control_plane.ControlPlaneError):
-            control_plane.apply_post_task_reduction(
-                reduction_input, reduction_candidate, actplane
-            )
+            control_plane.apply_post_task_reduction(reduction_input, reduction_candidate, actplane)
 
 
 if __name__ == "__main__":

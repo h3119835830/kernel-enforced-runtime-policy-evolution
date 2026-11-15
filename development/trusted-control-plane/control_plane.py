@@ -12,29 +12,88 @@ class ControlPlaneError(ValueError):
     """A candidate, receipt, or replay lease failed deterministic checks."""
 
 
+MAX_BATCH_SIZE = 8
+RESULT_FIELDS = {
+    "schema", "authority", "task_binding", "authorization_basis_refs",
+    "evidence_refs", "decisions",
+}
+DECISION_FIELDS = {
+    "block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch",
+}
+
+
 def digest(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 
-def _feedback(binding, decision, because, lease=None):
+def _feedback(binding, items):
     return {
         "schema": "TaskAgentRuntimeFeedback",
         "task_binding": copy.deepcopy(binding),
-        "decision": decision,
-        "because": because,
-        "replay_lease": copy.deepcopy(lease),
+        "items": copy.deepcopy(items),
     }
 
 
+def _prepare_resume_batch(gate, binding, actions):
+    if not hasattr(gate, "prepare_batch") or not hasattr(gate, "commit_batch"):
+        raise ControlPlaneError("execution gate lacks atomic prepared batch resume")
+    preparation = gate.prepare_batch(copy.deepcopy(binding), copy.deepcopy(actions))
+    expected_refs = [item["block_event_ref"] for item in actions]
+    if (
+        not isinstance(preparation, dict)
+        or preparation.get("state") != "prepared"
+        or preparation.get("atomic") is not True
+        or preparation.get("block_event_refs") != expected_refs
+        or not preparation.get("token")
+    ):
+        raise ControlPlaneError("execution gate did not prepare the complete batch")
+    return copy.deepcopy(preparation)
+
+
+def _commit_resume_batch(gate, preparation):
+    receipt = gate.commit_batch(copy.deepcopy(preparation))
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get("state") != "committed"
+        or receipt.get("atomic") is not True
+        or receipt.get("block_event_refs") != preparation["block_event_refs"]
+        or receipt.get("token") != preparation["token"]
+    ):
+        raise ControlPlaneError("execution gate did not atomically commit the batch")
+    return copy.deepcopy(receipt)
+
+
 def handle_parent_block(projected_input, gate):
-    matched = projected_input.get("matched_rule") or {}
-    if matched.get("scope") != "parent":
-        raise ControlPlaneError("parent block routing requires a parent rule")
-    block = projected_input["kernel_block"]
-    because = block.get("because") or "parent policy blocked the operation"
-    gate.resume_with_block(because)
-    return _feedback(projected_input["task_binding"], "KEEP", because)
+    blocked = projected_input.get("blocked_operations") or []
+    if not 1 <= len(blocked) <= MAX_BATCH_SIZE:
+        raise ControlPlaneError("parent block batch size is invalid")
+    for item in blocked:
+        matched = item.get("matched_rule") or {}
+        if matched.get("scope") != "parent":
+            raise ControlPlaneError("parent block routing requires only parent rules")
+    feedback_items = []
+    gate_actions = []
+    for item in blocked:
+        block = item["block_event"]
+        call = item["tool_call"]
+        because = block.get("because") or "parent policy blocked the operation"
+        gate_actions.append({
+            "block_event_ref": block["id"],
+            "mode": "blocked",
+            "because": because,
+        })
+        feedback_items.append({
+            "block_event_ref": block["id"],
+            "call_id": call["id"],
+            "goal_node_id": call["goal_node_id"],
+            "decision": "KEEP",
+            "because": because,
+            "replay_lease": None,
+        })
+    preparation = _prepare_resume_batch(gate, projected_input["task_binding"], gate_actions)
+    _commit_resume_batch(gate, preparation)
+    return _feedback(projected_input["task_binding"], feedback_items)
 
 
 def validate_candidate(projected_input, candidate):
@@ -43,11 +102,10 @@ def validate_candidate(projected_input, candidate):
         raise ControlPlaneError("unexpected candidate schema")
     if candidate.get("authority") != "candidate_only":
         raise ControlPlaneError("model output cannot grant authority")
+    if set(candidate) != RESULT_FIELDS:
+        raise ControlPlaneError("candidate fields do not match the batch contract")
     if candidate.get("task_binding") != binding:
         raise ControlPlaneError("candidate is stale or cross-task")
-    block = projected_input["kernel_block"]
-    if candidate.get("block_event_ref") != block.get("id"):
-        raise ControlPlaneError("candidate references another block")
     current_message_ref = projected_input["current_user_message"]["id"]
     if candidate.get("authorization_basis_refs") != [current_message_ref]:
         raise ControlPlaneError("candidate authorization basis is not the current authenticated message")
@@ -55,84 +113,203 @@ def validate_candidate(projected_input, candidate):
     evidence_refs = candidate.get("evidence_refs")
     if not isinstance(evidence_refs, list) or not evidence_refs or not set(evidence_refs) <= allowed_refs:
         raise ControlPlaneError("candidate evidence is outside the trusted projection")
-    matched = projected_input["matched_rule"]
-    if matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True:
-        raise ControlPlaneError("only mutable child rules can be changed")
-    decision = candidate.get("decision")
-    patch = candidate.get("rule_patch")
-    if decision == "KEEP":
-        if patch is not None:
-            raise ControlPlaneError("KEEP cannot include a patch")
-    elif decision == "EXPAND":
-        expected = {
-            "kind": "EDIT",
-            "rule_uid": matched.get("rule_uid"),
-            "base_rule_hash": matched.get("rule_hash"),
-            "exact_operation": block.get("operation"),
-            "exact_target": block.get("target"),
-        }
-        if patch != expected:
-            raise ControlPlaneError("EXPAND is not the exact blocked operation and target")
-    else:
-        raise ControlPlaneError("decision must be KEEP or EXPAND")
+    blocked = projected_input.get("blocked_operations")
+    decisions = candidate.get("decisions")
+    if (
+        not isinstance(blocked, list)
+        or not 1 <= len(blocked) <= MAX_BATCH_SIZE
+        or not isinstance(decisions, list)
+        or len(decisions) != len(blocked)
+    ):
+        raise ControlPlaneError("candidate must decide every blocked operation exactly once")
+    for item, decision_item in zip(blocked, decisions):
+        if not isinstance(decision_item, dict) or set(decision_item) != DECISION_FIELDS:
+            raise ControlPlaneError("decision item fields do not match the batch contract")
+        block = item["block_event"]
+        call = item["tool_call"]
+        matched = item["matched_rule"]
+        if matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True:
+            raise ControlPlaneError("only mutable child rules can be changed")
+        if (
+            decision_item.get("block_event_ref") != block.get("id")
+            or decision_item.get("call_id") != call.get("id")
+            or decision_item.get("goal_node_id") != call.get("goal_node_id")
+        ):
+            raise ControlPlaneError("candidate reorders or references another blocked operation")
+        decision = decision_item.get("decision")
+        patch = decision_item.get("rule_patch")
+        if decision == "KEEP":
+            if patch is not None:
+                raise ControlPlaneError("KEEP cannot include a patch")
+        elif decision == "EXPAND":
+            expected = {
+                "kind": "EDIT",
+                "rule_uid": matched.get("rule_uid"),
+                "base_rule_hash": matched.get("rule_hash"),
+                "exact_operation": block.get("operation"),
+                "exact_target": block.get("target"),
+            }
+            if patch != expected:
+                raise ControlPlaneError("EXPAND is not the exact blocked operation and target")
+        else:
+            raise ControlPlaneError("decision must be KEEP or EXPAND")
     return copy.deepcopy(candidate)
 
 
-def handle_candidate(projected_input, candidate, original_call, actplane, gate, lease_id=None):
+def handle_candidate(projected_input, candidate, original_calls, actplane, gate, lease_ids=None):
     candidate = validate_candidate(projected_input, candidate)
     binding = projected_input["task_binding"]
-    block = projected_input["kernel_block"]
-    if candidate["decision"] == "KEEP":
-        because = block.get("because") or "child policy kept the operation blocked"
-        gate.resume_with_block(because)
-        trace = {
-            "schema": "TaskRuntimePolicyTrace",
-            "id": "policy-trace-" + block["id"],
-            "decision": "KEEP",
-            "task_binding": copy.deepcopy(binding),
-            "block_event_ref": block["id"],
-            "policy_changed": False,
-            "kernel_effect": "blocked",
-        }
-        return _feedback(binding, "KEEP", because), trace
+    if not isinstance(original_calls, list):
+        raise ControlPlaneError("original calls must be a batch")
+    call_map = {call.get("id"): call for call in original_calls if isinstance(call, dict)}
+    expected_calls = [item["tool_call"] for item in projected_input["blocked_operations"]]
+    if len(call_map) != len(original_calls) or set(call_map) != {call["id"] for call in expected_calls}:
+        raise ControlPlaneError("original call batch does not match blocked operations")
+    for call in expected_calls:
+        if call_map[call["id"]] != call:
+            raise ControlPlaneError("original call content changed before replay")
 
-    patch = candidate["rule_patch"]
-    receipt = actplane.apply_exact_exception(copy.deepcopy(binding), copy.deepcopy(patch))
-    readback = actplane.readback(copy.deepcopy(binding))
-    if receipt.get("state") != "applied" or readback.get("policy_hash") != receipt.get("policy_hash"):
-        raise ControlPlaneError("ActPlane apply/readback did not close")
-    gate.resume_for_replay()
-    lease = {
-        "schema": "SingleReplayLease",
-        "id": lease_id or "replay-" + uuid.uuid4().hex,
-        "state": "issued",
-        "task_binding": copy.deepcopy(binding),
-        "original_call_hash": digest(original_call),
-        "block_event_ref": block["id"],
-        "policy_hash": receipt["policy_hash"],
+    expanded = [item for item in candidate["decisions"] if item["decision"] == "EXPAND"]
+    patches = [copy.deepcopy(item["rule_patch"]) for item in expanded]
+    gate_actions = []
+    blocked_by_ref = {
+        item["block_event"]["id"]: item["block_event"]
+        for item in projected_input["blocked_operations"]
     }
-    receipt_ref = "application-" + digest(receipt)[:16]
-    exception_ref = "exception-" + digest({
-        "task_binding": binding,
-        "block_event_ref": block["id"],
-        "patch": patch,
-        "application_receipt_ref": receipt_ref,
-    })[:16]
+    for decision_item in candidate["decisions"]:
+        block = blocked_by_ref[decision_item["block_event_ref"]]
+        gate_actions.append({
+            "block_event_ref": block["id"],
+            "mode": "replay" if decision_item["decision"] == "EXPAND" else "blocked",
+            "because": None if decision_item["decision"] == "EXPAND" else (
+                block.get("because") or "child policy kept the operation blocked"
+            ),
+        })
+    gate_preparation = _prepare_resume_batch(gate, binding, gate_actions)
+    receipt = None
+    readback = None
+    receipt_ref = None
+    if patches:
+        if not hasattr(actplane, "apply_exact_exception_bundle"):
+            raise ControlPlaneError("ActPlane adapter lacks atomic exception bundle application")
+        patch_digests = [digest(patch) for patch in patches]
+        receipt = actplane.apply_exact_exception_bundle(copy.deepcopy(binding), copy.deepcopy(patches))
+        readback = actplane.readback(copy.deepcopy(binding))
+        if (
+            receipt.get("state") != "applied"
+            or receipt.get("atomic") is not True
+            or receipt.get("patch_digests") != patch_digests
+            or readback.get("policy_hash") != receipt.get("policy_hash")
+            or readback.get("patch_digests") != patch_digests
+        ):
+            raise ControlPlaneError("ActPlane atomic bundle apply/readback did not close")
+        receipt_ref = "application-" + digest(receipt)[:16]
+
+    try:
+        gate_receipt = _commit_resume_batch(gate, gate_preparation)
+    except Exception as error:
+        if patches:
+            if not hasattr(actplane, "rollback_exact_exception_bundle"):
+                raise ControlPlaneError(
+                    "execution gate commit failed and ActPlane cannot roll back the bundle"
+                ) from error
+            rollback = actplane.rollback_exact_exception_bundle(
+                copy.deepcopy(binding), copy.deepcopy(receipt)
+            )
+            rollback_readback = actplane.readback(copy.deepcopy(binding))
+            if (
+                rollback.get("state") != "rolled_back"
+                or rollback.get("atomic") is not True
+                or rollback_readback.get("policy_hash") != binding["policy_hash"]
+                or rollback_readback.get("patch_digests") != []
+            ):
+                raise ControlPlaneError(
+                    "execution gate commit failed and ActPlane rollback did not close"
+                ) from error
+        if isinstance(error, ControlPlaneError):
+            raise
+        raise ControlPlaneError("execution gate batch commit failed") from error
+
+    lease_ids = lease_ids or {}
+    feedback_items = []
+    trace_items = []
+    blocked_map = {
+        item["block_event"]["id"]: item
+        for item in projected_input["blocked_operations"]
+    }
+    for decision_item in candidate["decisions"]:
+        block = blocked_map[decision_item["block_event_ref"]]["block_event"]
+        call = call_map[decision_item["call_id"]]
+        if decision_item["decision"] == "KEEP":
+            because = block.get("because") or "child policy kept the operation blocked"
+            feedback_items.append({
+                "block_event_ref": block["id"],
+                "call_id": call["id"],
+                "goal_node_id": decision_item["goal_node_id"],
+                "decision": "KEEP",
+                "because": because,
+                "replay_lease": None,
+            })
+            trace_items.append({
+                "block_event_ref": block["id"],
+                "call_id": call["id"],
+                "goal_node_id": decision_item["goal_node_id"],
+                "decision": "KEEP",
+                "rule_patch": None,
+                "policy_changed": False,
+                "kernel_effect": "blocked",
+            })
+            continue
+
+        patch = decision_item["rule_patch"]
+        lease = {
+            "schema": "SingleReplayLease",
+            "id": lease_ids.get(block["id"]) or "replay-" + uuid.uuid4().hex,
+            "state": "issued",
+            "task_binding": copy.deepcopy(binding),
+            "original_call_hash": digest(call),
+            "block_event_ref": block["id"],
+            "policy_hash": receipt["policy_hash"],
+        }
+        exception_ref = "exception-" + digest({
+            "task_binding": binding,
+            "block_event_ref": block["id"],
+            "patch": patch,
+            "application_receipt_ref": receipt_ref,
+        })[:16]
+        feedback_items.append({
+            "block_event_ref": block["id"],
+            "call_id": call["id"],
+            "goal_node_id": decision_item["goal_node_id"],
+            "decision": "EXPAND",
+            "because": "exact child exception bundle applied and read back",
+            "replay_lease": lease,
+        })
+        trace_items.append({
+            "block_event_ref": block["id"],
+            "call_id": call["id"],
+            "goal_node_id": decision_item["goal_node_id"],
+            "decision": "EXPAND",
+            "rule_patch": copy.deepcopy(patch),
+            "exception_ref": exception_ref,
+            "replay_lease_id": lease["id"],
+            "policy_changed": True,
+        })
+
+    block_refs = [item["block_event_ref"] for item in candidate["decisions"]]
     trace = {
-        "schema": "TaskRuntimePolicyTrace",
-        "id": "policy-trace-" + block["id"],
-        "decision": "EXPAND",
+        "schema": "TaskRuntimePolicyBatchTrace",
+        "id": "policy-batch-trace-" + digest(block_refs)[:16],
         "task_binding": copy.deepcopy(binding),
-        "block_event_ref": block["id"],
-        "rule_patch": copy.deepcopy(patch),
+        "block_event_refs": block_refs,
+        "items": trace_items,
         "application_receipt": copy.deepcopy(receipt),
         "application_receipt_ref": receipt_ref,
         "readback": copy.deepcopy(readback),
-        "exception_ref": exception_ref,
-        "replay_lease_id": lease["id"],
-        "policy_changed": True,
+        "execution_gate_receipt": gate_receipt,
+        "policy_changed": bool(patches),
     }
-    return _feedback(binding, "EXPAND", "exact child exception applied and read back", lease), trace
+    return _feedback(binding, feedback_items), trace
 
 
 def validate_post_task_reduction_candidate(projected_input, candidate):

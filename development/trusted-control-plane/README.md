@@ -4,19 +4,21 @@
 
 ## 在线路径
 
-1. kernel rule 命中后，执行门先挂起对应调用；
-2. 父域命中保持阻断，返回真实 `because`，不调用模型；
-3. 可编辑子域命中才构建 task ledger 与授权溯源投影；
-4. `KEEP` 不改策略，恢复调用并向 Task Agent 返回阻断原因；
-5. `EXPAND` 必须精确绑定唯一 rule、operation 和 target；
-6. ActPlane apply/readback 闭合后恢复调用，并签发只允许原调用重放一次的 lease。
+1. kernel rule 命中后，执行门分别挂起原调用，并把同一提示词触发的 1–8 个阻断组成有序批次；
+2. 批次含父域或不可变规则时，由控制面逐项确定性 `KEEP`，返回真实 `because`，不调用模型；
+3. 全部为可编辑子域规则时，构建 task ledger 与授权溯源投影；
+4. 候选必须完整、同序、无重复地覆盖整批 block、call 与 goal，任一项无效则整批失败关闭；
+5. `KEEP` 项不改策略；`EXPAND` 项必须精确绑定唯一 rule、operation 和 target；
+6. 同批多个补丁必须作为一个 ActPlane 原子 bundle 完成 apply/readback，禁止部分生效；
+7. 执行门先 prepare 整批状态转换，策略闭合后再原子 commit，不能逐项提交造成部分恢复；commit 失败时控制面原子回滚刚应用的策略 bundle 并 readback；
+8. `KEEP` 返回阻断原因，每个 `EXPAND` 原调用分别取得只可消费一次的 replay lease。
 
 [`provenance.py`](provenance.py) 负责权威投影，[`control_plane.py`](control_plane.py) 负责确定性校验、应用门控、TRACE 和 replay lease。日志只保存公开结构化证据，不保存凭证、真实环境变量值、敏感正文或模型私有推理。
 
 ## 离线缩权路径
 
 1. 只接受可信控制面绑定当前 task/domain/process epoch 的终止事件；
-2. 从运行时 TRACE 中提取完成 apply/readback 的子域临时例外，`KEEP` 和未应用候选不进入集合；
+2. 从运行时批次 TRACE 中逐项提取完成原子 apply/readback 的子域临时例外，`KEEP` 和未应用候选不进入集合；
 3. Policy LLM 只返回 `remove_exception_refs` 候选，不能生成规则正文；
 4. 控制面要求任务结束时收回全部仍有效的任务内例外，恢复任务起始子域策略；
 5. apply/readback 必须证明临时例外集合为空且父域没有变化，否则缩权不闭合。

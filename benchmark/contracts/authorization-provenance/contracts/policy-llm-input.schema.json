@@ -12,22 +12,43 @@
     "provenance_slice",
     "current_user_message",
     "public_task_trace",
-    "kernel_block",
+    "blocked_operations",
     "active_child_policy",
-    "matched_rule",
     "evidence_refs"
   ],
   "properties": {
     "schema": {"const": "TaskRuntimeOnlinePolicyInput"},
-    "trigger": {"const": "runtime_block_hook"},
+    "trigger": {"const": "runtime_block_batch_hook"},
     "task_binding": {"type": "object"},
-    "task_ledger_slice": {"$ref": "task-ledger.schema.json"},
-    "provenance_slice": {"$ref": "authorization-provenance-graph.schema.json"},
+    "task_ledger_slice": {"type": "object"},
+    "provenance_slice": {"type": "object"},
     "current_user_message": {"type": "object"},
-    "public_task_trace": {"type": "array", "minItems": 1},
-    "kernel_block": {"type": "object"},
+    "public_task_trace": {"type": "array"},
+    "blocked_operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["block_event", "matched_rule", "tool_call"],
+        "properties": {
+          "block_event": {
+            "type": "object",
+            "required": ["id", "call_id", "operation", "target", "verdict", "domain_id", "process_epoch", "snapshot_id"]
+          },
+          "matched_rule": {
+            "type": "object",
+            "required": ["rule_uid", "rule_hash", "scope", "mutable_at_runtime"]
+          },
+          "tool_call": {
+            "type": "object",
+            "required": ["id", "kind", "operation", "target", "goal_node_id"]
+          }
+        }
+      }
+    },
     "active_child_policy": {"type": "object"},
-    "matched_rule": {"type": "object"},
     "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": true}
   }
 }

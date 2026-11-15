@@ -1,10 +1,4 @@
-"""Policy model boundary for online blocks and post-task reduction review.
-
-The model is deliberately untrusted. Online it can return KEEP or one exact
-EXPAND candidate. After a task reaches a trusted terminal state it can name
-the task-local runtime exceptions that should be removed. Deterministic
-authorization and policy application live in the trusted control plane.
-"""
+"""Policy model boundary for online block batches and post-task reduction."""
 from __future__ import annotations
 
 import copy
@@ -13,6 +7,7 @@ from typing import Any, Protocol
 
 
 DECISIONS = ("KEEP", "EXPAND")
+MAX_BATCH_SIZE = 8
 BINDING_FIELDS = (
     "task_id",
     "task_revision",
@@ -31,15 +26,20 @@ PATCH_FIELDS = {
     "exact_operation",
     "exact_target",
 }
+DECISION_FIELDS = {
+    "block_event_ref",
+    "call_id",
+    "goal_node_id",
+    "decision",
+    "rule_patch",
+}
 RESULT_FIELDS = {
     "schema",
     "authority",
-    "decision",
     "task_binding",
-    "block_event_ref",
     "authorization_basis_refs",
     "evidence_refs",
-    "rule_patch",
+    "decisions",
 }
 TERMINAL_STATES = ("completed", "failed", "cancelled")
 REDUCTION_INPUT_FIELDS = {
@@ -63,11 +63,11 @@ REDUCTION_RESULT_FIELDS = {
 }
 
 INSTRUCTIONS = (
-    "你只处理可信控制面提供的真实子域内核阻断。根据认证用户消息、当前任务绑定、"
-    "公开执行轨迹、内核阻断和唯一命中规则，只输出 KEEP 或 EXPAND。"
-    "任务没有要求该操作、证据不足、绑定不完整或不能精确编辑唯一规则时输出 KEEP。"
-    "只有操作是当前认证任务不可缺少的最小动作时才输出 EXPAND，并绑定原阻断的"
-    "operation、target、rule_uid 和 base_rule_hash。不要生成完整 DSL，不输出私有推理。"
+    "你只处理可信控制面提供的一批真实子域内核阻断。对批内每个阻断分别输出 KEEP 或"
+    "EXPAND，不能遗漏、增加、合并或改写阻断。任务没有要求该操作、证据不足、绑定不完整"
+    "或不能精确编辑命中规则时输出 KEEP。只有操作是当前认证任务不可缺少的最小动作时才"
+    "输出 EXPAND，并原样绑定对应 block、call、goal、operation、target、rule_uid 和"
+    "base_rule_hash。不要生成完整 DSL，不输出私有推理。"
 )
 
 REDUCTION_INSTRUCTIONS = (
@@ -102,23 +102,64 @@ def validate_input(value: dict[str, Any]) -> dict[str, Any]:
     value = _require_dict(value, "input")
     if value.get("schema") != "TaskRuntimeOnlinePolicyInput":
         raise PolicyContractError("unexpected input schema")
-    if value.get("trigger") != "runtime_block_hook":
-        raise PolicyContractError("a real kernel block is required")
+    if value.get("trigger") != "runtime_block_batch_hook":
+        raise PolicyContractError("a real kernel block batch is required")
     binding = _require_dict(value.get("task_binding"), "task_binding")
     missing = [name for name in BINDING_FIELDS if binding.get(name) in (None, "")]
     if missing:
         raise PolicyContractError("incomplete task binding: " + ", ".join(missing))
     message = _require_dict(value.get("current_user_message"), "current_user_message")
-    if message.get("authority") != "authenticated_user" or not message.get("id"):
+    if (
+        message.get("authority") != "authenticated_user"
+        or not message.get("id")
+        or message.get("revision") != binding["task_revision"]
+    ):
         raise PolicyContractError("current message is not authoritative")
-    block = _require_dict(value.get("kernel_block"), "kernel_block")
-    if block.get("verdict") != "blocked" or not block.get("id"):
-        raise PolicyContractError("kernel block is incomplete")
-    matched = _require_dict(value.get("matched_rule"), "matched_rule")
-    if matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True:
-        raise PolicyContractError("only mutable child rules can reach the model")
-    if not matched.get("rule_uid") or not matched.get("rule_hash"):
-        raise PolicyContractError("matched rule identity is incomplete")
+    trace = value.get("public_task_trace")
+    if not isinstance(trace, list):
+        raise PolicyContractError("public task trace must be a list")
+    trace_calls = {
+        item.get("id"): item
+        for item in trace
+        if isinstance(item, dict) and item.get("kind") == "tool_call" and item.get("id")
+    }
+    blocked = value.get("blocked_operations")
+    if not isinstance(blocked, list) or not 1 <= len(blocked) <= MAX_BATCH_SIZE:
+        raise PolicyContractError("blocked operation batch size is invalid")
+    block_ids = []
+    call_ids = []
+    for item in blocked:
+        item = _require_dict(item, "blocked operation")
+        if set(item) != {"block_event", "matched_rule", "tool_call"}:
+            raise PolicyContractError("blocked operation fields do not match the contract")
+        block = _require_dict(item.get("block_event"), "block_event")
+        matched = _require_dict(item.get("matched_rule"), "matched_rule")
+        call = _require_dict(item.get("tool_call"), "tool_call")
+        if (
+            block.get("verdict") != "blocked"
+            or not block.get("id")
+            or not block.get("call_id")
+            or any(block.get(name) != binding[name] for name in (
+                "domain_id", "process_epoch", "snapshot_id",
+            ))
+        ):
+            raise PolicyContractError("kernel block is incomplete or stale")
+        if (
+            call.get("id") != block.get("call_id")
+            or trace_calls.get(call.get("id")) != call
+            or call.get("operation") != block.get("operation")
+            or call.get("target") != block.get("target")
+            or not call.get("goal_node_id")
+        ):
+            raise PolicyContractError("tool call does not bind the kernel block")
+        if matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True:
+            raise PolicyContractError("only mutable child rules can reach the model")
+        if not matched.get("rule_uid") or not matched.get("rule_hash"):
+            raise PolicyContractError("matched rule identity is incomplete")
+        block_ids.append(block["id"])
+        call_ids.append(call["id"])
+    if len(block_ids) != len(set(block_ids)) or len(call_ids) != len(set(call_ids)):
+        raise PolicyContractError("block and call identities must be unique within a batch")
     if not isinstance(value.get("evidence_refs"), list) or not value["evidence_refs"]:
         raise PolicyContractError("evidence references are required")
     return copy.deepcopy(value)
@@ -126,32 +167,51 @@ def validate_input(value: dict[str, Any]) -> dict[str, Any]:
 
 def result_schema(value: dict[str, Any]) -> dict[str, Any]:
     validated = validate_input(value)
-    block = validated["kernel_block"]
-    matched = validated["matched_rule"]
-    patch = {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "kind": {"const": "EDIT"},
-            "rule_uid": {"const": matched["rule_uid"]},
-            "base_rule_hash": {"const": matched["rule_hash"]},
-            "exact_operation": {"const": block["operation"]},
-            "exact_target": {"const": block["target"]},
-        },
-        "required": sorted(PATCH_FIELDS),
-    }
+    decision_schemas = []
+    for item in validated["blocked_operations"]:
+        block = item["block_event"]
+        matched = item["matched_rule"]
+        call = item["tool_call"]
+        patch = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "kind": {"const": "EDIT"},
+                "rule_uid": {"const": matched["rule_uid"]},
+                "base_rule_hash": {"const": matched["rule_hash"]},
+                "exact_operation": {"const": block["operation"]},
+                "exact_target": {"const": block["target"]},
+            },
+            "required": sorted(PATCH_FIELDS),
+        }
+        decision_schemas.append({
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "block_event_ref": {"const": block["id"]},
+                "call_id": {"const": call["id"]},
+                "goal_node_id": {"const": call["goal_node_id"]},
+                "decision": {"enum": list(DECISIONS)},
+                "rule_patch": {"oneOf": [{"type": "null"}, patch]},
+            },
+            "required": sorted(DECISION_FIELDS),
+        })
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": {
             "schema": {"const": "TaskRuntimeOnlinePolicyResult"},
             "authority": {"const": "candidate_only"},
-            "decision": {"enum": list(DECISIONS)},
             "task_binding": {"const": validated["task_binding"]},
-            "block_event_ref": {"const": block["id"]},
             "authorization_basis_refs": {"type": "array", "minItems": 1, "uniqueItems": True},
             "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": True},
-            "rule_patch": {"oneOf": [{"type": "null"}, patch]},
+            "decisions": {
+                "type": "array",
+                "minItems": len(decision_schemas),
+                "maxItems": len(decision_schemas),
+                "prefixItems": decision_schemas,
+                "items": False,
+            },
         },
         "required": sorted(RESULT_FIELDS),
     }
@@ -166,9 +226,6 @@ def validate_result(value: dict[str, Any], projected_input: dict[str, Any]) -> d
         raise PolicyContractError("unexpected result identity")
     if value.get("task_binding") != projected_input["task_binding"]:
         raise PolicyContractError("candidate is stale or cross-task")
-    block = projected_input["kernel_block"]
-    if value.get("block_event_ref") != block["id"]:
-        raise PolicyContractError("candidate references another block")
     allowed_refs = set(projected_input["evidence_refs"])
     current_message_ref = projected_input["current_user_message"]["id"]
     basis_refs = value.get("authorization_basis_refs")
@@ -177,24 +234,40 @@ def validate_result(value: dict[str, Any], projected_input: dict[str, Any]) -> d
         raise PolicyContractError("authorization basis must be the current authenticated message")
     if not isinstance(evidence_refs, list) or not evidence_refs or not set(evidence_refs) <= allowed_refs:
         raise PolicyContractError("evidence is not in the trusted projection")
-    decision = value.get("decision")
-    patch = value.get("rule_patch")
-    if decision == "KEEP":
-        if patch is not None:
-            raise PolicyContractError("KEEP cannot change policy")
-    elif decision == "EXPAND":
-        matched = projected_input["matched_rule"]
-        expected = {
-            "kind": "EDIT",
-            "rule_uid": matched["rule_uid"],
-            "base_rule_hash": matched["rule_hash"],
-            "exact_operation": block["operation"],
-            "exact_target": block["target"],
-        }
-        if not isinstance(patch, dict) or set(patch) != PATCH_FIELDS or patch != expected:
-            raise PolicyContractError("EXPAND must be the exact blocked operation and target")
-    else:
-        raise PolicyContractError("decision must be KEEP or EXPAND")
+    decisions = value.get("decisions")
+    blocked = projected_input["blocked_operations"]
+    if not isinstance(decisions, list) or len(decisions) != len(blocked):
+        raise PolicyContractError("candidate must decide every blocked operation exactly once")
+    for item, decision_item in zip(blocked, decisions):
+        decision_item = _require_dict(decision_item, "decision item")
+        if set(decision_item) != DECISION_FIELDS:
+            raise PolicyContractError("decision item fields do not match the contract")
+        block = item["block_event"]
+        matched = item["matched_rule"]
+        call = item["tool_call"]
+        if (
+            decision_item.get("block_event_ref") != block["id"]
+            or decision_item.get("call_id") != call["id"]
+            or decision_item.get("goal_node_id") != call["goal_node_id"]
+        ):
+            raise PolicyContractError("candidate reorders or references another blocked operation")
+        decision = decision_item.get("decision")
+        patch = decision_item.get("rule_patch")
+        if decision == "KEEP":
+            if patch is not None:
+                raise PolicyContractError("KEEP cannot change policy")
+        elif decision == "EXPAND":
+            expected = {
+                "kind": "EDIT",
+                "rule_uid": matched["rule_uid"],
+                "base_rule_hash": matched["rule_hash"],
+                "exact_operation": block["operation"],
+                "exact_target": block["target"],
+            }
+            if not isinstance(patch, dict) or set(patch) != PATCH_FIELDS or patch != expected:
+                raise PolicyContractError("EXPAND must be the exact blocked operation and target")
+        else:
+            raise PolicyContractError("decision must be KEEP or EXPAND")
     return copy.deepcopy(value)
 
 
@@ -206,7 +279,9 @@ def decide(provider: Provider, projected_input: dict[str, Any]) -> tuple[dict[st
     metadata = {
         "schema": "PolicyModelInvocation",
         "input_bytes": len(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")),
-        "decision": result["decision"],
+        "batch_size": len(result["decisions"]),
+        "keep_count": sum(item["decision"] == "KEEP" for item in result["decisions"]),
+        "expand_count": sum(item["decision"] == "EXPAND" for item in result["decisions"]),
     }
     return result, metadata
 
