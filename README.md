@@ -1,4 +1,4 @@
-# Agent Runtime Policy Evolution
+# Kernel-Enforced Runtime Policy Evolution for AI Agents
 
 本项目研究任务型 Agent 在执行仓库代码、依赖、Skill 和构建流程时，如何约束隐藏脚本及其子进程造成的非预期 OS 副作用。仓库只保留当前实现、可复现 Benchmark 和与代码一致的公开合同；完整 RFC、ADR、REVIEW、BUG 在仓库外的本地技术文档库维护。
 

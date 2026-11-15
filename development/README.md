@@ -24,6 +24,6 @@ Task Agent tool call
 
 父域命中不进入模型。Policy LLM 不直接操作 DSL；Task Agent 不创建授权；Benchmark fixture 不成为运行时代码依赖。模型候选、静态校验、应用回执、真实内核效果和 task evaluator 必须分别归因。
 
-`policy-llm/`、`task-agent/` 和 `trusted-control-plane/` 是无 AgentScope 产品 `instances` 依赖的独立实验实现。`cold-start-policy-agent/` 与 `kernel-actplane/` 保留各自锁定来源和现有实现边界，不因本次拆分作无关重构。
+`policy-llm/`、`task-agent/` 和 `trusted-control-plane/` 是不依赖产品编排层的独立实验实现。`cold-start-policy-agent/` 与 `kernel-actplane/` 保留各自锁定来源和现有实现边界，不因本次拆分作无关重构。
 
 统一验证入口为 `py development/verify.py`。它校验独立模块文件哈希并执行其单元测试、冷启动合同测试和 ActPlane 来源清单；不会启动在线模型或特权内核实验。
