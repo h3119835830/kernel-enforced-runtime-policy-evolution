@@ -41,8 +41,33 @@
     ],
     "eligible_rule_uids_from": "scenario.cold_start.runtime_mutable_rule_uids"
   },
+  "post_task_reduction": {
+    "input_schema": "TaskPostRunReductionInput",
+    "trigger": "task_terminal",
+    "inputs": [
+      "task_binding",
+      "terminal_event",
+      "task_start_child_policy",
+      "active_child_policy",
+      "applied_runtime_exceptions",
+      "public_task_trace",
+      "evidence_refs"
+    ],
+    "candidate_schema": "TaskPostRunReductionCandidate",
+    "candidate_authority": "candidate_only",
+    "candidate_payload": "remove_exception_refs",
+    "constraints": [
+      "trusted_terminal_event_required",
+      "applied_child_exception_receipts_only",
+      "no_parent_policy_change",
+      "no_authorization_inheritance",
+      "no_full_dsl_generation",
+      "no_private_reasoning"
+    ],
+    "trusted_application": "restore_task_start_child_policy_then_readback",
+    "expected_end_state": "zero_active_runtime_exceptions"
+  },
   "out_of_scope": [
-    "cold_start_policy_generation",
-    "task_lifecycle_reclaim"
+    "cold_start_policy_generation"
   ]
 }

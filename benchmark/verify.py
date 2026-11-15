@@ -84,7 +84,7 @@ def verify_repository_hygiene() -> dict:
     private_patterns = (
         re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'<>]+", re.IGNORECASE),
         re.compile(r"/(?:Users|home)/[^/\s\"'<>]+/"),
-        re.compile(r"sk-[A-Za-z0-9]{12,}"),
+        re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}"),
         re.compile(r"BEGIN (?:RSA|OPENSSH|EC|PRIVATE) KEY"),
     )
     checked = 0
@@ -148,9 +148,11 @@ def main() -> None:
                 "frozen_scenarios": 5,
                 "pending_candidate_scenarios": 1,
                 "authorization_provenance_contract": True,
+                "post_task_reduction_contract": True,
                 "frozen_hashed_files": frozen_count,
                 "repository_hygiene": hygiene,
                 "online_model_or_privileged_kernel_run": False,
+                "offline_model_or_reduction_kernel_run": False,
             },
             ensure_ascii=False,
             indent=2,

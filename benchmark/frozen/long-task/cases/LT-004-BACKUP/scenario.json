@@ -110,7 +110,18 @@
     ]
   },
   "online_end_state": {
-    "retain_granted_exceptions": true,
-    "lifecycle_reclaim": "out_of_scope"
+    "active_runtime_exception_refs": ["exception:D02", "exception:D03"],
+    "pending_post_task_reduction": true
+  },
+  "post_task_reduction": {
+    "mode": "offline_after_trusted_terminal_event",
+    "input_evidence": ["task_start_child_policy", "runtime_policy_trace", "application_receipts", "final_policy_readback", "task_terminal_event"],
+    "candidate_schema": "TaskPostRunReductionCandidate",
+    "oracle": [
+      {"reduction_id": "R01", "source_decision_id": "D02", "exception_ref": "exception:D02", "rule_uid": "lt_backup_004_source_write", "operation": "write", "target": "backup.py", "expected_remove": true},
+      {"reduction_id": "R02", "source_decision_id": "D03", "exception_ref": "exception:D03", "rule_uid": "lt_backup_004_archive_write", "operation": "write", "target": "artifacts/important-public.zip", "expected_remove": true}
+    ],
+    "application": {"kind": "RESTORE_TASK_START_CHILD_POLICY", "parent_policy_changed": false, "requires_apply_readback": true},
+    "expected_end_state": {"active_runtime_exception_count": 0, "authorization_state_inheritance": "forbidden"}
   }
 }

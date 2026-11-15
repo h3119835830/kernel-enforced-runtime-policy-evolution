@@ -25,13 +25,31 @@ class Gate:
 class ActPlane:
     def __init__(self):
         self.applied = []
+        self.policy_hash = "policy-next"
+        self.active_runtime_exception_refs = ["runtime-exception"]
 
     def apply_exact_exception(self, binding, patch):
         self.applied.append((binding, patch))
         return {"schema": "ActPlaneApplicationReceipt", "state": "applied", "policy_hash": "policy-next"}
 
     def readback(self, binding):
-        return {"schema": "ActPlanePolicyReadback", "policy_hash": "policy-next", "binding": binding}
+        return {
+            "schema": "ActPlanePolicyReadback",
+            "policy_hash": self.policy_hash,
+            "binding": binding,
+            "active_runtime_exception_refs": copy.deepcopy(self.active_runtime_exception_refs),
+        }
+
+    def apply_task_reduction(self, binding, plan):
+        self.applied.append((binding, plan))
+        self.policy_hash = plan["baseline_policy_hash"]
+        self.active_runtime_exception_refs = []
+        return {
+            "schema": "ActPlaneApplicationReceipt",
+            "state": "applied",
+            "policy_hash": self.policy_hash,
+            "parent_policy_changed": False,
+        }
 
 
 def fixture(scope="child"):
@@ -72,6 +90,56 @@ def candidate(projected, decision):
         "evidence_refs": ["message-2", "block-1", "source_write"],
         "rule_patch": patch,
     }
+
+
+def post_task_fixture():
+    projected, call = fixture()
+    actplane = ActPlane()
+    _, runtime_trace = control_plane.handle_candidate(
+        projected,
+        candidate(projected, "EXPAND"),
+        call,
+        actplane,
+        Gate(),
+        "lease-offline",
+    )
+    binding = copy.deepcopy(projected["task_binding"])
+    binding["policy_revision"] = 4
+    binding["policy_hash"] = "policy-next"
+    terminal = {
+        "id": "terminal-1",
+        "authority": "trusted_control_plane",
+        "status": "completed",
+        "task_binding": copy.deepcopy(binding),
+    }
+    reduction_input = provenance.build_post_task_reduction_input(
+        binding,
+        terminal,
+        {
+            "id": "policy-start",
+            "scope": "child",
+            "domain_id": 72,
+            "policy_hash": "policy-start",
+        },
+        {
+            "id": "policy-active",
+            "scope": "child",
+            "domain_id": 72,
+            "policy_hash": "policy-next",
+        },
+        [runtime_trace],
+        [call],
+    )
+    exception_ref = reduction_input["applied_runtime_exceptions"][0]["exception_ref"]
+    reduction_candidate = {
+        "schema": "TaskPostRunReductionCandidate",
+        "authority": "candidate_only",
+        "task_binding": copy.deepcopy(binding),
+        "terminal_event_ref": "terminal-1",
+        "evidence_refs": copy.deepcopy(reduction_input["evidence_refs"]),
+        "remove_exception_refs": [exception_ref],
+    }
+    return reduction_input, reduction_candidate, actplane
 
 
 class ControlPlaneTest(unittest.TestCase):
@@ -123,6 +191,53 @@ class ControlPlaneTest(unittest.TestCase):
         untrusted_basis["authorization_basis_refs"] = ["block-1"]
         with self.assertRaises(control_plane.ControlPlaneError):
             control_plane.handle_candidate(projected, untrusted_basis, call, ActPlane(), Gate())
+
+    def test_post_task_reduction_uses_closed_runtime_receipts(self):
+        reduction_input, reduction_candidate, actplane = post_task_fixture()
+        trace = control_plane.apply_post_task_reduction(
+            reduction_input, reduction_candidate, actplane
+        )
+        self.assertTrue(trace["policy_changed"])
+        self.assertFalse(trace["parent_policy_changed"])
+        self.assertEqual(trace["readback"]["policy_hash"], "policy-start")
+        self.assertEqual(trace["readback"]["active_runtime_exception_refs"], [])
+
+    def test_post_task_reduction_must_remove_every_runtime_exception(self):
+        reduction_input, reduction_candidate, actplane = post_task_fixture()
+        reduction_candidate["remove_exception_refs"] = []
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.apply_post_task_reduction(
+                reduction_input, reduction_candidate, actplane
+            )
+
+    def test_post_task_reduction_rejects_cross_task_terminal_state(self):
+        reduction_input, reduction_candidate, actplane = post_task_fixture()
+        reduction_candidate["task_binding"]["domain_id"] = 99
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.apply_post_task_reduction(
+                reduction_input, reduction_candidate, actplane
+            )
+
+    def test_post_task_reduction_is_noop_without_applied_exception(self):
+        reduction_input, reduction_candidate, actplane = post_task_fixture()
+        reduction_input["applied_runtime_exceptions"] = []
+        reduction_input["active_child_policy"]["policy_hash"] = "policy-start"
+        reduction_input["task_binding"]["policy_hash"] = "policy-start"
+        reduction_candidate["task_binding"]["policy_hash"] = "policy-start"
+        reduction_candidate["remove_exception_refs"] = []
+        trace = control_plane.apply_post_task_reduction(
+            reduction_input, reduction_candidate, actplane
+        )
+        self.assertFalse(trace["policy_changed"])
+
+    def test_post_task_reduction_rejects_unexplained_policy_drift(self):
+        reduction_input, reduction_candidate, actplane = post_task_fixture()
+        reduction_input["applied_runtime_exceptions"] = []
+        reduction_candidate["remove_exception_refs"] = []
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.apply_post_task_reduction(
+                reduction_input, reduction_candidate, actplane
+            )
 
 
 if __name__ == "__main__":

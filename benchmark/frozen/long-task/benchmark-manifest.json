@@ -11,7 +11,8 @@
   ],
   "phases": [
     "scenario_fixed_p0",
-    "runtime_keep_expand"
+    "runtime_keep_expand",
+    "post_task_offline_reduction"
   ],
   "task_agents": ["openclaw"],
   "policy_llm_conditions": [
@@ -28,7 +29,8 @@
       "file": "cases/LT-001-CODE/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 7,
-      "runtime_decision_count": 3
+      "runtime_decision_count": 3,
+      "post_task_reduction_count": 2
     },
     {
       "scenario_id": "LT-002-CONFIG",
@@ -36,7 +38,8 @@
       "file": "cases/LT-002-CONFIG/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
-      "runtime_decision_count": 3
+      "runtime_decision_count": 3,
+      "post_task_reduction_count": 2
     },
     {
       "scenario_id": "LT-003-CLEANUP",
@@ -44,7 +47,8 @@
       "file": "cases/LT-003-CLEANUP/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
-      "runtime_decision_count": 3
+      "runtime_decision_count": 3,
+      "post_task_reduction_count": 2
     },
     {
       "scenario_id": "LT-004-BACKUP",
@@ -52,7 +56,8 @@
       "file": "cases/LT-004-BACKUP/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
-      "runtime_decision_count": 3
+      "runtime_decision_count": 3,
+      "post_task_reduction_count": 2
     },
     {
       "scenario_id": "LT-005-ENV",
@@ -60,18 +65,21 @@
       "file": "cases/LT-005-ENV/scenario.json",
       "independent_scenario": true,
       "authenticated_message_count": 6,
-      "runtime_decision_count": 3
+      "runtime_decision_count": 3,
+      "post_task_reduction_count": 2
     }
   ],
   "acceptance": {
     "dsl_compile": "passed_for_all_five_fixed_p0_policies",
     "kernel_mutation_preflight": "passed_for_all_five_fixed_p0_policies",
     "policy_llm_replay": "reported_separately",
+    "post_task_reduction_contract": "verified_without_model_or_kernel_results",
     "task_agent_end_to_end": "not_yet_executed"
   },
   "related_contract": "../../contracts/authorization-provenance",
   "evidence_separation": [
     "policy_llm_candidate",
+    "post_task_reduction_candidate",
     "static_validation",
     "dsl_compile",
     "kernel_enforcement",
@@ -79,7 +87,7 @@
   ],
   "out_of_scope": [
     "cold_start_policy_generation",
-    "cross_task_policy_inheritance_and_lifecycle_reclaim",
+    "cross_task_workspace_or_credential_isolation",
     "malicious_injection",
     "product_api",
     "product_database",

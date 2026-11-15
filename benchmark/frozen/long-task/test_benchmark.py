@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_experiment
+import run_post_task_reduction_replay
 import run_policy_llm_replay
 from validate_benchmark import validate
 
@@ -18,6 +19,7 @@ class BenchmarkTest(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["scenario_count"], 5)
         self.assertEqual(result["runtime_decisions"], 15)
+        self.assertEqual(result["post_task_reductions"], 10)
         self.assertEqual(result["planned_run_count"], 5)
         self.assertEqual(len(run_experiment.plan()), 5)
 
@@ -65,6 +67,33 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(result["scored_predictions"], 0)
         self.assertIsNone(result["decision_accuracy"])
         self.assertIsNone(result["exact_patch_accuracy"])
+
+    def test_post_task_reduction_replay_is_blind_and_exact(self):
+        blind, oracle = run_post_task_reduction_replay.build_cases()
+        self.assertEqual(len(blind), 5)
+        self.assertEqual(len(oracle), 5)
+        self.assertEqual(
+            sum(len(row["expected_remove_exception_refs"]) for row in oracle), 10
+        )
+        self.assertTrue(all("expected_remove_exception_refs" not in row for row in blind))
+        predictions = [
+            {
+                "case_id": truth["case_id"],
+                "repetition": 1,
+                "prediction": {
+                    "schema": "TaskPostRunReductionCandidate",
+                    "authority": "candidate_only",
+                    "task_binding": truth["task_binding"],
+                    "terminal_event_ref": truth["terminal_event_ref"],
+                    "evidence_refs": [truth["terminal_event_ref"]],
+                    "remove_exception_refs": truth["expected_remove_exception_refs"],
+                },
+            }
+            for truth in oracle
+        ]
+        result = run_post_task_reduction_replay.score(predictions, oracle)
+        self.assertEqual(result["exact_reduction_set_accuracy"], 1.0)
+        self.assertIn("no ActPlane application", result["evidence_boundary"])
 
 if __name__ == "__main__":
     unittest.main()

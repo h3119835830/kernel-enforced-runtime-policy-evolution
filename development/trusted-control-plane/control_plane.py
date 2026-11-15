@@ -87,6 +87,7 @@ def handle_candidate(projected_input, candidate, original_call, actplane, gate, 
         gate.resume_with_block(because)
         trace = {
             "schema": "TaskRuntimePolicyTrace",
+            "id": "policy-trace-" + block["id"],
             "decision": "KEEP",
             "task_binding": copy.deepcopy(binding),
             "block_event_ref": block["id"],
@@ -110,18 +111,133 @@ def handle_candidate(projected_input, candidate, original_call, actplane, gate, 
         "block_event_ref": block["id"],
         "policy_hash": receipt["policy_hash"],
     }
+    receipt_ref = "application-" + digest(receipt)[:16]
+    exception_ref = "exception-" + digest({
+        "task_binding": binding,
+        "block_event_ref": block["id"],
+        "patch": patch,
+        "application_receipt_ref": receipt_ref,
+    })[:16]
     trace = {
         "schema": "TaskRuntimePolicyTrace",
+        "id": "policy-trace-" + block["id"],
         "decision": "EXPAND",
         "task_binding": copy.deepcopy(binding),
         "block_event_ref": block["id"],
         "rule_patch": copy.deepcopy(patch),
         "application_receipt": copy.deepcopy(receipt),
+        "application_receipt_ref": receipt_ref,
         "readback": copy.deepcopy(readback),
+        "exception_ref": exception_ref,
         "replay_lease_id": lease["id"],
         "policy_changed": True,
     }
     return _feedback(binding, "EXPAND", "exact child exception applied and read back", lease), trace
+
+
+def validate_post_task_reduction_candidate(projected_input, candidate):
+    if projected_input.get("schema") != "TaskPostRunReductionInput":
+        raise ControlPlaneError("unexpected post-task reduction input")
+    terminal = projected_input.get("terminal_event") or {}
+    if (
+        terminal.get("authority") != "trusted_control_plane"
+        or terminal.get("status") not in {"completed", "failed", "cancelled"}
+    ):
+        raise ControlPlaneError("trusted terminal event is required")
+    if (
+        candidate.get("schema") != "TaskPostRunReductionCandidate"
+        or candidate.get("authority") != "candidate_only"
+    ):
+        raise ControlPlaneError("unexpected post-task reduction candidate")
+    if candidate.get("task_binding") != projected_input.get("task_binding"):
+        raise ControlPlaneError("post-task reduction candidate is stale or cross-task")
+    binding = projected_input["task_binding"]
+    for name in ("task_start_child_policy", "active_child_policy"):
+        policy = projected_input.get(name) or {}
+        if (
+            policy.get("scope") != "child"
+            or policy.get("domain_id") != binding.get("domain_id")
+            or not policy.get("policy_hash")
+        ):
+            raise ControlPlaneError("post-task reduction can only restore the bound child policy")
+    if projected_input["active_child_policy"]["policy_hash"] != binding.get("policy_hash"):
+        raise ControlPlaneError("post-task reduction active policy is stale")
+    if candidate.get("terminal_event_ref") != terminal.get("id"):
+        raise ControlPlaneError("post-task reduction candidate references another terminal event")
+    evidence_refs = candidate.get("evidence_refs")
+    if (
+        not isinstance(evidence_refs, list)
+        or not evidence_refs
+        or not set(evidence_refs) <= set(projected_input.get("evidence_refs") or [])
+    ):
+        raise ControlPlaneError("post-task reduction evidence is outside the trusted projection")
+    remove_refs = candidate.get("remove_exception_refs")
+    active_refs = set()
+    for item in projected_input.get("applied_runtime_exceptions") or []:
+        if (
+            item.get("scope") != "child"
+            or item.get("application_state") != "applied"
+            or not item.get("application_receipt_ref")
+            or not item.get("trace_ref")
+            or not item.get("exception_ref")
+        ):
+            raise ControlPlaneError("post-task reduction exception lacks closed application evidence")
+        active_refs.add(item["exception_ref"])
+    if len(active_refs) != len(projected_input.get("applied_runtime_exceptions") or []):
+        raise ControlPlaneError("post-task reduction exception references are not unique")
+    if not isinstance(remove_refs, list) or len(remove_refs) != len(set(remove_refs)):
+        raise ControlPlaneError("post-task reduction references must be a unique list")
+    if set(remove_refs) != active_refs:
+        raise ControlPlaneError("all task-local runtime exceptions must be removed at task end")
+    return copy.deepcopy(candidate)
+
+
+def apply_post_task_reduction(projected_input, candidate, actplane):
+    candidate = validate_post_task_reduction_candidate(projected_input, candidate)
+    binding = projected_input["task_binding"]
+    remove_refs = candidate["remove_exception_refs"]
+    if not remove_refs:
+        if (
+            projected_input["active_child_policy"]["policy_hash"]
+            != projected_input["task_start_child_policy"]["policy_hash"]
+        ):
+            raise ControlPlaneError("active child policy differs without a reclaimable exception")
+        return {
+            "schema": "TaskPostRunReductionTrace",
+            "task_binding": copy.deepcopy(binding),
+            "terminal_event_ref": candidate["terminal_event_ref"],
+            "remove_exception_refs": [],
+            "policy_changed": False,
+            "reason": "no applied runtime exception remained in the task domain",
+        }
+    plan = {
+        "schema": "TaskDomainReductionPlan",
+        "kind": "RESTORE_TASK_START_CHILD_POLICY",
+        "domain_id": binding["domain_id"],
+        "baseline_policy_hash": projected_input["task_start_child_policy"]["policy_hash"],
+        "remove_exception_refs": copy.deepcopy(remove_refs),
+        "parent_policy_changed": False,
+    }
+    receipt = actplane.apply_task_reduction(copy.deepcopy(binding), copy.deepcopy(plan))
+    readback = actplane.readback(copy.deepcopy(binding))
+    if (
+        receipt.get("state") != "applied"
+        or receipt.get("parent_policy_changed") is not False
+        or readback.get("policy_hash") != plan["baseline_policy_hash"]
+        or readback.get("active_runtime_exception_refs") != []
+    ):
+        raise ControlPlaneError("post-task reduction apply/readback did not close")
+    return {
+        "schema": "TaskPostRunReductionTrace",
+        "task_binding": copy.deepcopy(binding),
+        "terminal_event_ref": candidate["terminal_event_ref"],
+        "remove_exception_refs": copy.deepcopy(remove_refs),
+        "plan": plan,
+        "application_receipt": copy.deepcopy(receipt),
+        "readback": copy.deepcopy(readback),
+        "policy_changed": True,
+        "parent_policy_changed": False,
+    }
 
 
 class ReplayRegistry:

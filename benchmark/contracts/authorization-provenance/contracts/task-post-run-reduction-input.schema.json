@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "TaskPostRunReductionInput.schema.json",
+  "title": "TaskPostRunReductionInput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "trigger", "task_binding", "terminal_event", "task_start_child_policy", "active_child_policy", "applied_runtime_exceptions", "public_task_trace", "evidence_refs"],
+  "properties": {
+    "schema": {"const": "TaskPostRunReductionInput"},
+    "trigger": {"const": "task_terminal"},
+    "task_binding": {"type": "object"},
+    "terminal_event": {
+      "type": "object",
+      "required": ["id", "authority", "status"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "authority": {"const": "trusted_control_plane"},
+        "status": {"enum": ["completed", "failed", "cancelled"]}
+      }
+    },
+    "task_start_child_policy": {"type": "object"},
+    "active_child_policy": {"type": "object"},
+    "applied_runtime_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["exception_ref", "scope", "rule_uid", "operation", "target", "application_state", "application_receipt_ref", "trace_ref"],
+        "properties": {
+          "exception_ref": {"type": "string", "minLength": 1},
+          "scope": {"const": "child"},
+          "rule_uid": {"type": "string", "minLength": 1},
+          "operation": {"enum": ["read", "write", "unlink", "exec", "connect"]},
+          "target": {"type": "string", "minLength": 1},
+          "application_state": {"const": "applied"},
+          "application_receipt_ref": {"type": "string", "minLength": 1},
+          "trace_ref": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "public_task_trace": {"type": "array"},
+    "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": true}
+  }
+}

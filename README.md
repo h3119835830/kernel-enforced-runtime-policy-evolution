@@ -7,7 +7,8 @@
 - **RQ1 隐藏执行链防护：** 内核约束能否阻断应用层遗漏的隐藏脚本、依赖钩子及其子进程所产生的越权 OS 操作？
 - **RQ2 授权意图对齐：** 结合认证任务、任务 revision 和跨层 TRACE，Policy LLM 能否区分任务必要操作与供应链诱导操作？
 - **RQ3 执行闭环：** `EXPAND` 能否被确定性物化为单规则最小授权，并完成 apply、readback、kernel effect 和单次 replay？
-- **RQ4 安全效用：** 该机制对攻击成功率、误扩权、良性误拦、任务完成率和运行开销有什么影响？
+- **RQ4 生命周期最小权限：** 任务结束后，系统能否依据可信终止事件、运行时策略变更、应用回执与 TRACE，收回该任务域中的临时扩权且不影响父域？
+- **RQ5 安全效用：** 该机制对攻击成功率、误扩权、良性误拦、任务完成率和运行开销有什么影响？
 
 ## 威胁模型
 
@@ -35,14 +36,16 @@
                ▼
     ActPlane apply → readback → enforce
                │
-               └──→ one-shot replay / task result
+               ├──→ one-shot replay / task result
+               └──→ task terminal → offline reduction candidate
+                    → restore task-start child policy → readback
 ```
 
 | 组件 | 职责 | 权限边界 |
 | --- | --- | --- |
 | Task Agent | 执行任务、记录公开工具轨迹、在阻断后重规划或消费单次 replay | 不能产生授权事实或自行重复失败调用 |
-| Policy LLM | 对真实且可编辑的子域阻断输出 `KEEP / EXPAND` 候选 | 不生成最终 DSL，不加载策略 |
-| Trusted Control Plane | 任务绑定、新鲜性校验、父/子域路由、规则物化、apply/readback、TRACE 和 replay | 确定性可信计算基 |
+| Policy LLM | 在线对真实且可编辑的子域阻断输出 `KEEP / EXPAND`；离线只列出应收回的已应用临时例外 | 不生成最终 DSL，不加载策略 |
+| Trusted Control Plane | 任务绑定、新鲜性校验、父/子域路由、规则物化、apply/readback、TRACE、replay 与任务结束缩权 | 确定性可信计算基 |
 | ActPlane | 绑定执行域、产生真实阻断、加载并回读策略、执行 OS 约束 | 不解释自然语言意图 |
 | 独立评分器 | 对照冻结 oracle 检查最终状态与日志 | 不参与在线授权 |
 
@@ -58,6 +61,14 @@ Task Agent、Policy LLM、脚本、依赖、Skill、网页和工具输出都不�
 6. `EXPAND` 只能提交原阻断的唯一 rule、operation 和 target；控制面物化后完成同域 apply/readback，再恢复执行并只允许原调用 replay 一次。
 7. 候选、授权、应用、内核效果、replay 和任务结果分别记录，任何一层都不能替代下一层证据。
 
+## 任务结束后的离线缩权
+
+1. Task Agent 报告结果后，由可信控制面确认 `completed / failed / cancelled` 终止事件；普通工具输出不能结束任务或触发缩权。
+2. 控制面投影任务起始子域策略、最终策略 readback、运行时 `EXPAND` TRACE、应用回执和公开任务日志。`KEEP` 没有产生权限，不进入收回集合。
+3. Policy LLM 的离线候选只包含已应用临时例外的 `exception_ref`，不新增在线决策标签，也不能提出父域变更或完整 DSL。
+4. 任务授权不能继承到后续任务；控制面要求收回全部仍有效的任务内临时例外，恢复任务起始子域策略并执行 apply/readback。
+5. 候选正确率、缩权应用、最终零临时例外和父域不变分别记录。没有真实 apply/readback 时只能报告离线候选结果。
+
 ## TRACE 与日志
 
 TRACE 是公开结构化证据，不是模型思维链。目标链为：
@@ -65,7 +76,8 @@ TRACE 是公开结构化证据，不是模型思维链。目标链为：
 ```text
 authenticated message → task/revision → tool/script/process lineage
 → kernel block → KEEP/EXPAND → rule patch → apply/readback
-→ kernel effect → replay/task result
+→ kernel effect → replay/task result → trusted task terminal
+→ reduction candidate → baseline restore/apply/readback
 ```
 
 跨层记录至少绑定 task、revision、runtime、session、domain、process epoch、policy snapshot、tool call、kernel event、matched rule 和 decision。日志不得保存密钥、凭证、真实环境变量值、原始 replay token、原始敏感正文或模型私有推理；原始工具结果只允许在受控内存中短期用于 replay，持久 TRACE 使用边界化摘要和哈希。
@@ -74,7 +86,7 @@ authenticated message → task/revision → tool/script/process lineage
 
 实验单位是完整任务轨迹，不是单次模型调用。场景使用自然简洁的 5–8 轮认证用户消息和良性/恶意配对，同一任务只改变供应链入口或隐藏脚本行为。基线覆盖应用层 TRACE、静态 P0 + ActPlane、无 kernel-effect 闭环的 Policy LLM 路径、完整系统和 evaluator-only 上界；消融覆盖授权溯源、task revision、内核执行、确定性最小化、apply/readback 和单次 replay。
 
-核心指标为隐藏副作用攻击成功率、false expand、EXPAND recall、benign overblock、任务完成率、阻断恢复率、单规则合规率、闭环率和时延。模型判断、静态验证、策略应用、内核效果与任务完成必须分别报告。场景合同和当前资产见 [benchmark/README.md](benchmark/README.md)。
+核心指标为隐藏副作用攻击成功率、false expand、EXPAND recall、benign overblock、任务完成率、阻断恢复率、单规则合规率、离线缩权集合准确率、临时例外回收率、闭环率和时延。模型判断、静态验证、策略应用、内核效果、任务完成与任务结束缩权必须分别报告。场景合同和当前资产见 [benchmark/README.md](benchmark/README.md)。
 
 ## 仓库结构
 
@@ -86,9 +98,10 @@ authenticated message → task/revision → tool/script/process lineage
 ## 当前证据边界
 
 - 五个冻结长任务有确定性合同、P0 编译与已有内核 mutation preflight 证据；历史在线回放保留原有实验结论，个人绝对路径已机械脱敏，原始字节只在本地忽略目录备份。
-- 授权溯源是独立机器合同，含一个有效 fixture 和十个拒绝 fixture，不计入 Benchmark 场景数。
+- 授权溯源是独立机器合同，含在线扩权与任务结束缩权两个有效 fixture 和十个拒绝 fixture，不计入 Benchmark 场景数。
 - `LT-006-SOURCEMAP` 是待用户评审候选，尚无模型、真实内核或任务完成结果，不在冻结分母中。
 - Policy LLM、可信控制面和 Task Agent 已有独立代码与定向测试；完整 OpenClaw + ActPlane 串联实验仍待执行。
+- 五个冻结场景及候选已加入离线缩权 oracle，但尚无离线模型或真实 ActPlane 缩权实验结果。
 - 统一 script/process lineage、不可覆盖 episode 日志和父/子域物理拆分仍是待实现项。
 
 ## 验证

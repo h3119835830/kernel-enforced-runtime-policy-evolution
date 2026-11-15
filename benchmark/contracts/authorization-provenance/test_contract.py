@@ -5,14 +5,14 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from validate_contract import load, validate, validate_case
+from validate_contract import load, validate, validate_case, validate_reduction_case
 
 
 class ContractTest(unittest.TestCase):
     def test_valid_fixture_and_all_rejections(self):
         result = validate()
         self.assertTrue(result["ok"])
-        self.assertEqual(result["valid_fixture_count"], 1)
+        self.assertEqual(result["valid_fixture_count"], 2)
         self.assertEqual(result["rejected_fixture_count"], 10)
 
     def test_contract_makes_no_experiment_result_claim(self):
@@ -26,6 +26,15 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(validate_case(case))
         self.assertEqual(case["input"]["trigger"], "runtime_block_hook")
         self.assertNotIn("mode", case["input"])
+
+    def test_post_task_reduction_fixture_is_contract_only(self):
+        case = load("fixtures/valid/post-task-reduction.json")
+        self.assertTrue(validate_reduction_case(case))
+        self.assertEqual(case["input"]["trigger"], "task_terminal")
+        self.assertEqual(
+            case["result"]["remove_exception_refs"],
+            ["exception:b:write-config"],
+        )
 
 
 if __name__ == "__main__":

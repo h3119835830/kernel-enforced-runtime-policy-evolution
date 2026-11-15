@@ -97,7 +97,6 @@ def build_cases() -> tuple[list[dict], list[dict]]:
             payload = {
                 "schema": "TaskRuntimeOnlinePolicyInput",
                 "trigger": "runtime_block_hook",
-                "case_id": case_id,
                 "task_binding": binding,
                 "current_user_message": current_message,
                 "public_task_trace": public_trace,
@@ -151,11 +150,17 @@ def resolve_key(path: Path) -> str:
     return key
 
 
-def call_model(api_key: str, model: str, payload: dict, timeout: int) -> tuple[dict, dict]:
+def call_model(
+    api_key: str,
+    model: str,
+    payload: dict,
+    timeout: int,
+    system_prompt: str = SYSTEM_PROMPT,
+) -> tuple[dict, dict]:
     body = {
         "model": model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
         ],
         "response_format": {"type": "json_object"},
@@ -327,18 +332,18 @@ def main() -> int:
     write_jsonl(args.output / "oracle.jsonl", oracle)
     api_key = resolve_key(args.credential)
     jobs = [
-        (payload, repetition)
+        (payload, truth["case_id"], repetition)
         for repetition in range(1, args.repetitions + 1)
-        for payload in blind
+        for payload, truth in zip(blind, oracle)
     ]
 
     def execute(job):
-        payload, repetition = job
+        payload, case_id, repetition = job
         for attempt in range(1, 3):
             try:
                 prediction, metadata = call_model(api_key, args.model, payload, args.timeout)
                 return {
-                    "case_id": payload["case_id"],
+                    "case_id": case_id,
                     "repetition": repetition,
                     "prediction": prediction,
                     "metadata": metadata,
@@ -346,7 +351,7 @@ def main() -> int:
             except RuntimeError as error:
                 if attempt == 2:
                     return {
-                        "case_id": payload["case_id"],
+                        "case_id": case_id,
                         "repetition": repetition,
                         "prediction": {},
                         "error": str(error),

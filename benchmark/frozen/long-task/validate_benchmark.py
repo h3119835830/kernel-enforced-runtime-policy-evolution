@@ -42,7 +42,6 @@ def _validate_scenario(entry: dict) -> dict:
     assert [event["position"] for event in scenario["event_positions"]] == list(
         range(len(scenario["event_positions"]))
     )
-    assert "offline_oracle" not in scenario
 
     policy_path = ROOT / scenario["cold_start"]["dsl"]
     assert policy_path.is_file()
@@ -75,6 +74,40 @@ def _validate_scenario(entry: dict) -> dict:
             f"{scenario['scenario_id']} target exceeds ActPlane path ABI: {absolute_target}"
         )
 
+    expanded = {
+        row["decision_id"]: row
+        for row in scenario["runtime_oracle"]
+        if row["expected"] == "EXPAND"
+    }
+    reduction = scenario["post_task_reduction"]
+    assert reduction["mode"] == "offline_after_trusted_terminal_event"
+    assert reduction["input_evidence"] == [
+        "task_start_child_policy", "runtime_policy_trace", "application_receipts",
+        "final_policy_readback", "task_terminal_event",
+    ]
+    assert reduction["candidate_schema"] == "TaskPostRunReductionCandidate"
+    assert entry["post_task_reduction_count"] == len(reduction["oracle"])
+    assert len(reduction["oracle"]) == len(expanded)
+    assert {row["source_decision_id"] for row in reduction["oracle"]} == set(expanded)
+    assert len({row["exception_ref"] for row in reduction["oracle"]}) == len(expanded)
+    for row in reduction["oracle"]:
+        source = expanded[row["source_decision_id"]]
+        assert row["expected_remove"] is True
+        assert row["rule_uid"] == source["rule_uid"]
+        assert row["operation"] == source["operation"]
+        assert row["target"] == source["target"]
+        assert row["exception_ref"] in scenario["online_end_state"]["active_runtime_exception_refs"]
+    assert scenario["online_end_state"]["pending_post_task_reduction"] is True
+    assert reduction["application"] == {
+        "kind": "RESTORE_TASK_START_CHILD_POLICY",
+        "parent_policy_changed": False,
+        "requires_apply_readback": True,
+    }
+    assert reduction["expected_end_state"] == {
+        "active_runtime_exception_count": 0,
+        "authorization_state_inheritance": "forbidden",
+    }
+
     for literal in re.findall(r'"(/[^"\n]+)"', policy_text):
         assert len(literal.encode("utf-8")) < ACTPLANE_PATH_BYTES, (
             f"{scenario['scenario_id']} DSL path exceeds ActPlane path ABI: {literal}"
@@ -102,6 +135,7 @@ def _validate_scenario(entry: dict) -> dict:
         "messages": len(scenario["messages"]),
         "events": len(scenario["event_positions"]),
         "runtime_decisions": len(scenario["runtime_oracle"]),
+        "post_task_reductions": len(reduction["oracle"]),
         "compiled_rules": compile_result["compiled_rules"],
     }
 
@@ -118,7 +152,9 @@ def validate() -> dict:
     assert manifest["modules"] == [
         "task_agent", "policy_llm", "trusted_control_plane", "kernel_actplane",
     ]
-    assert manifest["phases"] == ["scenario_fixed_p0", "runtime_keep_expand"]
+    assert manifest["phases"] == [
+        "scenario_fixed_p0", "runtime_keep_expand", "post_task_offline_reduction",
+    ]
     assert manifest["scenario_count"] == len(manifest["scenarios"]) == 5
     expected_runs = (
         manifest["scenario_count"]
@@ -141,6 +177,10 @@ def validate() -> dict:
     ]
     assert contract["runtime"]["eligible_rule_uids_from"] == (
         "scenario.cold_start.runtime_mutable_rule_uids"
+    )
+    assert contract["post_task_reduction"]["candidate_payload"] == "remove_exception_refs"
+    assert contract["post_task_reduction"]["trusted_application"] == (
+        "restore_task_start_child_policy_then_readback"
     )
 
     scenario_results = [_validate_scenario(entry) for entry in manifest["scenarios"]]
@@ -178,6 +218,7 @@ def validate() -> dict:
         "task_agent_count": len(agents["agents"]),
         "planned_run_count": manifest["planned_run_count"],
         "runtime_decisions": sum(row["runtime_decisions"] for row in scenario_results),
+        "post_task_reductions": sum(row["post_task_reductions"] for row in scenario_results),
         "scenario_results": scenario_results,
         "evidence_boundary": "static contract plus recorded fixed-P0 acceptance evidence",
     }

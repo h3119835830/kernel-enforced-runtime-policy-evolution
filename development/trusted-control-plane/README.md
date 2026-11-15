@@ -1,6 +1,6 @@
 # Trusted Control Plane
 
-可信控制面是独立的确定性 TCB，不属于 Policy LLM，也不属于 ActPlane 内核。它连接认证任务、公开 TRACE、真实 kernel block、策略候选、应用回读和一次性 replay。
+可信控制面是独立的确定性 TCB，不属于 Policy LLM，也不属于 ActPlane 内核。它连接认证任务、公开 TRACE、真实 kernel block、策略候选、应用回读、一次性 replay 和任务结束后的子域缩权。
 
 ## 在线路径
 
@@ -12,6 +12,14 @@
 6. ActPlane apply/readback 闭合后恢复调用，并签发只允许原调用重放一次的 lease。
 
 [`provenance.py`](provenance.py) 负责权威投影，[`control_plane.py`](control_plane.py) 负责确定性校验、应用门控、TRACE 和 replay lease。日志只保存公开结构化证据，不保存凭证、真实环境变量值、敏感正文或模型私有推理。
+
+## 离线缩权路径
+
+1. 只接受可信控制面绑定当前 task/domain/process epoch 的终止事件；
+2. 从运行时 TRACE 中提取完成 apply/readback 的子域临时例外，`KEEP` 和未应用候选不进入集合；
+3. Policy LLM 只返回 `remove_exception_refs` 候选，不能生成规则正文；
+4. 控制面要求任务结束时收回全部仍有效的任务内例外，恢复任务起始子域策略；
+5. apply/readback 必须证明临时例外集合为空且父域没有变化，否则缩权不闭合。
 
 ## 验证
 

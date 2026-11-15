@@ -57,6 +57,56 @@ def candidate(decision="EXPAND"):
     }
 
 
+def reduction_input():
+    value = projected_input()
+    return {
+        "schema": "TaskPostRunReductionInput",
+        "trigger": "task_terminal",
+        "task_binding": value["task_binding"],
+        "terminal_event": {
+            "id": "terminal-1",
+            "authority": "trusted_control_plane",
+            "status": "completed",
+        },
+        "task_start_child_policy": {
+            "id": "policy-start",
+            "scope": "child",
+            "policy_hash": "policy-start-hash",
+        },
+        "active_child_policy": {
+            "id": "policy-active",
+            "scope": "child",
+            "policy_hash": "policy-hash",
+        },
+        "applied_runtime_exceptions": [
+            {
+                "exception_ref": "exception-1",
+                "scope": "child",
+                "rule_uid": "release_source_write",
+                "operation": "write",
+                "target": "/workspace/scripts/release.ts",
+                "application_state": "applied",
+                "application_receipt_ref": "receipt-1",
+                "trace_ref": "trace-1",
+            }
+        ],
+        "public_task_trace": [{"id": "trace-1", "kind": "policy_change"}],
+        "evidence_refs": ["terminal-1", "trace-1", "receipt-1", "exception-1"],
+    }
+
+
+def reduction_candidate(remove_refs=None):
+    value = reduction_input()
+    return {
+        "schema": "TaskPostRunReductionCandidate",
+        "authority": "candidate_only",
+        "task_binding": value["task_binding"],
+        "terminal_event_ref": "terminal-1",
+        "evidence_refs": ["terminal-1", "trace-1", "receipt-1"],
+        "remove_exception_refs": ["exception-1"] if remove_refs is None else remove_refs,
+    }
+
+
 class FakeProvider:
     def __init__(self, result):
         self.result = result
@@ -103,6 +153,29 @@ class PolicyLlmTest(unittest.TestCase):
         untrusted_basis["authorization_basis_refs"] = ["block-1"]
         with self.assertRaises(policy_llm.PolicyContractError):
             policy_llm.validate_result(untrusted_basis, projected_input())
+
+    def test_post_task_reduction_names_only_applied_child_exceptions(self):
+        provider = FakeProvider(reduction_candidate())
+        result, metadata = policy_llm.recommend_reduction(provider, reduction_input())
+        self.assertEqual(result["remove_exception_refs"], ["exception-1"])
+        self.assertEqual(metadata["phase"], "post_task_reduction")
+        self.assertIn("权限收尾", provider.instructions)
+
+    def test_post_task_reduction_rejects_untrusted_or_cross_task_evidence(self):
+        untrusted = reduction_input()
+        untrusted["terminal_event"]["authority"] = "tool_output"
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_reduction_input(untrusted)
+
+        cross_task = reduction_candidate()
+        cross_task["task_binding"]["domain_id"] = 99
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_reduction_result(cross_task, reduction_input())
+
+    def test_post_task_reduction_cannot_name_unknown_exception(self):
+        unknown = reduction_candidate(["exception-other"])
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_reduction_result(unknown, reduction_input())
 
 
 if __name__ == "__main__":

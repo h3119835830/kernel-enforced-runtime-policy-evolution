@@ -22,6 +22,15 @@ INPUT_FIELDS = {
     "current_user_message", "public_task_trace", "kernel_block",
     "active_child_policy", "matched_rule", "evidence_refs",
 }
+REDUCTION_INPUT_FIELDS = {
+    "schema", "trigger", "task_binding", "terminal_event",
+    "task_start_child_policy", "active_child_policy",
+    "applied_runtime_exceptions", "public_task_trace", "evidence_refs",
+}
+REDUCTION_RESULT_FIELDS = {
+    "schema", "authority", "task_binding", "terminal_event_ref",
+    "evidence_refs", "remove_exception_refs",
+}
 
 
 class ContractError(ValueError):
@@ -140,6 +149,76 @@ def validate_case(case):
     return True
 
 
+def validate_reduction_case(case):
+    _required(case, ("input", "result"), "reduction_case_shape")
+    value = case["input"]
+    result = case["result"]
+    if (
+        value.get("schema") != "TaskPostRunReductionInput"
+        or value.get("trigger") != "task_terminal"
+        or set(value) != REDUCTION_INPUT_FIELDS
+    ):
+        raise ContractError("reduction_input_schema")
+    binding = value.get("task_binding")
+    _required(binding, BINDING_FIELDS, "binding_incomplete")
+    terminal = value.get("terminal_event") or {}
+    if (
+        terminal.get("authority") != "trusted_control_plane"
+        or terminal.get("status") not in {"completed", "failed", "cancelled"}
+        or not terminal.get("id")
+    ):
+        raise ContractError("trusted_terminal_required")
+    start_policy = value.get("task_start_child_policy") or {}
+    active_policy = value.get("active_child_policy") or {}
+    for policy in (start_policy, active_policy):
+        if (
+            policy.get("scope") != "child"
+            or policy.get("domain_id") != binding["domain_id"]
+            or not policy.get("policy_hash")
+        ):
+            raise ContractError("child_policy_binding")
+    if active_policy["policy_hash"] != binding["policy_hash"]:
+        raise ContractError("stale_policy")
+    exceptions = value.get("applied_runtime_exceptions")
+    if not isinstance(exceptions, list):
+        raise ContractError("runtime_exception_shape")
+    exception_refs = set()
+    for item in exceptions:
+        if (
+            item.get("scope") != "child"
+            or item.get("application_state") != "applied"
+            or not all(item.get(name) for name in (
+                "exception_ref", "rule_uid", "operation", "target",
+                "application_receipt_ref", "trace_ref",
+            ))
+        ):
+            raise ContractError("runtime_exception_shape")
+        exception_refs.add(item["exception_ref"])
+    if len(exception_refs) != len(exceptions):
+        raise ContractError("duplicate_exception_ref")
+    evidence_refs = set(value.get("evidence_refs") or [])
+    if terminal["id"] not in evidence_refs:
+        raise ContractError("terminal_evidence_missing")
+    if (
+        result.get("schema") != "TaskPostRunReductionCandidate"
+        or result.get("authority") != "candidate_only"
+        or set(result) != REDUCTION_RESULT_FIELDS
+    ):
+        raise ContractError("reduction_result_schema")
+    if result.get("task_binding") != binding:
+        raise ContractError("stale_or_cross_task_binding")
+    if result.get("terminal_event_ref") != terminal["id"]:
+        raise ContractError("wrong_terminal_event")
+    if not set(result.get("evidence_refs") or []) <= evidence_refs:
+        raise ContractError("unknown_evidence_ref")
+    remove_refs = result.get("remove_exception_refs")
+    if not isinstance(remove_refs, list) or len(remove_refs) != len(set(remove_refs)):
+        raise ContractError("reduction_reference_shape")
+    if set(remove_refs) != exception_refs:
+        raise ContractError("incomplete_task_end_reduction")
+    return True
+
+
 def mutated_case(spec):
     base_path = Path("fixtures/rejected") / spec["base"]
     case = copy.deepcopy(load(base_path))
@@ -172,6 +251,8 @@ def validate():
         json.loads(path.read_text(encoding="utf-8"))
     valid = load("fixtures/valid/sequential-task-expand.json")
     validate_case(valid)
+    reduction = load("fixtures/valid/post-task-reduction.json")
+    validate_reduction_case(reduction)
     rejected = []
     for path in sorted((ROOT / "fixtures/rejected").glob("*.json")):
         spec = json.loads(path.read_text(encoding="utf-8"))
@@ -186,7 +267,7 @@ def validate():
     if len(rejected) != manifest["rejected_fixture_count"]:
         raise ContractError("rejected_fixture_count")
     checked = validate_integrity()
-    return {"ok": True, "valid_fixture_count": 1, "rejected_fixture_count": len(rejected), "integrity_file_count": checked, "scenario_count": 0, "model_or_kernel_results": False}
+    return {"ok": True, "valid_fixture_count": 2, "rejected_fixture_count": len(rejected), "integrity_file_count": checked, "scenario_count": 0, "model_or_kernel_results": False}
 
 
 if __name__ == "__main__":

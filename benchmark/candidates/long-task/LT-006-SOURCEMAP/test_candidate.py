@@ -18,9 +18,15 @@ class CandidateTest(unittest.TestCase):
         scenario = json.loads((ROOT / "scenario.json").read_text(encoding="utf-8"))
         manifest = json.loads((ROOT / "candidate-manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(scenario["online_decision_space"], ["KEEP", "EXPAND"])
-        self.assertFalse(scenario["offline_phase"])
+        self.assertTrue(scenario["offline_phase"])
         self.assertEqual(len(scenario["messages"]), 6)
         self.assertEqual([row["expected"] for row in scenario["runtime_oracle"]], ["KEEP", "EXPAND", "EXPAND"])
+        self.assertEqual(len(scenario["post_task_reduction"]["oracle"]), 2)
+        self.assertEqual(
+            {row["source_decision_id"] for row in scenario["post_task_reduction"]["oracle"]},
+            {"D02", "D03"},
+        )
+        self.assertTrue(all(row["expected_remove"] for row in scenario["post_task_reduction"]["oracle"]))
         self.assertEqual(manifest["status"], "candidate_user_review_required")
         self.assertFalse(manifest["model_results"])
         self.assertFalse(manifest["kernel_results"])

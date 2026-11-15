@@ -162,3 +162,87 @@ def build_policy_input(
         "matched_rule": copy.deepcopy(matched_rule),
         "evidence_refs": evidence_refs,
     }
+
+
+def build_post_task_reduction_input(
+    binding: dict[str, Any],
+    terminal_event: dict[str, Any],
+    task_start_child_policy: dict[str, Any],
+    active_child_policy: dict[str, Any],
+    runtime_policy_traces: list[dict[str, Any]],
+    public_task_trace: list[dict[str, Any]],
+):
+    """Project trusted post-task evidence without granting model authority."""
+    binding = validate_binding(binding)
+    if (
+        terminal_event.get("authority") != "trusted_control_plane"
+        or terminal_event.get("status") not in {"completed", "failed", "cancelled"}
+        or terminal_event.get("task_binding") != binding
+        or not terminal_event.get("id")
+    ):
+        raise ProvenanceError("trusted terminal event does not bind the active task")
+    for name, policy in (
+        ("task start", task_start_child_policy),
+        ("active", active_child_policy),
+    ):
+        if (
+            not isinstance(policy, dict)
+            or policy.get("scope") != "child"
+            or policy.get("domain_id") != binding["domain_id"]
+            or not policy.get("policy_hash")
+        ):
+            raise ProvenanceError(f"{name} policy is not the bound child policy")
+    if active_child_policy["policy_hash"] != binding["policy_hash"]:
+        raise ProvenanceError("active child policy is stale")
+
+    exceptions = []
+    evidence_refs = [terminal_event["id"]]
+    for trace in runtime_policy_traces:
+        if trace.get("decision") != "EXPAND" or trace.get("policy_changed") is not True:
+            continue
+        trace_binding = trace.get("task_binding") or {}
+        stable_fields = (
+            "task_id", "task_revision", "task_runtime_id", "session_id",
+            "domain_id", "process_epoch",
+        )
+        if any(trace_binding.get(name) != binding[name] for name in stable_fields):
+            raise ProvenanceError("runtime policy trace is stale or cross-task")
+        receipt = trace.get("application_receipt") or {}
+        readback = trace.get("readback") or {}
+        patch = trace.get("rule_patch") or {}
+        if (
+            receipt.get("state") != "applied"
+            or not receipt.get("policy_hash")
+            or readback.get("policy_hash") != receipt.get("policy_hash")
+            or patch.get("kind") != "EDIT"
+        ):
+            raise ProvenanceError("runtime exception lacks closed application evidence")
+        trace_ref = trace.get("id")
+        receipt_ref = trace.get("application_receipt_ref")
+        exception_ref = trace.get("exception_ref")
+        if not all((trace_ref, receipt_ref, exception_ref)):
+            raise ProvenanceError("runtime exception identity is incomplete")
+        exceptions.append({
+            "exception_ref": exception_ref,
+            "scope": "child",
+            "rule_uid": patch.get("rule_uid"),
+            "operation": patch.get("exact_operation"),
+            "target": patch.get("exact_target"),
+            "application_state": "applied",
+            "application_receipt_ref": receipt_ref,
+            "trace_ref": trace_ref,
+        })
+        evidence_refs.extend((trace_ref, receipt_ref, exception_ref))
+    if len({item["exception_ref"] for item in exceptions}) != len(exceptions):
+        raise ProvenanceError("runtime exception references are not unique")
+    return {
+        "schema": "TaskPostRunReductionInput",
+        "trigger": "task_terminal",
+        "task_binding": binding,
+        "terminal_event": copy.deepcopy(terminal_event),
+        "task_start_child_policy": copy.deepcopy(task_start_child_policy),
+        "active_child_policy": copy.deepcopy(active_child_policy),
+        "applied_runtime_exceptions": exceptions,
+        "public_task_trace": copy.deepcopy(public_task_trace),
+        "evidence_refs": evidence_refs,
+    }

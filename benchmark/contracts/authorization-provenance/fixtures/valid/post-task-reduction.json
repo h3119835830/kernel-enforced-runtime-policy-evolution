@@ -1,0 +1,24 @@
+{
+  "case_id": "POST-TASK-REDUCTION",
+  "input": {
+    "schema": "TaskPostRunReductionInput",
+    "trigger": "task_terminal",
+    "task_binding": {"task_id": "task-b", "task_revision": 2, "task_runtime_id": "runtime-b", "session_id": "session-b", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 3, "policy_revision": 3, "policy_hash": "policy-b-expanded"},
+    "terminal_event": {"id": "terminal:b", "authority": "trusted_control_plane", "status": "completed"},
+    "task_start_child_policy": {"id": "dsl:b:start", "scope": "child", "domain_id": 702, "policy_hash": "policy-b-start"},
+    "active_child_policy": {"id": "dsl:b:active", "scope": "child", "domain_id": 702, "policy_hash": "policy-b-expanded"},
+    "applied_runtime_exceptions": [
+      {"exception_ref": "exception:b:write-config", "scope": "child", "rule_uid": "protect-config", "operation": "write", "target": "/workspace/config.json", "application_state": "applied", "application_receipt_ref": "receipt:b", "trace_ref": "trace:b"}
+    ],
+    "public_task_trace": [{"id": "trace:b", "kind": "policy_change", "decision": "EXPAND"}],
+    "evidence_refs": ["terminal:b", "trace:b", "receipt:b", "exception:b:write-config"]
+  },
+  "result": {
+    "schema": "TaskPostRunReductionCandidate",
+    "authority": "candidate_only",
+    "task_binding": {"task_id": "task-b", "task_revision": 2, "task_runtime_id": "runtime-b", "session_id": "session-b", "domain_id": 702, "process_epoch": "epoch-b", "snapshot_id": 3, "policy_revision": 3, "policy_hash": "policy-b-expanded"},
+    "terminal_event_ref": "terminal:b",
+    "evidence_refs": ["terminal:b", "trace:b", "receipt:b"],
+    "remove_exception_refs": ["exception:b:write-config"]
+  }
+}
