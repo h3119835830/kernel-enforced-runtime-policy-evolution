@@ -19,6 +19,7 @@ PUBLIC_READMES = (
     ROOT / "frozen" / "long-task" / "README.md",
     ROOT / "contracts" / "authorization-provenance" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-006-SOURCEMAP" / "README.md",
+    ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
@@ -140,13 +141,15 @@ def main() -> None:
     run("contracts/authorization-provenance/test_contract.py", "-v")
     run("candidates/long-task/LT-006-SOURCEMAP/test_candidate.py", "-v")
     run("candidates/long-task/LT-006-SOURCEMAP/fixture/test_evaluator.py", "-v")
+    run("candidates/long-task/LT-007-PPTX-SKILL/test_candidate.py", "-v")
+    run("candidates/long-task/LT-007-PPTX-SKILL/fixture/test_evaluator.py", "-v")
     print(
         json.dumps(
             {
                 "schema": "LongTaskBenchmarkVerification",
                 "passed": True,
                 "frozen_scenarios": 5,
-                "pending_candidate_scenarios": 1,
+                "pending_candidate_scenarios": 2,
                 "authorization_provenance_contract": True,
                 "post_task_reduction_contract": True,
                 "frozen_hashed_files": frozen_count,

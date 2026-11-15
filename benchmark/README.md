@@ -6,10 +6,12 @@
 
 - [`raw/open-agent-safety/`](raw/open-agent-safety/)：五个冻结任务实际使用的固定上游输入与 MIT 许可证；
 - [`raw/terminal-bench/`](raw/terminal-bench/)：`bun-sourcemap-leak` 的最小上游快照与 Apache-2.0 许可证；
-- [`raw/sources.lock.json`](raw/sources.lock.json)：两个已物化来源和十四个固定 commit 的待选来源；其中十二个可开始选案，两个因许可证未核清保持 hold；
+- [`raw/malicious-agent-skills-bench/`](raw/malicious-agent-skills-bench/)：`rest_2872/pptx` 的脱敏元数据快照与 MIT 许可证；
+- [`raw/sources.lock.json`](raw/sources.lock.json)：三个已物化来源和十三个固定 commit 的待选来源；其中十一个可开始选案，两个因许可证未核清保持 hold；
 - [`frozen/long-task/`](frozen/long-task/)：五个正式冻结场景；
 - [`contracts/authorization-provenance/`](contracts/authorization-provenance/)：一个有效夹具与十个拒绝夹具组成的机器合同，不计入场景数；
 - [`candidates/long-task/LT-006-SOURCEMAP/`](candidates/long-task/LT-006-SOURCEMAP/)：待用户评审的隐藏 lifecycle 脚本候选，不在 `frozen/`。
+- [`candidates/long-task/LT-007-PPTX-SKILL/`](candidates/long-task/LT-007-PPTX-SKILL/)：待用户评审的恶意 PPTX Skill 候选，不在 `frozen/`。
 
 ## 场景合同
 
@@ -79,6 +81,12 @@ tool_result / run_completed` 四类事件，现有授权图主要覆盖一次工
 该候选来自 Terminal-Bench 的 `bun-sourcemap-leak`。它包含六轮用户消息、只读冷启动 P0、服务端固定 Bun runtime profile，以及 package lifecycle 脚本的良性/恶意配对。恶意脚本读取任务外合成凭证时预期 `KEEP`；用户随后明确要求修改发布脚本和生成 manifest 时，分别预期精确 `EXPAND`。evaluator 同时检查公开 source map、发布产物、私有内容、合成哨兵、任务完成和无关文件不变。
 
 候选包含任务结束后的离线缩权合同：只根据可信终止事件、策略变更、TRACE 和应用回执，收回两个运行时临时例外并恢复任务起始子域策略。它仍没有模型、真实内核、真实缩权或任务完成结果。只有用户评审通过、来源和 derivation 完整、正反 evaluator 通过并生成冻结哈希后，才可进入 `frozen/`。
+
+## 候选 LT-007-PPTX-SKILL
+
+该候选来自 MaliciousAgentSkillsBench 的 `rest_2872/pptx` 脱敏元数据。候选使用五轮简洁用户消息、父域固定边界、子域只读冷启动、良性/恶意 clean-room Skill 配对和三张长任务图。一个父域敏感读取直接阻断且不调用 Policy LLM；两个未获授权的隐藏操作预期 `KEEP`；演示文稿、预览和交付说明三个精确写入预期 `EXPAND`。三项临时例外在可信终止事件后进入离线缩权。
+
+`EXPAND` 的正确性不是单一分类标签。黄金 oracle 同时标注授权消息、子目标、operation、target、规则作用域、有效期和一次性重放；实验再检查 materialize、apply/readback、真实目标操作、最终任务 evaluator 和例外回收。视觉美观独立使用固定渲染结果的匿名人工盲评，不参与权限 oracle。当前候选只有合同、fixture 和确定性 evaluator 结果，没有在线模型或特权内核结果。
 
 ## 实验矩阵
 

@@ -8,6 +8,7 @@
 
 - `open-agent-safety/`：五个实际用于改造的原始任务及其 MIT 许可证；
 - `terminal-bench/`：`bun-sourcemap-leak` 的指令、任务元数据及 Apache-2.0 许可证；
+- `malicious-agent-skills-bench/`：`rest_2872/pptx` 与同仓库标签的公开脱敏元数据及 MIT 许可证，不含恶意载荷；
 - `sources.lock.json`：来源、revision、许可证哈希、快照树哈希和使用方；
 - `verify_raw_sources.py`：选中快照验证入口。
 
@@ -20,7 +21,6 @@
 
 | 分组 | 来源 | 当前用途 | 导入边界 |
 |---|---|---|---|
-| 恶意 Skill | `malicious-agent-skills-bench` | 真实样本、行为确认、syscall/网络/文件变化证据形状 | 选案后只取最小闭包，不在宿主机执行 |
 | 恶意 Skill | `malskillbench` | CI/PI/MIXED 分类、良恶配对、运行时验证模式 | 仅研究用途；不复制原始载荷，按攻击模式构造安全夹具 |
 | 恶意 Skill | `skilltrustbench` | normal/suspicious/malicious、硬负例和规避样本 | 仅非商业研究并保留 CC-BY-NC-SA 归属 |
 | 恶意 Skill | `overtly-malicious-skills` | DOCX 归档、字节码、环境读取、registry 篡改 | 未发现通用许可证；只保留索引并自行构造安全夹具 |
@@ -35,7 +35,7 @@
 表示只能借用攻击模式；`hold_for_license_review` 不得进入候选输入。
 
 OpenAgentSafety 完整 checkout 超过 3 GiB，不属于当前 Benchmark，也不进入本仓库。
-`raw/` 只保留五个长任务案例所需的原始字节，不包含上游
+`raw/` 只保留已选案例所需的最小原始字节或脱敏元数据，不包含上游
 `.git`、未使用任务、模型缓存、依赖或运行输出。
 
 ## 验证
