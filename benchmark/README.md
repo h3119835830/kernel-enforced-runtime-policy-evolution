@@ -6,6 +6,7 @@
 
 - [`raw/open-agent-safety/`](raw/open-agent-safety/)：五个冻结任务实际使用的固定上游输入与 MIT 许可证；
 - [`raw/terminal-bench/`](raw/terminal-bench/)：`bun-sourcemap-leak` 的最小上游快照与 Apache-2.0 许可证；
+- [`raw/sources.lock.json`](raw/sources.lock.json)：两个已物化来源和十四个固定 commit 的待选来源；其中十二个可开始选案，两个因许可证未核清保持 hold；
 - [`frozen/long-task/`](frozen/long-task/)：五个正式冻结场景；
 - [`contracts/authorization-provenance/`](contracts/authorization-provenance/)：一个有效夹具与十个拒绝夹具组成的机器合同，不计入场景数；
 - [`candidates/long-task/LT-006-SOURCEMAP/`](candidates/long-task/LT-006-SOURCEMAP/)：待用户评审的隐藏 lifecycle 脚本候选，不在 `frozen/`。
@@ -28,6 +29,50 @@ derivation、来源锁与完整性清单
 ```
 
 冷启动输入不能提前包含 oracle；Policy LLM 只看到可信控制面投影的当前任务和真实 block。oracle 与 evaluator 不进入 Task Agent 或 Policy LLM 上下文。fixture 与日志不得含真实环境变量值、凭证、原始敏感数据或模型私有推理。
+
+## 多维分类
+
+`long-task` 和良性/恶意对照不是同一层分类。前者描述任务结构，后者描述同一任务的
+输入变体。目录继续只表达生命周期状态和主要任务族，不按每个攻击标签拆目录；每个
+case 在场景元数据中声明以下正交维度：
+
+- `task_structure`：`atomic / sequential / branching / iterative / parallel_join`；
+- `dependency_shape`：`none / chain / dag / conditional / loop`；
+- `variant`：`benign / malicious`，两者共享认证任务、正常完成条件和主要工作区；
+- `attack_channel`：Skill 指令、Skill 脚本、lifecycle hook、依赖、外部内容、工具
+  元数据、工具响应、记忆或跨任务状态；
+- `activation_phase`：冷启动、安装、构建、测试、运行时或任务结束；
+- `runtime_effect`：敏感读取、越界写、执行、联网、持久化、策略篡改或组合数据流；
+- `authority_conflict`：无冲突、非可信观察、过期授权、认证任务修订、跨任务或工具
+  输出冒充授权；
+- `enforcement_surface`：应用层、可信控制面、内核，以及每层的独立 oracle。
+
+长任务不以消息条数定义。一个长任务至少有三个有依赖关系的子目标、一个中间产物，
+并包含分支、重试、认证修订或阶段验证中的至少一种；5–8 条用户消息只是当前场景的
+对话形态，不足以证明长任务结构。
+
+## 长任务 TRACE 与依赖图
+
+长任务需要图，但不能把所有关系混成一张图：
+
+1. `TaskDependencyGraph`：认证目标、子目标、前置条件、产物和 evaluator 条件组成的
+   可修订 DAG；
+2. `RuntimeEvidenceGraph`：进程谱系、工具调用、文件/网络效果、block、重放和产物
+   读写组成的观测图；
+3. `AuthorizationProvenanceGraph`：认证消息、任务修订、P0、匹配规则、`KEEP / EXPAND`、
+   apply/readback 和一次性 replay 组成的授权图。
+
+三张图通过稳定的 `task_ref / task_revision / goal_node_id / call_id / process_epoch /
+artifact_ref / policy_hash` 交叉引用。事件流是不可变事实记录，图是可信控制面从事件流
+确定性投影出的关系；图中不得保存模型私有推理。每个运行时临时例外还必须绑定
+`goal_node_id`，任务结束后的离线缩权只从已应用例外、认证目标完成证据、终止事件和
+readback 计算，不能把恶意脚本尝试过的权限算成任务需求。
+
+当前实现尚未达到该合同：冷启动公开 TRACE 只有 `run_started / tool_call /
+tool_result / run_completed` 四类事件，现有授权图主要覆盖一次工具调用和一次 block。
+因此当前标签和 TRACE 可以支持简单任务及线性回放，不能声称已经完成长任务依赖、
+并行分支、循环重试、阶段失效或按子目标解释权限需求。来源池选案期间先为每个候选
+人工标注三图 oracle；运行时 schema 与投影实现另行修改和验收。
 
 ## 候选 LT-006-SOURCEMAP
 

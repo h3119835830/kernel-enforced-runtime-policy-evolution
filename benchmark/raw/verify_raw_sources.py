@@ -4,10 +4,19 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parent
 LOCK = ROOT / "sources.lock.json"
+REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
+REFERENCE_STATUSES = {
+    "eligible_for_case_selection",
+    "eligible_for_noncommercial_case_selection",
+    "eligible_for_metadata_case_selection",
+    "pattern_selection_only",
+    "hold_for_license_review",
+}
 
 
 def sha256(path: Path) -> str:
@@ -84,17 +93,83 @@ def verify_source(source: dict) -> dict:
     }
 
 
+def verify_reference_source(source: dict) -> dict:
+    errors: list[str] = []
+    required = (
+        "source_id",
+        "repository",
+        "revision",
+        "upstream_ref",
+        "license",
+        "status",
+        "selection_group",
+        "roles",
+        "import_policy",
+        "safety",
+    )
+    missing = [key for key in required if source.get(key) in (None, "", [])]
+    if missing:
+        errors.append(f"required fields missing: {missing}")
+    if source.get("snapshot_directory") is not None:
+        errors.append("reference-only source must not declare a snapshot directory")
+    if not REVISION_RE.fullmatch(str(source.get("revision", ""))):
+        errors.append("revision must be a fixed 40-character lowercase commit hash")
+    if source.get("status") not in REFERENCE_STATUSES:
+        errors.append(f"unsupported reference source status: {source.get('status')}")
+    roles = source.get("roles")
+    if not isinstance(roles, list) or not roles or len(roles) != len(set(roles)):
+        errors.append("roles must be a non-empty unique list")
+    return {
+        "source_id": source.get("source_id"),
+        "status": source.get("status"),
+        "selection_group": source.get("selection_group"),
+        "passed": not errors,
+        "errors": errors,
+    }
+
+
 def main() -> None:
     contract = json.loads(LOCK.read_text(encoding="utf-8"))
     if contract.get("schema") != "BenchmarkRawSourceLock":
         raise SystemExit("unexpected raw source lock schema")
     results = [verify_source(source) for source in contract["sources"]]
+    references = [
+        verify_reference_source(source)
+        for source in contract.get("reference_only_sources", [])
+    ]
+    source_ids = [source.get("source_id") for source in contract["sources"]]
+    source_ids.extend(
+        source.get("source_id") for source in contract.get("reference_only_sources", [])
+    )
+    duplicate_ids = sorted(
+        {source_id for source_id in source_ids if source_ids.count(source_id) > 1}
+    )
+    eligible_statuses = {
+        "eligible_for_case_selection",
+        "eligible_for_noncommercial_case_selection",
+        "eligible_for_metadata_case_selection",
+        "pattern_selection_only",
+    }
     payload = {
         "schema": "BenchmarkRawSourceVerification",
-        "passed": all(result["passed"] for result in results),
+        "passed": (
+            all(result["passed"] for result in results)
+            and all(result["passed"] for result in references)
+            and not duplicate_ids
+        ),
         "snapshot_source_count": len(results),
-        "reference_only_source_count": len(contract.get("reference_only_sources", [])),
+        "reference_only_source_count": len(references),
+        "eligible_reference_source_count": sum(
+            source.get("status") in eligible_statuses
+            for source in contract.get("reference_only_sources", [])
+        ),
+        "held_reference_source_count": sum(
+            source.get("status") == "hold_for_license_review"
+            for source in contract.get("reference_only_sources", [])
+        ),
+        "duplicate_source_ids": duplicate_ids,
         "results": results,
+        "reference_results": references,
     }
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     if not payload["passed"]:
