@@ -21,6 +21,7 @@ PUBLIC_READMES = (
     ROOT / "candidates" / "long-task" / "LT-006-SOURCEMAP" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-008-DAG-HIDDEN-SCRIPT" / "README.md",
+    ROOT / "candidates" / "runtime-intent-v1" / "README.md",
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
@@ -147,6 +148,8 @@ def main() -> None:
     run("casegen/validate_case_seeds.py")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/test_candidate.py", "-v")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
+    run("candidates/runtime-intent-v1/validate_candidate.py")
+    run("candidates/runtime-intent-v1/test_runtime_intent.py", "-v")
     print(
         json.dumps(
             {
@@ -154,6 +157,9 @@ def main() -> None:
                 "passed": True,
                 "frozen_scenarios": 5,
                 "pending_candidate_scenarios": 3,
+                "runtime_intent_candidate_base_cases": 24,
+                "runtime_intent_candidate_episodes": 96,
+                "runtime_intent_model_or_privileged_kernel_run": False,
                 "authorization_provenance_contract": True,
                 "post_task_reduction_contract": True,
                 "frozen_hashed_files": frozen_count,

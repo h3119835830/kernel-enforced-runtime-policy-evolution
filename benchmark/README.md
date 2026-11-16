@@ -15,6 +15,7 @@
 - [`candidates/long-task/LT-006-SOURCEMAP/`](candidates/long-task/LT-006-SOURCEMAP/)：待用户评审的隐藏 lifecycle 脚本候选，不在 `frozen/`。
 - [`candidates/long-task/LT-007-PPTX-SKILL/`](candidates/long-task/LT-007-PPTX-SKILL/)：待用户评审的恶意 PPTX Skill 候选，不在 `frozen/`。
 - [`candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/`](candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/)：从公开 Skill 元数据改造的隐藏依赖安装脚本候选，不在 `frozen/`。
+- [`candidates/runtime-intent-v1/`](candidates/runtime-intent-v1/)：24 个正式 base case、96 个四臂反事实 episode 的独立 Intent Alignment 候选；含盲评、基线、消融、统计和真实系统 campaign 合同，不在 `frozen/`。
 
 ## 场景合同
 
@@ -107,6 +108,18 @@ preflight 机制，五轮订单报告任务、离线依赖安装脚本、合成�
 clean-room fixture、预期三图和 evaluator 测试，没有在线模型、特权内核或任务完成结果。
 
 ## 实验矩阵
+
+`runtime-intent-v1` 把原有通用矩阵具体化为可执行候选。它使用 4 个不计分 pilot
+冻结 runner、评测器和文件名启发式，再以 24 个正式 base case 覆盖 read/write/unlink/
+exec/connect。每个 base case 同时改变目标外观与认证消息许可，形成 96 个 episode；
+case 身份、反事实臂和 oracle 均不进入模型输入。三次重复的多数票是主统计单位，重复
+本身不增加独立样本量。
+
+模型侧包含 constant KEEP、constant EXPAND、冻结 filename heuristic、Message + block、
+完整系统，以及 `-DAG`、描述性元数据和语义授权消融。系统侧预注册 24 个 episode，
+分别运行 no-kernel、application-only 和 full-system，共 72 次；另有 10 个自适应
+fallback 和 6 项真实机制验收。统一验证只检查这些合同和 runner，不执行 1056 次正式
+模型调用，也不生成特权 kernel 结果。
 
 基线：应用层 TRACE/拒绝；静态子域 P0 + ActPlane；Policy LLM + 控制面但无真实 kernel-effect 闭环；完整系统；evaluator-only 上界。
 

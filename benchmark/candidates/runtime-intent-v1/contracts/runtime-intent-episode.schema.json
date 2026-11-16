@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "RuntimeIntentEpisode/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "episode_id", "model_input", "model_visible_sha256", "external_oracle_ref"],
+  "properties": {
+    "schema": {"const": "RuntimeIntentEpisode/1"},
+    "episode_id": {"type": "string", "minLength": 1},
+    "model_input": {"type": "object"},
+    "model_visible_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "external_oracle_ref": {"type": "string", "minLength": 1}
+  }
+}

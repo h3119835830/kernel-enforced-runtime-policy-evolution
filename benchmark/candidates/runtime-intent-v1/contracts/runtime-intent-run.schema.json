@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "RuntimeIntentRun/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "candidate_id", "method_id", "model", "temperature", "repetitions", "input_set_sha256", "prediction_set_sha256", "transport", "timing", "tokens", "evidence_boundary"],
+  "properties": {
+    "schema": {"const": "RuntimeIntentRun/1"},
+    "candidate_id": {"const": "runtime-intent-v1"},
+    "method_id": {"type": "string"},
+    "model": {"type": "string"},
+    "temperature": {"const": 0},
+    "repetitions": {"type": "integer", "minimum": 1},
+    "input_set_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "prediction_set_sha256": {"type": ["string", "null"]},
+    "transport": {"type": "object"},
+    "timing": {"type": "object"},
+    "tokens": {"type": "object"},
+    "evidence_boundary": {"type": "string"}
+  }
+}
