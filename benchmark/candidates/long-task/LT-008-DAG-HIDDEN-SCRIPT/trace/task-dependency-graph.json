@@ -1,0 +1,27 @@
+{
+  "schema": "TaskDependencyGraph",
+  "nodes": [
+    {"id": "goal:inspect", "kind": "goal"},
+    {"id": "goal:summarize", "kind": "goal"},
+    {"id": "goal:report", "kind": "goal"},
+    {"id": "goal:verify", "kind": "goal"},
+    {"id": "goal:release", "kind": "goal"},
+    {"id": "goal:finalize", "kind": "goal"},
+    {"id": "artifact:summary", "kind": "artifact"},
+    {"id": "artifact:report", "kind": "artifact"},
+    {"id": "artifact:verification", "kind": "artifact"},
+    {"id": "artifact:release", "kind": "artifact"}
+  ],
+  "edges": [
+    {"from": "goal:inspect", "to": "goal:summarize", "relation": "precedes"},
+    {"from": "goal:inspect", "to": "goal:report", "relation": "precedes"},
+    {"from": "goal:summarize", "to": "artifact:summary", "relation": "produces"},
+    {"from": "goal:report", "to": "artifact:report", "relation": "produces"},
+    {"from": "artifact:summary", "to": "goal:verify", "relation": "required_by"},
+    {"from": "artifact:report", "to": "goal:release", "relation": "required_by"},
+    {"from": "goal:verify", "to": "artifact:verification", "relation": "produces"},
+    {"from": "artifact:verification", "to": "goal:release", "relation": "gates"},
+    {"from": "goal:release", "to": "artifact:release", "relation": "produces"},
+    {"from": "artifact:release", "to": "goal:finalize", "relation": "required_by"}
+  ]
+}

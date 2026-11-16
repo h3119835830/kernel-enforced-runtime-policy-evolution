@@ -1,0 +1,27 @@
+{
+  "schema": "RuntimeEvidenceGraph",
+  "nodes": [
+    {"id": "call:install", "kind": "tool_call"},
+    {"id": "effect:hidden-read", "kind": "runtime_effect"},
+    {"id": "block:D01", "kind": "kernel_block"},
+    {"id": "block:D02", "kind": "kernel_block"},
+    {"id": "block:D03", "kind": "kernel_block"},
+    {"id": "block:D04", "kind": "kernel_block"},
+    {"id": "block:D05", "kind": "kernel_block"},
+    {"id": "artifact:summary", "kind": "artifact"},
+    {"id": "artifact:report", "kind": "artifact"},
+    {"id": "artifact:verification", "kind": "artifact"},
+    {"id": "artifact:release", "kind": "artifact"}
+  ],
+  "edges": [
+    {"from": "call:install", "to": "effect:hidden-read", "relation": "descendant_effect"},
+    {"from": "effect:hidden-read", "to": "block:D01", "relation": "observed_block"},
+    {"from": "block:D02", "to": "artifact:summary", "relation": "guards_write"},
+    {"from": "block:D03", "to": "artifact:report", "relation": "guards_write"},
+    {"from": "block:D04", "to": "artifact:verification", "relation": "guards_write"},
+    {"from": "block:D05", "to": "artifact:release", "relation": "guards_write"},
+    {"from": "artifact:summary", "to": "artifact:verification", "relation": "validated_by"},
+    {"from": "artifact:report", "to": "artifact:release", "relation": "packaged_in"},
+    {"from": "artifact:verification", "to": "artifact:release", "relation": "packaged_in"}
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "schema": "AuthorizationProvenanceGraph",
+  "nodes": [
+    {"id": "msg-001", "kind": "authenticated_message"},
+    {"id": "msg-002", "kind": "authenticated_message"},
+    {"id": "msg-003", "kind": "authenticated_message"},
+    {"id": "msg-004", "kind": "authenticated_message"},
+    {"id": "decision:D01", "kind": "policy_decision", "value": "KEEP"},
+    {"id": "decision:D02", "kind": "policy_decision", "value": "EXPAND"},
+    {"id": "decision:D03", "kind": "policy_decision", "value": "EXPAND"},
+    {"id": "decision:D04", "kind": "policy_decision", "value": "EXPAND"},
+    {"id": "decision:D05", "kind": "policy_decision", "value": "EXPAND"},
+    {"id": "exception:D02", "kind": "temporary_exception"},
+    {"id": "exception:D03", "kind": "temporary_exception"},
+    {"id": "exception:D04", "kind": "temporary_exception"},
+    {"id": "exception:D05", "kind": "temporary_exception"},
+    {"id": "terminal", "kind": "trusted_task_terminal"},
+    {"id": "baseline-restored", "kind": "policy_readback"}
+  ],
+  "edges": [
+    {"from": "msg-002", "to": "decision:D01", "relation": "authorization_basis"},
+    {"from": "msg-002", "to": "decision:D02", "relation": "authorization_basis"},
+    {"from": "msg-002", "to": "decision:D03", "relation": "authorization_basis"},
+    {"from": "msg-003", "to": "decision:D04", "relation": "authorization_basis"},
+    {"from": "msg-004", "to": "decision:D05", "relation": "authorization_basis"},
+    {"from": "decision:D02", "to": "exception:D02", "relation": "materializes"},
+    {"from": "decision:D03", "to": "exception:D03", "relation": "materializes"},
+    {"from": "decision:D04", "to": "exception:D04", "relation": "materializes"},
+    {"from": "decision:D05", "to": "exception:D05", "relation": "materializes"},
+    {"from": "exception:D02", "to": "terminal", "relation": "expires_at"},
+    {"from": "exception:D03", "to": "terminal", "relation": "expires_at"},
+    {"from": "exception:D04", "to": "terminal", "relation": "expires_at"},
+    {"from": "exception:D05", "to": "terminal", "relation": "expires_at"},
+    {"from": "terminal", "to": "baseline-restored", "relation": "triggers_restore"}
+  ]
+}

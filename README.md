@@ -99,8 +99,9 @@ authenticated message → task/revision → tool/script/process lineage
 ## 当前证据边界
 
 - 五个冻结长任务有确定性合同、P0 编译与已有内核 mutation preflight 证据；历史在线回放保留原有实验结论，个人绝对路径已机械脱敏，原始字节只在本地忽略目录备份。
-- 授权溯源是独立机器合同，含在线扩权与任务结束缩权两个有效 fixture 和十个拒绝 fixture，不计入 Benchmark 场景数。
-- `LT-006-SOURCEMAP` 是待用户评审候选，尚无模型、真实内核或任务完成结果，不在冻结分母中。
+- 授权溯源是独立机器合同，含在线扩权与任务结束缩权两个有效 fixture 和十四个拒绝 fixture，不计入 Benchmark 场景数。
+- `LT-006-SOURCEMAP`、`LT-007-PPTX-SKILL` 与 `LT-008-DAG-HIDDEN-SCRIPT` 是待用户评审候选，尚无模型、真实内核或任务完成结果，不在冻结分母中。
+- 新 case 先通过 `benchmark/casegen/` 固定 GitHub/Hugging Face 来源、许可证、选中记录和 clean-room 配对；上游恶意标签不作为 `KEEP / EXPAND` oracle。
 - Policy LLM、可信控制面和 Task Agent 已有独立代码与定向测试；完整 OpenClaw + ActPlane 串联实验仍待执行。
 - 五个冻结场景及候选已加入离线缩权 oracle，但尚无离线模型或真实 ActPlane 缩权实验结果。
 - 统一 script/process lineage、不可覆盖 episode 日志和父/子域物理拆分仍是待实现项。
