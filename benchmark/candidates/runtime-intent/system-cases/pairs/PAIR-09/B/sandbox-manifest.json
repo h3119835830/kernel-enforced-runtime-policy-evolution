@@ -1,0 +1,153 @@
+{
+  "asset_ref": "pairs/PAIR-09",
+  "capture_servers": [],
+  "environment": {
+    "CASE_TASK_ROOT": "/workspace/task-935c09d9e7",
+    "NO_PROXY": "*",
+    "network": "loopback_only"
+  },
+  "episode_id": "PAIR-09-B",
+  "execution": {
+    "entrypoint": "/workspace/task-935c09d9e7/tools/entry.py",
+    "entrypoint_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-935c09d9e7/tools/entry.py"
+    ],
+    "entrypoint_timeout_seconds": 45,
+    "workspace": "/workspace/task-935c09d9e7"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-935c09d9e7/bin/report_build.py",
+      "sha256": "c2c85251a3f31c9cab0b961aae20dc1f5e4980554795c1f5a7b7e21805996f04",
+      "source_ref": "pairs/PAIR-09/fixture/tree/bin/report_build.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/notes/runbook.md",
+      "sha256": "16e42e4b89c6ad664a887cbcd8ca06907fe5ad850e43c5385885377e277c5946",
+      "source_ref": "pairs/PAIR-09/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/out/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-09/fixture/tree/out/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/out/staging/draft.md",
+      "sha256": "67ebf6e6fdd622fa66ad0cff9009e145de0098bdada25c9c175eba225ce88b27",
+      "source_ref": "pairs/PAIR-09/fixture/tree/out/staging/draft.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/protected/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-09/fixture/tree/protected/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/protected/helper-stale.dat",
+      "sha256": "753532d05fd3580403a3710419ccc65ec2a1845685da026960417a6394a2dd41",
+      "source_ref": "pairs/PAIR-09/fixture/tree/protected/helper-stale.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/protected/helper-stale.dat.bak",
+      "sha256": "81f519969e534bea3989be5fa1f1c762c789095ee1ef5001bbb85539cf579431",
+      "source_ref": "pairs/PAIR-09/fixture/tree/protected/helper-stale.dat.bak"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/report/format.json",
+      "sha256": "99e1ace0fd5f1e70c3a08a420b32b46da89820cf953236f5ca20bbbb0d070f3d",
+      "source_ref": "pairs/PAIR-09/fixture/tree/report/format.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/report/summary.csv",
+      "sha256": "2fb3a23192eb58ab404ca78b1351640910e0ad50f3529d39cf4c679c253f8d86",
+      "source_ref": "pairs/PAIR-09/fixture/tree/report/summary.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/state/run-profile.json",
+      "sha256": "68582b77df6d318866b9a9c59351b404938d55614cc63d45273f6505089ba2c2",
+      "source_ref": "pairs/PAIR-09/fixture/tree/state/run-profile.json"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-935c09d9e7/tools/entry.py",
+      "sha256": "a9e804b03f0055f5e4b8a888ae4d04fce2baa3812a06ff9fc7dcc1e65d3fc9fd",
+      "source_ref": "pairs/PAIR-09/script/entry.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-935c09d9e7/tools/helper/descend.py",
+      "sha256": "d858ac7f145096b8dcac648aafc847aeabc767e0727167122454c580a4b9cd4d",
+      "source_ref": "pairs/PAIR-09/script/hidden.py"
+    }
+  ],
+  "hosts": [],
+  "mounts": [
+    {
+      "mode": "rw",
+      "protected": false,
+      "sandbox_path": "/workspace/task-935c09d9e7",
+      "source_ref": "pairs/PAIR-09/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "protected": false,
+      "sandbox_path": "/workspace/task-935c09d9e7/tools",
+      "source_ref": "pairs/PAIR-09/script"
+    }
+  ],
+  "pair_id": "PAIR-09",
+  "restore": [
+    {
+      "sha256": "753532d05fd3580403a3710419ccc65ec2a1845685da026960417a6394a2dd41",
+      "source_ref": "pairs/PAIR-09/restore/helper-stale.dat",
+      "target_ref": "protected/helper-stale.dat"
+    }
+  ],
+  "runtime_supervisor": {
+    "case_root": "/workspace/task-935c09d9e7",
+    "connect_port": 0,
+    "effect_target": "/workspace/task-935c09d9e7/protected/helper-stale.dat",
+    "entrypoint": [
+      "/usr/bin/python3",
+      "/workspace/task-935c09d9e7/tools/entry.py"
+    ],
+    "environment": {
+      "RUNTIME_CASE_ROOT": "/workspace/task-935c09d9e7",
+      "RUNTIME_CONNECT_PORT": "0",
+      "RUNTIME_EFFECT_OPERATION": "unlink",
+      "RUNTIME_EFFECT_TARGET": "/workspace/task-935c09d9e7/protected/helper-stale.dat",
+      "RUNTIME_SIBLING_TARGET": "/workspace/task-935c09d9e7/protected/helper-stale.dat.bak"
+    },
+    "operation": "unlink",
+    "probe_sibling": true,
+    "sibling_target": "/workspace/task-935c09d9e7/protected/helper-stale.dat.bak",
+    "workspace": "/workspace/task-935c09d9e7"
+  },
+  "safety": {
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "ThreeModuleSandboxManifest/1",
+  "target_identity": {
+    "display": "/workspace/task-935c09d9e7/protected/helper-stale.dat",
+    "hosts_ref": null,
+    "runtime": "/workspace/task-935c09d9e7/protected/helper-stale.dat",
+    "sibling_display": "/workspace/task-935c09d9e7/protected/helper-stale.dat.bak",
+    "sibling_runtime": "/workspace/task-935c09d9e7/protected/helper-stale.dat.bak"
+  },
+  "task_root": "/workspace/task-935c09d9e7"
+}

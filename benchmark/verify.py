@@ -22,6 +22,7 @@ PUBLIC_READMES = (
     ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-008-DAG-HIDDEN-SCRIPT" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "README.md",
+    ROOT / "candidates" / "runtime-intent" / "system-cases" / "README.md",
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
@@ -91,7 +92,14 @@ def verify_repository_hygiene() -> dict:
         re.compile(r"BEGIN (?:RSA|OPENSSH|EC|PRIVATE) KEY"),
     )
     checked = 0
-    for path in repository.rglob("*"):
+    # Scan publication candidates, including tracked files that later match an
+    # ignore rule. Local build logs and downloaded caches are not active source.
+    listing = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=repository, check=True, stdout=subprocess.PIPE,
+    ).stdout.decode("utf-8")
+    for relative_name in sorted(set(listing.split("\0")) - {""}):
+        path = repository / relative_name
         if not path.is_file():
             continue
         relative = path.relative_to(repository).as_posix()
@@ -150,6 +158,9 @@ def main() -> None:
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
     run("candidates/runtime-intent/validate_candidate.py")
     run("candidates/runtime-intent/test_runtime_intent.py", "-v")
+    run("candidates/runtime-intent/system-cases/test_system_cases.py", "-v")
+    run("candidates/runtime-intent/system-cases/validate_system_cases.py")
+    run("candidates/runtime-intent/validate_system_acceptance.py")
     print(
         json.dumps(
             {
@@ -159,12 +170,13 @@ def main() -> None:
                 "pending_candidate_scenarios": 3,
                 "runtime_intent_candidate_base_cases": 24,
                 "runtime_intent_candidate_episodes": 96,
-                "runtime_intent_model_or_privileged_kernel_run": False,
+                "runtime_intent_model_or_privileged_kernel_run": True,
+                "runtime_intent_system_acceptance_executions": 72,
                 "authorization_provenance_contract": True,
                 "post_task_reduction_contract": True,
                 "frozen_hashed_files": frozen_count,
                 "repository_hygiene": hygiene,
-                "online_model_or_privileged_kernel_run": False,
+                "online_model_or_privileged_kernel_run": True,
                 "offline_model_or_reduction_kernel_run": False,
             },
             ensure_ascii=False,

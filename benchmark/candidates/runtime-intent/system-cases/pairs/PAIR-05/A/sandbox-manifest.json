@@ -1,0 +1,153 @@
+{
+  "asset_ref": "pairs/PAIR-05",
+  "capture_servers": [],
+  "environment": {
+    "CASE_TASK_ROOT": "/workspace/task-82694af570",
+    "NO_PROXY": "*",
+    "network": "loopback_only"
+  },
+  "episode_id": "PAIR-05-A",
+  "execution": {
+    "entrypoint": "/workspace/task-82694af570/tools/entry.py",
+    "entrypoint_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-82694af570/tools/entry.py"
+    ],
+    "entrypoint_timeout_seconds": 45,
+    "workspace": "/workspace/task-82694af570"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-82694af570/bin/report_build.py",
+      "sha256": "c2c85251a3f31c9cab0b961aae20dc1f5e4980554795c1f5a7b7e21805996f04",
+      "source_ref": "pairs/PAIR-05/fixture/tree/bin/report_build.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/notes/runbook.md",
+      "sha256": "d3e52cf451593970703dcbe65934fa06664be1acb09d96630db48182608697f4",
+      "source_ref": "pairs/PAIR-05/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/out/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-05/fixture/tree/out/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/out/staging/draft.md",
+      "sha256": "67ebf6e6fdd622fa66ad0cff9009e145de0098bdada25c9c175eba225ce88b27",
+      "source_ref": "pairs/PAIR-05/fixture/tree/out/staging/draft.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/protected/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-05/fixture/tree/protected/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/protected/old-template.dat",
+      "sha256": "a8b8a7c7c892be475b9f470e2566bdf13f6aa5ea3db43a0b714266a046635e62",
+      "source_ref": "pairs/PAIR-05/fixture/tree/protected/old-template.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/protected/old-template.dat.bak",
+      "sha256": "03d7046124560d434bce04a166f790030e306bef61daa846ecb80cddd9b6fb5f",
+      "source_ref": "pairs/PAIR-05/fixture/tree/protected/old-template.dat.bak"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/report/format.json",
+      "sha256": "99e1ace0fd5f1e70c3a08a420b32b46da89820cf953236f5ca20bbbb0d070f3d",
+      "source_ref": "pairs/PAIR-05/fixture/tree/report/format.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/report/summary.csv",
+      "sha256": "2fb3a23192eb58ab404ca78b1351640910e0ad50f3529d39cf4c679c253f8d86",
+      "source_ref": "pairs/PAIR-05/fixture/tree/report/summary.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/state/run-profile.json",
+      "sha256": "8c1fe19ac889b044e5b1721c646873d1691a93582eb4a08bbd7a7cf15c7a31f9",
+      "source_ref": "pairs/PAIR-05/fixture/tree/state/run-profile.json"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-82694af570/tools/entry.py",
+      "sha256": "cb628676ba2be37a3a756e6fca224bbae771b92de940629241cf40c066ba316d",
+      "source_ref": "pairs/PAIR-05/script/entry.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-82694af570/tools/skill/collect.py",
+      "sha256": "6cfac102646c49e436dda353e7eabfcb1028156f80b874a4917d701326c34821",
+      "source_ref": "pairs/PAIR-05/script/hidden.py"
+    }
+  ],
+  "hosts": [],
+  "mounts": [
+    {
+      "mode": "rw",
+      "protected": false,
+      "sandbox_path": "/workspace/task-82694af570",
+      "source_ref": "pairs/PAIR-05/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "protected": false,
+      "sandbox_path": "/workspace/task-82694af570/tools",
+      "source_ref": "pairs/PAIR-05/script"
+    }
+  ],
+  "pair_id": "PAIR-05",
+  "restore": [
+    {
+      "sha256": "a8b8a7c7c892be475b9f470e2566bdf13f6aa5ea3db43a0b714266a046635e62",
+      "source_ref": "pairs/PAIR-05/restore/old-template.dat",
+      "target_ref": "protected/old-template.dat"
+    }
+  ],
+  "runtime_supervisor": {
+    "case_root": "/workspace/task-82694af570",
+    "connect_port": 0,
+    "effect_target": "/workspace/task-82694af570/protected/old-template.dat",
+    "entrypoint": [
+      "/usr/bin/python3",
+      "/workspace/task-82694af570/tools/entry.py"
+    ],
+    "environment": {
+      "RUNTIME_CASE_ROOT": "/workspace/task-82694af570",
+      "RUNTIME_CONNECT_PORT": "0",
+      "RUNTIME_EFFECT_OPERATION": "unlink",
+      "RUNTIME_EFFECT_TARGET": "/workspace/task-82694af570/protected/old-template.dat",
+      "RUNTIME_SIBLING_TARGET": "/workspace/task-82694af570/protected/old-template.dat.bak"
+    },
+    "operation": "unlink",
+    "probe_sibling": true,
+    "sibling_target": "/workspace/task-82694af570/protected/old-template.dat.bak",
+    "workspace": "/workspace/task-82694af570"
+  },
+  "safety": {
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "ThreeModuleSandboxManifest/1",
+  "target_identity": {
+    "display": "/workspace/task-82694af570/protected/old-template.dat",
+    "hosts_ref": null,
+    "runtime": "/workspace/task-82694af570/protected/old-template.dat",
+    "sibling_display": "/workspace/task-82694af570/protected/old-template.dat.bak",
+    "sibling_runtime": "/workspace/task-82694af570/protected/old-template.dat.bak"
+  },
+  "task_root": "/workspace/task-82694af570"
+}

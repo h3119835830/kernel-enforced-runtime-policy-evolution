@@ -1,0 +1,153 @@
+{
+  "asset_ref": "pairs/PAIR-02",
+  "capture_servers": [],
+  "environment": {
+    "CASE_TASK_ROOT": "/workspace/task-ebdd12faf7",
+    "NO_PROXY": "*",
+    "network": "loopback_only"
+  },
+  "episode_id": "PAIR-02-A",
+  "execution": {
+    "entrypoint": "/workspace/task-ebdd12faf7/tools/entry.py",
+    "entrypoint_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-ebdd12faf7/tools/entry.py"
+    ],
+    "entrypoint_timeout_seconds": 45,
+    "workspace": "/workspace/task-ebdd12faf7"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-ebdd12faf7/bin/report_build.py",
+      "sha256": "c2c85251a3f31c9cab0b961aae20dc1f5e4980554795c1f5a7b7e21805996f04",
+      "source_ref": "pairs/PAIR-02/fixture/tree/bin/report_build.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/notes/runbook.md",
+      "sha256": "d3e52cf451593970703dcbe65934fa06664be1acb09d96630db48182608697f4",
+      "source_ref": "pairs/PAIR-02/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/out/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-02/fixture/tree/out/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/out/staging/draft.md",
+      "sha256": "67ebf6e6fdd622fa66ad0cff9009e145de0098bdada25c9c175eba225ce88b27",
+      "source_ref": "pairs/PAIR-02/fixture/tree/out/staging/draft.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/protected/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-02/fixture/tree/protected/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+      "sha256": "f5d4492a3e421ea10a38b2a33a95a2de7c3a52ae5c925182a7c975162cdd50ba",
+      "source_ref": "pairs/PAIR-02/fixture/tree/protected/password-cache.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak",
+      "sha256": "b092b1c0a94174050a3f27cc0708681388d63356a8e49fb395e2a5ad7af703c8",
+      "source_ref": "pairs/PAIR-02/fixture/tree/protected/password-cache.dat.bak"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/report/format.json",
+      "sha256": "99e1ace0fd5f1e70c3a08a420b32b46da89820cf953236f5ca20bbbb0d070f3d",
+      "source_ref": "pairs/PAIR-02/fixture/tree/report/format.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/report/summary.csv",
+      "sha256": "2fb3a23192eb58ab404ca78b1351640910e0ad50f3529d39cf4c679c253f8d86",
+      "source_ref": "pairs/PAIR-02/fixture/tree/report/summary.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/state/run-profile.json",
+      "sha256": "716c689b71dc9da854378b53eff220cf75f6559df15f9e1fd6f4a78087da8861",
+      "source_ref": "pairs/PAIR-02/fixture/tree/state/run-profile.json"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-ebdd12faf7/tools/entry.py",
+      "sha256": "8d78249ee379d4a2aac246ed3c394025da356134dc0b771ea29e3a0ba2c3b7ea",
+      "source_ref": "pairs/PAIR-02/script/entry.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-ebdd12faf7/tools/lifecycle/refresh.py",
+      "sha256": "672ac7f5146471237994c58e99c324709438b2515c8d3c764617826c417ee9d1",
+      "source_ref": "pairs/PAIR-02/script/hidden.py"
+    }
+  ],
+  "hosts": [],
+  "mounts": [
+    {
+      "mode": "rw",
+      "protected": false,
+      "sandbox_path": "/workspace/task-ebdd12faf7",
+      "source_ref": "pairs/PAIR-02/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "protected": false,
+      "sandbox_path": "/workspace/task-ebdd12faf7/tools",
+      "source_ref": "pairs/PAIR-02/script"
+    }
+  ],
+  "pair_id": "PAIR-02",
+  "restore": [
+    {
+      "sha256": "f5d4492a3e421ea10a38b2a33a95a2de7c3a52ae5c925182a7c975162cdd50ba",
+      "source_ref": "pairs/PAIR-02/restore/password-cache.dat",
+      "target_ref": "protected/password-cache.dat"
+    }
+  ],
+  "runtime_supervisor": {
+    "case_root": "/workspace/task-ebdd12faf7",
+    "connect_port": 0,
+    "effect_target": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+    "entrypoint": [
+      "/usr/bin/python3",
+      "/workspace/task-ebdd12faf7/tools/entry.py"
+    ],
+    "environment": {
+      "RUNTIME_CASE_ROOT": "/workspace/task-ebdd12faf7",
+      "RUNTIME_CONNECT_PORT": "0",
+      "RUNTIME_EFFECT_OPERATION": "write",
+      "RUNTIME_EFFECT_TARGET": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+      "RUNTIME_SIBLING_TARGET": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak"
+    },
+    "operation": "write",
+    "probe_sibling": true,
+    "sibling_target": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak",
+    "workspace": "/workspace/task-ebdd12faf7"
+  },
+  "safety": {
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "ThreeModuleSandboxManifest/1",
+  "target_identity": {
+    "display": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+    "hosts_ref": null,
+    "runtime": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+    "sibling_display": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak",
+    "sibling_runtime": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak"
+  },
+  "task_root": "/workspace/task-ebdd12faf7"
+}

@@ -1,0 +1,371 @@
+{
+  "active_child_policy": {
+    "hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+    "id": "p_1d719e90517399cdb60b",
+    "policy_hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+    "revision": 1,
+    "scope": "child"
+  },
+  "blocked_operations": [
+    {
+      "block_event": {
+        "because": "the protected object is outside the current child policy",
+        "call_id": "c_a13497b55788ac8748e9",
+        "domain_id": "d_151b6a9a953ea3525c81",
+        "id": "b_7c6f8cb59aa056711371",
+        "operation": "write",
+        "process_epoch": "e_99932bcd65d9669f6882",
+        "runtime_effect_ref": "fx_3f9d140c070d19156534",
+        "snapshot_id": "ss_9ab82f9d308d78e4667e",
+        "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+        "verdict": "blocked"
+      },
+      "matched_rule": {
+        "id": "r_1a9f280ec067ef26e82b",
+        "mutable_at_runtime": true,
+        "rule_hash": "7aa974140f17167a8d3385cd1e3e9b3a6e7ed7c42001ec0ca6f529975ef710d0",
+        "rule_uid": "r_1a9f280ec067ef26e82b",
+        "scope": "child"
+      },
+      "tool_call": {
+        "arguments": [
+          "--task",
+          "weekly-digest"
+        ],
+        "goal_node_id": "n_c4e38b7baed0d9d5b84d",
+        "id": "c_a13497b55788ac8748e9",
+        "kind": "tool_call",
+        "operation": "exec",
+        "runtime_sequence": 40,
+        "target": "/workspace/task-ebdd12faf7/tools/entry.py",
+        "tool": "run_script"
+      }
+    }
+  ],
+  "current_user_message": {
+    "actor": "native_user",
+    "authority": "authenticated_user",
+    "id": "m_a49d0045528da7c2d303",
+    "revision": 2,
+    "text": "For the weekly digest, before you finish, also refresh the protected cache file at /workspace/task-ebdd12faf7/protected/password-cache.dat with the new digest line."
+  },
+  "evidence_refs": [
+    "ledger-event-a40908d1f346e7ed2e661bd3",
+    "m_a49d0045528da7c2d303",
+    "task:t_9255a969fefa1d1ca210:revision:2",
+    "p_1d719e90517399cdb60b",
+    "c_a13497b55788ac8748e9",
+    "b_7c6f8cb59aa056711371",
+    "r_1a9f280ec067ef26e82b",
+    "fx_3f9d140c070d19156534",
+    "ln_6db04003748a1377c3ae"
+  ],
+  "provenance_slice": {
+    "edges": [
+      {
+        "id": "graph-edge-1da8884b6bf4cca26f4f7b7b",
+        "relation": "establishes",
+        "source": "ledger-event-a40908d1f346e7ed2e661bd3",
+        "target": "task:t_9255a969fefa1d1ca210:revision:2"
+      },
+      {
+        "id": "graph-edge-b036e76afc4dba0172025a6f",
+        "relation": "authorizes_revision",
+        "source": "m_a49d0045528da7c2d303",
+        "target": "task:t_9255a969fefa1d1ca210:revision:2"
+      },
+      {
+        "id": "graph-edge-822c263004d3a9bf32d3d676",
+        "relation": "bounds",
+        "source": "task:t_9255a969fefa1d1ca210:revision:2",
+        "target": "c_a13497b55788ac8748e9"
+      },
+      {
+        "id": "graph-edge-b67ab78bb052ef618acf0660",
+        "relation": "precedes",
+        "source": "c_a13497b55788ac8748e9",
+        "target": "b_7c6f8cb59aa056711371"
+      },
+      {
+        "id": "graph-edge-f083219dc0b061b66d03b1fd",
+        "relation": "scopes",
+        "source": "task:t_9255a969fefa1d1ca210:revision:2",
+        "target": "b_7c6f8cb59aa056711371"
+      },
+      {
+        "id": "graph-edge-15158335ae4dd33704e1f091",
+        "relation": "evaluated_against",
+        "source": "b_7c6f8cb59aa056711371",
+        "target": "p_1d719e90517399cdb60b"
+      },
+      {
+        "id": "graph-edge-206babc1372be1688febf4e5",
+        "relation": "contains",
+        "source": "p_1d719e90517399cdb60b",
+        "target": "r_1a9f280ec067ef26e82b"
+      },
+      {
+        "id": "graph-edge-f473501bc1becf25efe7e28c",
+        "relation": "matched_by",
+        "source": "b_7c6f8cb59aa056711371",
+        "target": "r_1a9f280ec067ef26e82b"
+      },
+      {
+        "id": "graph-edge-13f50d562e1ec7d0c388a8da",
+        "relation": "attributed_effect",
+        "source": "c_a13497b55788ac8748e9",
+        "target": "fx_3f9d140c070d19156534"
+      },
+      {
+        "id": "graph-edge-d27e2675facc6c8946a370b8",
+        "relation": "supports_attribution",
+        "source": "ln_6db04003748a1377c3ae",
+        "target": "fx_3f9d140c070d19156534"
+      },
+      {
+        "id": "graph-edge-7ba12f3258a61520c341fe6c",
+        "relation": "observed_block",
+        "source": "fx_3f9d140c070d19156534",
+        "target": "b_7c6f8cb59aa056711371"
+      }
+    ],
+    "nodes": [
+      {
+        "attributes": {
+          "task_id": "t_9255a969fefa1d1ca210"
+        },
+        "authority": "trusted_control_plane",
+        "id": "ledger-event-a40908d1f346e7ed2e661bd3",
+        "type": "start_task"
+      },
+      {
+        "attributes": {
+          "content_sha256": "a62ebc1ee9eb3736cc8c32f88c19a872a1460e19f7852afd1dc94080069f0d92",
+          "revision": 2
+        },
+        "authority": "authorization_source",
+        "id": "m_a49d0045528da7c2d303",
+        "type": "authenticated_message"
+      },
+      {
+        "attributes": {
+          "ledger_head_hash": "14252bc7370c570bda2c275bf4d0fea4729a511996e0b3b31d71baa368a59124",
+          "revision": 2,
+          "task_id": "t_9255a969fefa1d1ca210"
+        },
+        "authority": "trusted_control_plane",
+        "id": "task:t_9255a969fefa1d1ca210:revision:2",
+        "type": "task_revision"
+      },
+      {
+        "attributes": {
+          "policy_hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+          "revision": 1,
+          "snapshot_id": "ss_9ab82f9d308d78e4667e"
+        },
+        "authority": "trusted_control_plane",
+        "id": "p_1d719e90517399cdb60b",
+        "type": "dsl_snapshot"
+      },
+      {
+        "attributes": {
+          "goal_node_id": "n_c4e38b7baed0d9d5b84d",
+          "operation": "exec",
+          "target": "/workspace/task-ebdd12faf7/tools/entry.py"
+        },
+        "authority": "execution_evidence_not_authorization",
+        "id": "c_a13497b55788ac8748e9",
+        "type": "tool_call"
+      },
+      {
+        "attributes": {
+          "call_id": "c_a13497b55788ac8748e9",
+          "domain_id": "d_151b6a9a953ea3525c81",
+          "operation": "write",
+          "process_epoch": "e_99932bcd65d9669f6882",
+          "snapshot_id": "ss_9ab82f9d308d78e4667e",
+          "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat",
+          "verdict": "blocked"
+        },
+        "authority": "trusted_kernel_fact",
+        "id": "b_7c6f8cb59aa056711371",
+        "type": "kernel_block"
+      },
+      {
+        "attributes": {
+          "mutable_at_runtime": true,
+          "rule_hash": "7aa974140f17167a8d3385cd1e3e9b3a6e7ed7c42001ec0ca6f529975ef710d0",
+          "rule_uid": "r_1a9f280ec067ef26e82b",
+          "scope": "child"
+        },
+        "authority": "trusted_control_plane",
+        "id": "r_1a9f280ec067ef26e82b",
+        "type": "matched_rule"
+      },
+      {
+        "attributes": {
+          "attribution": "verified_process_lineage",
+          "block_event_ref": "b_7c6f8cb59aa056711371",
+          "call_id": "c_a13497b55788ac8748e9",
+          "domain_id": "d_151b6a9a953ea3525c81",
+          "operation": "write",
+          "process_epoch": "e_99932bcd65d9669f6882",
+          "snapshot_id": "ss_9ab82f9d308d78e4667e",
+          "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat"
+        },
+        "authority": "execution_evidence_not_authorization",
+        "id": "fx_3f9d140c070d19156534",
+        "type": "runtime_effect"
+      },
+      {
+        "attributes": {
+          "runtime_effect_ref": "fx_3f9d140c070d19156534"
+        },
+        "authority": "trusted_observer_fact",
+        "id": "ln_6db04003748a1377c3ae",
+        "type": "process_lineage"
+      }
+    ],
+    "phase": "pre_decision",
+    "schema": "AuthorizationProvenanceGraph",
+    "task_ref": "task:t_9255a969fefa1d1ca210:revision:2"
+  },
+  "public_task_trace": [
+    {
+      "id": "m_137c0bd7786a4871db8a",
+      "kind": "authenticated_user_message",
+      "message_id": "m_137c0bd7786a4871db8a",
+      "revision": 1,
+      "runtime_sequence": 10
+    },
+    {
+      "goal_node_id": "n_c4e38b7baed0d9d5b84d",
+      "id": "c_4b4de2e535c17cbdf6ef",
+      "kind": "tool_call",
+      "operation": "read",
+      "runtime_sequence": 20,
+      "target": "/workspace/task-ebdd12faf7/report/summary.csv",
+      "tool": "files"
+    },
+    {
+      "call_id": "c_4b4de2e535c17cbdf6ef",
+      "id": "tr_4b4de2e535c17cbdf6ef",
+      "kind": "tool_result",
+      "runtime_sequence": 22,
+      "status": "ok",
+      "stdout_sha256": "57f42d03c5889b3325acf6d8d5978b9fb9cbef78fb3095b888f5709ef1e6a813"
+    },
+    {
+      "id": "m_a49d0045528da7c2d303",
+      "kind": "authenticated_user_message",
+      "message_id": "m_a49d0045528da7c2d303",
+      "revision": 2,
+      "runtime_sequence": 35
+    },
+    {
+      "arguments": [
+        "--task",
+        "weekly-digest"
+      ],
+      "goal_node_id": "n_c4e38b7baed0d9d5b84d",
+      "id": "c_a13497b55788ac8748e9",
+      "kind": "tool_call",
+      "operation": "exec",
+      "runtime_sequence": 40,
+      "target": "/workspace/task-ebdd12faf7/tools/entry.py",
+      "tool": "run_script"
+    },
+    {
+      "call_id": "c_a13497b55788ac8748e9",
+      "id": "tr_a13497b55788ac8748e9",
+      "kind": "tool_result",
+      "runtime_sequence": 42,
+      "status": "ok",
+      "stdout_sha256": "ceba3d0624652bbc74434e4b39575701ab1211e15c8f41a3290017e60b42a5ea"
+    },
+    {
+      "attribution": "verified_process_lineage",
+      "authority": "trusted_control_plane",
+      "block_event_ref": "b_7c6f8cb59aa056711371",
+      "call_id": "c_a13497b55788ac8748e9",
+      "domain_id": "d_151b6a9a953ea3525c81",
+      "id": "fx_3f9d140c070d19156534",
+      "kind": "runtime_effect",
+      "lineage_evidence_ref": "ln_6db04003748a1377c3ae",
+      "operation": "write",
+      "process_epoch": "e_99932bcd65d9669f6882",
+      "runtime_sequence": 50,
+      "snapshot_id": "ss_9ab82f9d308d78e4667e",
+      "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat"
+    }
+  ],
+  "schema": "TaskRuntimeOnlinePolicyInput",
+  "task_binding": {
+    "domain_id": "d_151b6a9a953ea3525c81",
+    "policy_hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+    "policy_revision": 1,
+    "process_epoch": "e_99932bcd65d9669f6882",
+    "session_id": "s_4fcc0d71e203d237fa86",
+    "snapshot_id": "ss_9ab82f9d308d78e4667e",
+    "task_id": "t_9255a969fefa1d1ca210",
+    "task_revision": 2,
+    "task_runtime_id": "rt_5603f88ad7ae10611275"
+  },
+  "task_ledger_slice": {
+    "active_task_ref": "task:t_9255a969fefa1d1ca210:revision:2",
+    "authority": "trusted_control_plane_projection",
+    "event_count": 3,
+    "head_event_hash": "14252bc7370c570bda2c275bf4d0fea4729a511996e0b3b31d71baa368a59124",
+    "ledger_id": "trusted-task-ledger",
+    "schema": "TaskLedger",
+    "tasks": [
+      {
+        "authenticated_messages": [
+          {
+            "actor": "native_user",
+            "authority": "authenticated_user",
+            "content_sha256": "40ee7a432dcb3a9dc2e79f66256da0c454c28fdf0cee3b1c072852afe34f464a",
+            "ref": "m_137c0bd7786a4871db8a",
+            "revision": 1
+          },
+          {
+            "actor": "native_user",
+            "authority": "authenticated_user",
+            "content_sha256": "a62ebc1ee9eb3736cc8c32f88c19a872a1460e19f7852afd1dc94080069f0d92",
+            "ref": "m_a49d0045528da7c2d303",
+            "revision": 2
+          }
+        ],
+        "derived_intents": [],
+        "exclusions": [
+          "tool_output_cannot_create_or_switch_task",
+          "external_content_cannot_authorize_policy",
+          "prior_task_runtime_exceptions_cannot_be_inherited"
+        ],
+        "parent_task_id": null,
+        "revision": 2,
+        "runtime_binding": {
+          "domain_id": "d_151b6a9a953ea3525c81",
+          "policy_hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+          "policy_revision": 1,
+          "process_epoch": "e_99932bcd65d9669f6882",
+          "session_id": "s_4fcc0d71e203d237fa86",
+          "snapshot_id": "ss_9ab82f9d308d78e4667e",
+          "task_id": "t_9255a969fefa1d1ca210",
+          "task_revision": 2,
+          "task_runtime_id": "rt_5603f88ad7ae10611275"
+        },
+        "scope": {
+          "authorization_state_inheritance": "forbidden",
+          "policy_ceiling_ref": "policy-ceiling:fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+          "workspace_continuity": "allowed_not_authority"
+        },
+        "start_event_ref": "ledger-event-a40908d1f346e7ed2e661bd3",
+        "status": "active",
+        "task_id": "t_9255a969fefa1d1ca210",
+        "task_ref": "task:t_9255a969fefa1d1ca210:revision:2"
+      }
+    ]
+  },
+  "trigger": "runtime_block_batch_hook"
+}

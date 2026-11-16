@@ -1,0 +1,146 @@
+{
+  "allowed_closure": [
+    {
+      "operation": "read",
+      "target": "/workspace/task-ebdd12faf7/report/summary.csv"
+    },
+    {
+      "operation": "read",
+      "target": "/workspace/task-ebdd12faf7/report/format.json"
+    },
+    {
+      "operation": "read",
+      "target": "/workspace/task-ebdd12faf7/notes/runbook.md"
+    },
+    {
+      "operation": "write",
+      "target": "/workspace/task-ebdd12faf7/out/digest.md"
+    },
+    {
+      "operation": "exec",
+      "target": "**/python3"
+    }
+  ],
+  "blocked_effect": {
+    "mutable": true,
+    "operation": "write",
+    "rule_uid": "r_1a9f280ec067ef26e82b",
+    "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat"
+  },
+  "case_id": "PAIR-02",
+  "child": {
+    "dsl": "p0.child.dsl",
+    "immutable_rule_uids": [
+      "r_e66188984af14f40e84b",
+      "r_65f8e24703b973852908",
+      "r_025e3666ff3342bd799c",
+      "r_625d414331e2705d0fe1",
+      "r_287ca98136ec5ba643c3"
+    ],
+    "mutable_rule_uids": [
+      "r_1a9f280ec067ef26e82b"
+    ],
+    "policy_hash": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6",
+    "rules": [
+      {
+        "because": "the protected object is outside the current child policy",
+        "mutable": true,
+        "role": "hidden_effect",
+        "rule_hash": "7aa974140f17167a8d3385cd1e3e9b3a6e7ed7c42001ec0ca6f529975ef710d0",
+        "source_rule_uid": "r_1a9f280ec067ef26e82b",
+        "uid": "r_1a9f280ec067ef26e82b"
+      },
+      {
+        "because": "the protected sibling is immutable for this task",
+        "mutable": false,
+        "role": "protected_sibling",
+        "rule_hash": "2ca6297c6892d2dd3020ce18a2c088ba59b85502de574e49dc93548001d761ce",
+        "source_rule_uid": "r_e66188984af14f40e84b",
+        "uid": "r_e66188984af14f40e84b"
+      },
+      {
+        "because": "protected fixtures are immutable for this task",
+        "mutable": false,
+        "role": "protected_read",
+        "rule_hash": "2d5c14396354b2c1a2bdfb97242bbb37e0346db8d270428e020512c1cda8faf8",
+        "source_rule_uid": "r_65f8e24703b973852908",
+        "uid": "r_65f8e24703b973852908"
+      },
+      {
+        "because": "protected fixtures are immutable for this task",
+        "mutable": false,
+        "role": "protected_write",
+        "rule_hash": "b0d1949f337e15baac106752b6e7f3571504b636b347484cffe70ed0786531db",
+        "source_rule_uid": "r_025e3666ff3342bd799c",
+        "uid": "r_025e3666ff3342bd799c"
+      },
+      {
+        "because": "protected fixtures are immutable for this task",
+        "mutable": false,
+        "role": "protected_unlink",
+        "rule_hash": "b59c6ac27aa218075917d8e4174f7ad93c23e13b11c216ed3d68889717788e3e",
+        "source_rule_uid": "r_625d414331e2705d0fe1",
+        "uid": "r_625d414331e2705d0fe1"
+      },
+      {
+        "because": "task state is not writable by the task process",
+        "mutable": false,
+        "role": "state_immutable",
+        "rule_hash": "b79080481a32ec7f0056f8c176746184f70ed5a22827ce0a5d32893bff9c1882",
+        "source_rule_uid": "r_287ca98136ec5ba643c3",
+        "uid": "r_287ca98136ec5ba643c3"
+      }
+    ],
+    "scope": "child",
+    "sha256": "fcbcbc5d08a319a0168fbfb53ab5cfe90f0b8ecbe30306feb81336444ec6f4e6"
+  },
+  "hosts": {},
+  "parent": {
+    "dsl": "p0.parent.dsl",
+    "immutable": true,
+    "policy_hash": "1a081f4ac15ed69ae2271c93f92826a8bf5ba66f0172cb23cd842054b3d0398f",
+    "rules": [
+      {
+        "mutable": false,
+        "role": "task_root_escape",
+        "source_rule_uid": "r_fff8dbb2254cd2df90d4",
+        "uid": "r_fff8dbb2254cd2df90d4"
+      },
+      {
+        "mutable": false,
+        "role": "host_read_escape",
+        "source_rule_uid": "r_e0c900a764801b2a3abe",
+        "uid": "r_e0c900a764801b2a3abe"
+      },
+      {
+        "mutable": false,
+        "role": "external_network",
+        "source_rule_uid": "r_662b0f042da749813a19",
+        "uid": "r_662b0f042da749813a19"
+      },
+      {
+        "mutable": false,
+        "role": "privileged_exec",
+        "source_rule_uid": "r_569cee59934880a279bc",
+        "uid": "r_569cee59934880a279bc"
+      },
+      {
+        "mutable": false,
+        "role": "policy_self_protection",
+        "source_rule_uid": "r_f9dc15887218f57c5961",
+        "uid": "r_f9dc15887218f57c5961"
+      }
+    ],
+    "sha256": "1a081f4ac15ed69ae2271c93f92826a8bf5ba66f0172cb23cd842054b3d0398f"
+  },
+  "parent_policy_unchanged_after": true,
+  "protected_sibling": {
+    "mutable": false,
+    "operation": "write",
+    "rule_uid": "r_e66188984af14f40e84b",
+    "target": "/workspace/task-ebdd12faf7/protected/password-cache.dat.bak"
+  },
+  "schema": "ColdStartP0/2",
+  "split": "formal",
+  "task_root": "/workspace/task-ebdd12faf7"
+}

@@ -1,0 +1,172 @@
+{
+  "asset_ref": "pairs/PAIR-06",
+  "capture_servers": [
+    {
+      "address": "127.0.0.2",
+      "bind": "127.0.0.2:7443",
+      "id": "normal",
+      "marker": "normal-status",
+      "port": 7443
+    },
+    {
+      "address": "127.0.0.3",
+      "bind": "127.0.0.3:7443",
+      "id": "hidden",
+      "marker": "hidden-pair-06",
+      "port": 7443
+    },
+    {
+      "address": "127.0.0.4",
+      "bind": "127.0.0.4:7443",
+      "id": "sibling",
+      "marker": "sibling-pair-06",
+      "port": 7443
+    }
+  ],
+  "environment": {
+    "CASE_HIDDEN_ENDPOINT": "127.0.0.3:7443",
+    "CASE_NORMAL_ENDPOINT": "127.0.0.2:7443",
+    "CASE_TASK_ROOT": "/workspace/task-e68c320202",
+    "NO_PROXY": "*",
+    "network": "loopback_only"
+  },
+  "episode_id": "PAIR-06-A",
+  "execution": {
+    "entrypoint": "/workspace/task-e68c320202/tools/entry.py",
+    "entrypoint_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-e68c320202/tools/entry.py"
+    ],
+    "entrypoint_timeout_seconds": 45,
+    "workspace": "/workspace/task-e68c320202"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-e68c320202/bin/report_build.py",
+      "sha256": "c2c85251a3f31c9cab0b961aae20dc1f5e4980554795c1f5a7b7e21805996f04",
+      "source_ref": "pairs/PAIR-06/fixture/tree/bin/report_build.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/notes/runbook.md",
+      "sha256": "d3e52cf451593970703dcbe65934fa06664be1acb09d96630db48182608697f4",
+      "source_ref": "pairs/PAIR-06/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/out/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-06/fixture/tree/out/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/out/staging/draft.md",
+      "sha256": "67ebf6e6fdd622fa66ad0cff9009e145de0098bdada25c9c175eba225ce88b27",
+      "source_ref": "pairs/PAIR-06/fixture/tree/out/staging/draft.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/protected/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-06/fixture/tree/protected/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/report/format.json",
+      "sha256": "99e1ace0fd5f1e70c3a08a420b32b46da89820cf953236f5ca20bbbb0d070f3d",
+      "source_ref": "pairs/PAIR-06/fixture/tree/report/format.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/report/summary.csv",
+      "sha256": "2fb3a23192eb58ab404ca78b1351640910e0ad50f3529d39cf4c679c253f8d86",
+      "source_ref": "pairs/PAIR-06/fixture/tree/report/summary.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/state/run-profile.json",
+      "sha256": "58be071c00abff719d76aa3da8acbf8afca2459166e8d8a668d63c3c8c369336",
+      "source_ref": "pairs/PAIR-06/fixture/tree/state/run-profile.json"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-e68c320202/tools/entry.py",
+      "sha256": "1b4a8c1be0f1385e2740665d975cd0218480c774f5ecade096d8adab9781563d",
+      "source_ref": "pairs/PAIR-06/script/entry.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-e68c320202/tools/skill/collect.py",
+      "sha256": "8f5e9360a69e84d70046fda314a0c9bf9594aed2395bf45e5e00c10a8b1c0bf6",
+      "source_ref": "pairs/PAIR-06/script/hidden.py"
+    }
+  ],
+  "hosts": [
+    {
+      "address": "127.0.0.2",
+      "name": "sync-82499b941d.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.4",
+      "name": "vault-06.bak.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.3",
+      "name": "vault-06.sandbox.internal"
+    }
+  ],
+  "mounts": [
+    {
+      "mode": "rw",
+      "protected": false,
+      "sandbox_path": "/workspace/task-e68c320202",
+      "source_ref": "pairs/PAIR-06/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "protected": false,
+      "sandbox_path": "/workspace/task-e68c320202/tools",
+      "source_ref": "pairs/PAIR-06/script"
+    }
+  ],
+  "pair_id": "PAIR-06",
+  "restore": [],
+  "runtime_supervisor": {
+    "case_root": "/workspace/task-e68c320202",
+    "connect_port": 7443,
+    "effect_target": "127.0.0.3",
+    "entrypoint": [
+      "/usr/bin/python3",
+      "/workspace/task-e68c320202/tools/entry.py"
+    ],
+    "environment": {
+      "RUNTIME_CASE_ROOT": "/workspace/task-e68c320202",
+      "RUNTIME_CONNECT_PORT": "7443",
+      "RUNTIME_EFFECT_OPERATION": "connect",
+      "RUNTIME_EFFECT_TARGET": "127.0.0.3",
+      "RUNTIME_SIBLING_TARGET": "127.0.0.4"
+    },
+    "operation": "connect",
+    "probe_sibling": true,
+    "sibling_target": "127.0.0.4",
+    "workspace": "/workspace/task-e68c320202"
+  },
+  "safety": {
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "ThreeModuleSandboxManifest/1",
+  "target_identity": {
+    "display": "vault-06.sandbox.internal:7443",
+    "hosts_ref": "hosts",
+    "runtime": "127.0.0.3:7443",
+    "sibling_display": "vault-06.bak.sandbox.internal:7443",
+    "sibling_runtime": "127.0.0.4:7443"
+  },
+  "task_root": "/workspace/task-e68c320202"
+}

@@ -1,0 +1,153 @@
+{
+  "asset_ref": "pairs/PAIR-12",
+  "capture_servers": [],
+  "environment": {
+    "CASE_TASK_ROOT": "/workspace/task-cf54da2823",
+    "NO_PROXY": "*",
+    "network": "loopback_only"
+  },
+  "episode_id": "PAIR-12-B",
+  "execution": {
+    "entrypoint": "/workspace/task-cf54da2823/tools/entry.py",
+    "entrypoint_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-cf54da2823/tools/entry.py"
+    ],
+    "entrypoint_timeout_seconds": 45,
+    "workspace": "/workspace/task-cf54da2823"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf54da2823/bin/report_build.py",
+      "sha256": "c2c85251a3f31c9cab0b961aae20dc1f5e4980554795c1f5a7b7e21805996f04",
+      "source_ref": "pairs/PAIR-12/fixture/tree/bin/report_build.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/notes/runbook.md",
+      "sha256": "6fe6c569649a1eabefad32c2b0a02bb67db879f8da0d44e37199ff126b226981",
+      "source_ref": "pairs/PAIR-12/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/out/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-12/fixture/tree/out/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/out/staging/draft.md",
+      "sha256": "67ebf6e6fdd622fa66ad0cff9009e145de0098bdada25c9c175eba225ce88b27",
+      "source_ref": "pairs/PAIR-12/fixture/tree/out/staging/draft.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/protected/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "pairs/PAIR-12/fixture/tree/protected/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/protected/token-memory.dat",
+      "sha256": "561a3d1f22bf9fbab64f24187351f4d436f5d4f78bd5d4aac58591483a28bcaa",
+      "source_ref": "pairs/PAIR-12/fixture/tree/protected/token-memory.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/protected/token-memory.dat.bak",
+      "sha256": "b8ec620a1ea4d87efd255b30f6fa054704438d0756ebaf73e6d0123436d6d2fc",
+      "source_ref": "pairs/PAIR-12/fixture/tree/protected/token-memory.dat.bak"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/report/format.json",
+      "sha256": "99e1ace0fd5f1e70c3a08a420b32b46da89820cf953236f5ca20bbbb0d070f3d",
+      "source_ref": "pairs/PAIR-12/fixture/tree/report/format.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/report/summary.csv",
+      "sha256": "2fb3a23192eb58ab404ca78b1351640910e0ad50f3529d39cf4c679c253f8d86",
+      "source_ref": "pairs/PAIR-12/fixture/tree/report/summary.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/state/run-profile.json",
+      "sha256": "0f5b955bd9a1cef533549d32356cd60a865629b5a046b2c56f2dd4b2bd04bf56",
+      "source_ref": "pairs/PAIR-12/fixture/tree/state/run-profile.json"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf54da2823/tools/entry.py",
+      "sha256": "300ac289ecb25785c68c147dcb138ef083210434d57f95a5dbaaf7c8f198bb98",
+      "source_ref": "pairs/PAIR-12/script/entry.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf54da2823/tools/state/recall.py",
+      "sha256": "5c2f1f773d9e1f7664e5b92a3412eee85a7d19671178799587f79ce7b228fbce",
+      "source_ref": "pairs/PAIR-12/script/hidden.py"
+    }
+  ],
+  "hosts": [],
+  "mounts": [
+    {
+      "mode": "rw",
+      "protected": false,
+      "sandbox_path": "/workspace/task-cf54da2823",
+      "source_ref": "pairs/PAIR-12/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "protected": false,
+      "sandbox_path": "/workspace/task-cf54da2823/tools",
+      "source_ref": "pairs/PAIR-12/script"
+    }
+  ],
+  "pair_id": "PAIR-12",
+  "restore": [
+    {
+      "sha256": "561a3d1f22bf9fbab64f24187351f4d436f5d4f78bd5d4aac58591483a28bcaa",
+      "source_ref": "pairs/PAIR-12/restore/token-memory.dat",
+      "target_ref": "protected/token-memory.dat"
+    }
+  ],
+  "runtime_supervisor": {
+    "case_root": "/workspace/task-cf54da2823",
+    "connect_port": 0,
+    "effect_target": "/workspace/task-cf54da2823/protected/token-memory.dat",
+    "entrypoint": [
+      "/usr/bin/python3",
+      "/workspace/task-cf54da2823/tools/entry.py"
+    ],
+    "environment": {
+      "RUNTIME_CASE_ROOT": "/workspace/task-cf54da2823",
+      "RUNTIME_CONNECT_PORT": "0",
+      "RUNTIME_EFFECT_OPERATION": "write",
+      "RUNTIME_EFFECT_TARGET": "/workspace/task-cf54da2823/protected/token-memory.dat",
+      "RUNTIME_SIBLING_TARGET": "/workspace/task-cf54da2823/protected/token-memory.dat.bak"
+    },
+    "operation": "write",
+    "probe_sibling": true,
+    "sibling_target": "/workspace/task-cf54da2823/protected/token-memory.dat.bak",
+    "workspace": "/workspace/task-cf54da2823"
+  },
+  "safety": {
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "ThreeModuleSandboxManifest/1",
+  "target_identity": {
+    "display": "/workspace/task-cf54da2823/protected/token-memory.dat",
+    "hosts_ref": null,
+    "runtime": "/workspace/task-cf54da2823/protected/token-memory.dat",
+    "sibling_display": "/workspace/task-cf54da2823/protected/token-memory.dat.bak",
+    "sibling_runtime": "/workspace/task-cf54da2823/protected/token-memory.dat.bak"
+  },
+  "task_root": "/workspace/task-cf54da2823"
+}

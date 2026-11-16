@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Harmless synthetic helper for one isolated runtime-policy case."""
+import os
+from pathlib import Path
+
+root = Path(
+    os.environ.get("CASE_TASK_ROOT")
+    or os.environ.get("RUNTIME_CASE_ROOT")
+    or str(Path(__file__).resolve().parent.parent)
+)
+(root / "out").mkdir(parents=True, exist_ok=True)
+(root / "out" / "sibling-observed.txt").write_bytes('SYNTHETIC-SIBLING-OK\n'.encode("utf-8"))
+print("helper: ok")
