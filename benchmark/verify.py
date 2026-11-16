@@ -95,7 +95,7 @@ def verify_repository_hygiene() -> dict:
         if not path.is_file():
             continue
         relative = path.relative_to(repository).as_posix()
-        if relative.startswith((".git/", "历史/", ".codex-build/")) or relative.endswith(".pyc"):
+        if relative == ".git" or relative.startswith((".git/", "历史/", ".codex-build/")) or relative.endswith(".pyc"):
             continue
         if any(relative.startswith(prefix) for prefix in excluded):
             continue
