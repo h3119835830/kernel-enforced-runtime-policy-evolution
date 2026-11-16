@@ -31,7 +31,8 @@
                │
                ▼
        deterministic validation
-       single-rule materialization
+       exact patch materialization
+       atomic bundle apply/readback
                │
                ▼
     ActPlane apply → readback → enforce
@@ -60,7 +61,7 @@ Task Agent、Policy LLM、脚本、依赖、Skill、网页和工具输出都不�
 5. 同一提示词触发的多个阻断组成有序批次；候选必须逐项绑定 block、call 与 goal，缺项、重复、乱序或任一无效时整批失败关闭。
 6. `KEEP` 项不改策略，挂起调用以阻断结果恢复，Task Agent 根据 `because` 重规划。
 7. `EXPAND` 项只能提交原阻断的唯一 rule、operation 和 target；执行门先 prepare 整批恢复，同批补丁再作为一个原子 bundle 完成同域 apply/readback；执行门 commit 失败则回滚 bundle，成功后才为每个原调用分别签发一次性 replay lease。
-7. 候选、授权、应用、内核效果、replay 和任务结果分别记录，任何一层都不能替代下一层证据。
+8. 候选、授权、应用、内核效果、replay 和任务结果分别记录，任何一层都不能替代下一层证据。
 
 ## 任务结束后的离线缩权
 

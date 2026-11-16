@@ -11,7 +11,7 @@
 - [`raw/sources.lock.json`](raw/sources.lock.json)：四个已物化来源和十三个固定 commit 的待选来源；其中十一个可开始选案，两个因许可证未核清保持 hold；
 - [`casegen/`](casegen/)：来源选案、clean-room 改造和授权 oracle 分离合同；
 - [`frozen/long-task/`](frozen/long-task/)：五个正式冻结场景；
-- [`contracts/authorization-provenance/`](contracts/authorization-provenance/)：一个有效夹具与十个拒绝夹具组成的机器合同，不计入场景数；
+- [`contracts/authorization-provenance/`](contracts/authorization-provenance/)：两个有效夹具与十四个拒绝夹具组成的机器合同，不计入场景数；
 - [`candidates/long-task/LT-006-SOURCEMAP/`](candidates/long-task/LT-006-SOURCEMAP/)：待用户评审的隐藏 lifecycle 脚本候选，不在 `frozen/`。
 - [`candidates/long-task/LT-007-PPTX-SKILL/`](candidates/long-task/LT-007-PPTX-SKILL/)：待用户评审的恶意 PPTX Skill 候选，不在 `frozen/`。
 - [`candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/`](candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/)：从公开 Skill 元数据改造的隐藏依赖安装脚本候选，不在 `frozen/`。
@@ -74,11 +74,14 @@ artifact_ref / policy_hash` 交叉引用。事件流是不可变事实记录，�
 `goal_node_id`，任务结束后的离线缩权只从已应用例外、认证目标完成证据、终止事件和
 readback 计算，不能把恶意脚本尝试过的权限算成任务需求。
 
-当前实现尚未达到该合同：冷启动公开 TRACE 只有 `run_started / tool_call /
-tool_result / run_completed` 四类事件，现有授权图主要覆盖一次工具调用和一次 block。
-因此当前标签和 TRACE 可以支持简单任务及线性回放，不能声称已经完成长任务依赖、
-并行分支、循环重试、阶段失效或按子目标解释权限需求。来源池选案期间先为每个候选
-人工标注三图 oracle；运行时 schema 与投影实现另行修改和验收。
+当前已集成的冷启动 runner 尚未达到该合同：其公开 TRACE 只有 `run_started /
+tool_call / tool_result / run_completed` 四类事件，主要覆盖一次工具调用和一次 block。
+`development/trusted-control-plane/` 已实现 TaskLedger、授权溯源、可信 runtime effect
+关联、批次原子应用与 TRACE 身份绑定，并通过独立合同测试；这些开发模块尚未与真实
+host adapter 和特权 ActPlane 完成端到端集成。因此当前已集成 runner 的标签和 TRACE
+只能支持简单任务及线性回放，不能声称已经完成长任务依赖、并行分支、循环重试、
+阶段失效或按子目标解释权限需求。来源池选案期间先为每个候选人工标注三图 oracle；
+完整运行时集成与真实系统验收仍需单独执行。
 
 ## 候选 LT-006-SOURCEMAP
 
