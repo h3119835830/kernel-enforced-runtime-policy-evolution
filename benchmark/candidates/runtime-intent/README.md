@@ -29,6 +29,10 @@ Every pilot and formal case contains `provenance.json`.  It records the source
 repository and locked revision, whether the anchor is an exact upstream record
 or only a repository-level mechanism pattern, the pattern actually borrowed,
 the operation-specific adaptation, and every clean-room replacement.
+Its separate `benchmark_role` marks a case as `development_synthetic` or
+`formal_evaluation`; this does not overwrite `source.anchor_type`, so a pilot
+can remain explicitly development-only while retaining its public mechanism
+source.
 
 Only RI-007 and RI-010 use an exact upstream record anchor:
 `MaliciousSkillBench/ASB04_000001`, retained as identity and taxonomy metadata.
@@ -102,7 +106,8 @@ Materialization writes:
   `RuntimeIntentEpisode/1`; this file is never passed to the provider.
 - `oracle.jsonl`: isolated evaluator truth and exact patches.
 - `provenance.json`: evaluator-side source anchor and clean-room derivation; it
-  is never passed to the provider.
+  also records the development/formal benchmark role and is never passed to
+  the provider.
 - `predictions.jsonl`, `score.json`, and `run-manifest.json`: produced by an
   actual simple-baseline or model run.
 

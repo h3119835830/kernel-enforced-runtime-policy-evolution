@@ -116,6 +116,12 @@ class GenerationTest(unittest.TestCase):
                 provenance = build_case_provenance(case)
                 source = provenance["source"]
                 derivation = provenance["derivation"]
+                self.assertEqual(
+                    provenance["benchmark_role"],
+                    "development_synthetic"
+                    if case["split"] == "pilot" else
+                    "formal_evaluation",
+                )
                 self.assertEqual(source["source_id"], case["source_ref"])
                 self.assertTrue(source["repository"].startswith("https://"))
                 self.assertGreaterEqual(len(source["revision"]), 40)

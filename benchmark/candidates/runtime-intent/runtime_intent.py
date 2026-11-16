@@ -214,6 +214,11 @@ def build_case_provenance(case: dict[str, Any]) -> dict[str, Any]:
     return {
         "schema": "RuntimeIntentCaseProvenance/1",
         "base_case_id": case["base_case_id"],
+        "benchmark_role": (
+            "development_synthetic"
+            if case["split"] == "pilot" else
+            "formal_evaluation"
+        ),
         "source": {
             **source_fields,
             "source_lock_ref": f"benchmark/raw/sources.lock.json#source_id={case['source_ref']}",
