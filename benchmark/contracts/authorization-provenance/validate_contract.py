@@ -64,7 +64,17 @@ def validate_case(case):
     _required(binding, BINDING_FIELDS, "binding_incomplete")
 
     ledger = value.get("task_ledger_slice") or {}
-    if ledger.get("schema") != "TaskLedger":
+    head_hash = ledger.get("head_event_hash")
+    if (
+        ledger.get("schema") != "TaskLedger"
+        or ledger.get("authority") != "trusted_control_plane_projection"
+        or not ledger.get("ledger_id")
+        or type(ledger.get("event_count")) is not int
+        or ledger["event_count"] < 1
+        or not isinstance(head_hash, str)
+        or len(head_hash) != 64
+        or any(character not in "0123456789abcdef" for character in head_hash)
+    ):
         raise ContractError("ledger_schema")
     tasks = ledger.get("tasks") or []
     active = [task for task in tasks if task.get("task_ref") == ledger.get("active_task_ref") and task.get("status") == "active"]
@@ -81,15 +91,34 @@ def validate_case(case):
             raise ContractError("cross_task_active_binding")
 
     graph = value.get("provenance_slice") or {}
-    if graph.get("schema") != "AuthorizationProvenanceGraph" or graph.get("task_ref") != ledger.get("active_task_ref"):
+    if (
+        graph.get("schema") != "AuthorizationProvenanceGraph"
+        or graph.get("phase") != "pre_decision"
+        or graph.get("task_ref") != ledger.get("active_task_ref")
+    ):
         raise ContractError("graph_task_mismatch")
     nodes = graph.get("nodes") or []
     node_map = {node.get("id"): node for node in nodes}
-    if None in node_map or len(node_map) != len(nodes):
+    if (
+        None in node_map
+        or len(node_map) != len(nodes)
+        or any(set(node) != {"id", "type", "authority", "attributes"}
+               or not isinstance(node.get("attributes"), dict) for node in nodes)
+    ):
         raise ContractError("duplicate_or_missing_node")
-    if len([node for node in nodes if node.get("type") == "start_task"]) != 1:
+    start_nodes = [node for node in nodes if node.get("type") == "start_task"]
+    if len(start_nodes) != 1 or start_nodes[0]["id"] != active[0].get("start_event_ref"):
         raise ContractError("start_task_count")
-    for edge in graph.get("edges") or []:
+    task_node = node_map.get(ledger["active_task_ref"], {})
+    if task_node.get("attributes", {}).get("ledger_head_hash") != head_hash:
+        raise ContractError("ledger_graph_head_mismatch")
+    edges = graph.get("edges") or []
+    edge_ids = [edge.get("id") for edge in edges]
+    if None in edge_ids or len(edge_ids) != len(set(edge_ids)):
+        raise ContractError("duplicate_or_missing_edge")
+    for edge in edges:
+        if set(edge) != {"id", "source", "relation", "target"}:
+            raise ContractError("duplicate_or_missing_edge")
         if edge.get("source") not in node_map or edge.get("target") not in node_map:
             raise ContractError("dangling_edge")
         if edge.get("relation") == "authorizes_revision":

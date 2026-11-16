@@ -4,10 +4,13 @@
   "title": "TaskLedger",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "authority", "active_task_ref", "tasks"],
+  "required": ["schema", "authority", "ledger_id", "event_count", "head_event_hash", "active_task_ref", "tasks"],
   "properties": {
     "schema": {"const": "TaskLedger"},
     "authority": {"const": "trusted_control_plane_projection"},
+    "ledger_id": {"type": "string", "minLength": 1},
+    "event_count": {"type": "integer", "minimum": 1},
+    "head_event_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "active_task_ref": {"type": "string", "minLength": 1},
     "tasks": {
       "type": "array",

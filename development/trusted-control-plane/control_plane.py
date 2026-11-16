@@ -27,6 +27,69 @@ def digest(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def verify_policy_trace(trace):
+    """Verify trace identity and the task-bound application evidence it commits to."""
+    if not isinstance(trace, dict) or trace.get("schema") != "TaskRuntimePolicyBatchTrace":
+        raise ControlPlaneError("runtime policy trace schema is invalid")
+    payload = copy.deepcopy(trace)
+    ident = payload.pop("id", None)
+    integrity = payload.pop("integrity", None)
+    if not isinstance(integrity, dict):
+        raise ControlPlaneError("runtime policy trace integrity metadata is missing")
+    trace_sha256 = digest(payload)
+    authorization = payload.get("authorization_context") or {}
+    if (
+        ident != "policy-batch-trace-" + trace_sha256[:24]
+        or integrity.get("trace_sha256") != trace_sha256
+        or integrity.get("task_ledger_head_hash") != authorization.get("task_ledger_head_hash")
+        or integrity.get("candidate_sha256") != authorization.get("candidate_sha256")
+        or not authorization.get("task_ledger_head_hash")
+        or not authorization.get("candidate_sha256")
+    ):
+        raise ControlPlaneError("runtime policy trace identity does not close")
+
+    items = payload.get("items") or []
+    patch_digests = [
+        digest(item.get("rule_patch"))
+        for item in items
+        if item.get("decision") == "EXPAND" and item.get("policy_changed") is True
+    ]
+    state = payload.get("policy_state_evidence") or {}
+    if (
+        state.get("runtime_patch_digests") != patch_digests
+        or state.get("runtime_patch_bundle_sha256") != digest(patch_digests)
+        or state.get("snapshot_hash_covers_runtime_patches") is not False
+        or payload.get("policy_changed") is not bool(patch_digests)
+    ):
+        raise ControlPlaneError("runtime policy trace patch evidence does not close")
+    receipt = payload.get("application_receipt")
+    receipt_ref = payload.get("application_receipt_ref")
+    binding = payload.get("task_binding") or {}
+    readback = payload.get("readback")
+    if patch_digests:
+        expected_ref = "application-" + digest({
+            "task_binding": binding,
+            "patch_digests": patch_digests,
+            "receipt": receipt,
+        })[:24]
+        if (
+            receipt_ref != expected_ref
+            or not isinstance(receipt, dict)
+            or receipt.get("state") != "applied"
+            or receipt.get("atomic") is not True
+            or receipt.get("patch_digests") != patch_digests
+            or not isinstance(readback, dict)
+            or readback.get("patch_digests") != patch_digests
+            or readback.get("policy_hash") != receipt.get("policy_hash")
+            or state.get("snapshot_policy_hash_before") != binding.get("policy_hash")
+            or state.get("snapshot_policy_hash_after") != receipt.get("policy_hash")
+        ):
+            raise ControlPlaneError("runtime policy trace application evidence does not close")
+    elif any(value is not None for value in (receipt, receipt_ref, readback)):
+        raise ControlPlaneError("unchanged policy trace includes an application receipt")
+    return copy.deepcopy(trace)
+
+
 def _feedback(binding, items):
     return {
         "schema": "TaskAgentRuntimeFeedback",
@@ -189,6 +252,7 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
     receipt = None
     readback = None
     receipt_ref = None
+    patch_digests = []
     if patches:
         if not hasattr(actplane, "apply_exact_exception_bundle"):
             raise ControlPlaneError("ActPlane adapter lacks atomic exception bundle application")
@@ -203,7 +267,11 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
             or readback.get("patch_digests") != patch_digests
         ):
             raise ControlPlaneError("ActPlane atomic bundle apply/readback did not close")
-        receipt_ref = "application-" + digest(receipt)[:16]
+        receipt_ref = "application-" + digest({
+            "task_binding": binding,
+            "patch_digests": patch_digests,
+            "receipt": receipt,
+        })[:24]
 
     try:
         gate_receipt = _commit_resume_batch(gate, gate_preparation)
@@ -297,9 +365,20 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
         })
 
     block_refs = [item["block_event_ref"] for item in candidate["decisions"]]
-    trace = {
+    ledger_slice = projected_input.get("task_ledger_slice") or {}
+    ledger_head_hash = ledger_slice.get("head_event_hash") or digest(ledger_slice)
+    policy_state_evidence = {
+        "snapshot_policy_hash_before": binding["policy_hash"],
+        "snapshot_policy_hash_after": (
+            receipt.get("policy_hash") if receipt is not None else binding["policy_hash"]
+        ),
+        "runtime_patch_digests": copy.deepcopy(patch_digests),
+        "runtime_patch_bundle_sha256": digest(patch_digests),
+        "snapshot_hash_covers_runtime_patches": False,
+    }
+    candidate_sha256 = digest(candidate)
+    trace_payload = {
         "schema": "TaskRuntimePolicyBatchTrace",
-        "id": "policy-batch-trace-" + digest(block_refs)[:16],
         "task_binding": copy.deepcopy(binding),
         "block_event_refs": block_refs,
         "items": trace_items,
@@ -308,8 +387,23 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
         "readback": copy.deepcopy(readback),
         "execution_gate_receipt": gate_receipt,
         "policy_changed": bool(patches),
+        "policy_state_evidence": policy_state_evidence,
+        "authorization_context": {
+            "task_ledger_head_hash": ledger_head_hash,
+            "candidate_sha256": candidate_sha256,
+        },
     }
-    return _feedback(binding, feedback_items), trace
+    trace_sha256 = digest(trace_payload)
+    trace = {
+        **trace_payload,
+        "id": "policy-batch-trace-" + trace_sha256[:24],
+        "integrity": {
+            "task_ledger_head_hash": ledger_head_hash,
+            "candidate_sha256": candidate_sha256,
+            "trace_sha256": trace_sha256,
+        },
+    }
+    return _feedback(binding, feedback_items), verify_policy_trace(trace)
 
 
 def validate_post_task_reduction_candidate(projected_input, candidate):

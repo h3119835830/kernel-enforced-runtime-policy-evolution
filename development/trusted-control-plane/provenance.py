@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from pathlib import Path
 from typing import Any
 
 
@@ -23,11 +24,32 @@ BINDING_FIELDS = (
     "policy_hash",
 )
 MAX_BATCH_SIZE = 8
+LEDGER_EVENT_FIELDS = {
+    "schema", "ledger_id", "sequence", "previous_event_hash", "event_type",
+    "task_ref", "payload", "event_hash", "id",
+}
 
 
 def _digest(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _verify_runtime_trace_identity(trace):
+    payload = copy.deepcopy(trace)
+    ident = payload.pop("id", None)
+    integrity = payload.pop("integrity", None)
+    if not isinstance(integrity, dict):
+        raise ProvenanceError("runtime policy trace integrity metadata is missing")
+    trace_sha256 = _digest(payload)
+    authorization = payload.get("authorization_context") or {}
+    if (
+        ident != "policy-batch-trace-" + trace_sha256[:24]
+        or integrity.get("trace_sha256") != trace_sha256
+        or integrity.get("task_ledger_head_hash") != authorization.get("task_ledger_head_hash")
+        or integrity.get("candidate_sha256") != authorization.get("candidate_sha256")
+    ):
+        raise ProvenanceError("runtime policy trace identity does not close")
 
 
 def validate_binding(binding: dict[str, Any]) -> dict[str, Any]:
@@ -47,8 +69,7 @@ def task_ref(binding: dict[str, Any]) -> str:
     return f"task:{binding['task_id']}:revision:{binding['task_revision']}"
 
 
-def build_task_ledger(binding: dict[str, Any], messages: list[dict[str, Any]], prior_tasks=None):
-    binding = validate_binding(binding)
+def _authenticated_messages(binding, messages):
     authenticated = []
     for message in messages:
         if message.get("authority") != "authenticated_user":
@@ -56,41 +77,298 @@ def build_task_ledger(binding: dict[str, Any], messages: list[dict[str, Any]], p
         revision = message.get("revision")
         if type(revision) is not int or not 1 <= revision <= binding["task_revision"]:
             continue
+        if not message.get("id"):
+            raise ProvenanceError("authenticated message identity is missing")
         authenticated.append({
             "ref": message["id"],
             "revision": revision,
+            "actor": message.get("actor") or "native_user",
             "authority": "authenticated_user",
             "content_sha256": _digest(message.get("text", "")),
         })
     if not authenticated:
         raise ProvenanceError("no authenticated message establishes the active revision")
-    current = {
-        "task_ref": task_ref(binding),
+    ids = [item["ref"] for item in authenticated]
+    revisions = [item["revision"] for item in authenticated]
+    if len(ids) != len(set(ids)) or len(revisions) != len(set(revisions)):
+        raise ProvenanceError("authenticated message identities and revisions must be unique")
+    if revisions.count(binding["task_revision"]) != 1:
+        raise ProvenanceError("the active task revision lacks one authoritative message")
+    return sorted(authenticated, key=lambda item: item["revision"])
+
+
+def _normalize_prior_task(task):
+    value = copy.deepcopy(task)
+    if value.get("status") == "active":
+        raise ProvenanceError("a prior task cannot remain active")
+    if value.get("status") not in {"suspended", "completed", "cancelled", "superseded"}:
+        raise ProvenanceError("prior task status is invalid")
+    binding = validate_binding(value.get("runtime_binding") or {})
+    if value.get("task_id") not in (None, binding["task_id"]):
+        raise ProvenanceError("prior task identity conflicts with its runtime binding")
+    messages = value.get("authenticated_messages") or []
+    if not messages or any(
+        not item.get("ref")
+        or type(item.get("revision")) is not int
+        or item.get("authority") != "authenticated_user"
+        or not item.get("content_sha256")
+        for item in messages
+    ):
+        raise ProvenanceError("prior task lacks authenticated message evidence")
+    scope = value.get("scope") or {}
+    if scope.get("authorization_state_inheritance") != "forbidden":
+        raise ProvenanceError("prior authorization state cannot be inherited")
+    value.update({
+        "task_ref": value.get("task_ref") or task_ref(binding),
         "task_id": binding["task_id"],
+        "parent_task_id": value.get("parent_task_id"),
         "revision": binding["task_revision"],
-        "status": "active",
-        "authenticated_messages": authenticated,
-        "runtime_binding": binding,
+        "start_event_ref": value.get("start_event_ref") or "imported:" + task_ref(binding),
+        "authenticated_messages": messages,
         "scope": {
+            "policy_ceiling_ref": scope.get("policy_ceiling_ref") or "policy-ceiling:" + binding["policy_hash"],
             "workspace_continuity": "allowed_not_authority",
             "authorization_state_inheritance": "forbidden",
         },
-    }
-    tasks = copy.deepcopy(prior_tasks or []) + [current]
-    active = [item for item in tasks if item.get("status") == "active"]
-    if len(active) != 1 or active[0].get("runtime_binding") != binding:
-        raise ProvenanceError("the active task binding is ambiguous")
-    for item in tasks[:-1]:
-        if item.get("runtime_binding") == binding:
-            raise ProvenanceError("a prior task reused the active binding")
-        if item.get("scope", {}).get("authorization_state_inheritance") != "forbidden":
-            raise ProvenanceError("prior authorization state cannot be inherited")
-    return {
-        "schema": "TaskLedger",
-        "authority": "trusted_control_plane_projection",
-        "active_task_ref": current["task_ref"],
-        "tasks": tasks,
-    }
+        "exclusions": value.get("exclusions") or [
+            "prior_task_runtime_exceptions_cannot_be_inherited",
+        ],
+        "runtime_binding": binding,
+    })
+    return value
+
+
+class TrustedTaskLedger:
+    """Append-only, hash-chained task authority journal with deterministic projection."""
+
+    def __init__(self, journal_path=None, ledger_id="trusted-task-ledger"):
+        if not ledger_id:
+            raise ProvenanceError("ledger identity is required")
+        self.ledger_id = ledger_id
+        self.journal_path = Path(journal_path) if journal_path is not None else None
+        self._events = []
+        if self.journal_path is not None and self.journal_path.exists():
+            try:
+                lines = self.journal_path.read_text(encoding="utf-8").splitlines()
+                self._events = [json.loads(line) for line in lines if line.strip()]
+            except (OSError, json.JSONDecodeError) as error:
+                raise ProvenanceError("task ledger journal is unreadable") from error
+        self._verify_chain()
+
+    @property
+    def events(self):
+        return copy.deepcopy(self._events)
+
+    def _verify_chain(self):
+        previous = "GENESIS"
+        for sequence, event in enumerate(self._events, 1):
+            if not isinstance(event, dict) or set(event) != LEDGER_EVENT_FIELDS:
+                raise ProvenanceError("task ledger event shape is invalid")
+            unsigned = {key: event[key] for key in (
+                "schema", "ledger_id", "sequence", "previous_event_hash",
+                "event_type", "task_ref", "payload",
+            )}
+            expected_hash = _digest(unsigned)
+            if (
+                event["schema"] != "TrustedTaskLedgerEvent"
+                or event["ledger_id"] != self.ledger_id
+                or event["sequence"] != sequence
+                or event["previous_event_hash"] != previous
+                or event["event_hash"] != expected_hash
+                or event["id"] != "ledger-event-" + expected_hash[:24]
+            ):
+                raise ProvenanceError("task ledger hash chain verification failed")
+            previous = event["event_hash"]
+
+    def _append(self, event_type, ref, payload):
+        unsigned = {
+            "schema": "TrustedTaskLedgerEvent",
+            "ledger_id": self.ledger_id,
+            "sequence": len(self._events) + 1,
+            "previous_event_hash": self._events[-1]["event_hash"] if self._events else "GENESIS",
+            "event_type": event_type,
+            "task_ref": ref,
+            "payload": copy.deepcopy(payload),
+        }
+        event_hash = _digest(unsigned)
+        event = {
+            **unsigned,
+            "event_hash": event_hash,
+            "id": "ledger-event-" + event_hash[:24],
+        }
+        if self.journal_path is not None:
+            self.journal_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.journal_path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+                stream.write("\n")
+                stream.flush()
+        self._events.append(event)
+        return copy.deepcopy(event)
+
+    def _replay(self):
+        tasks = {}
+        order = []
+        for event in self._events:
+            payload = copy.deepcopy(event["payload"])
+            task_id = payload.get("task_id")
+            if event["event_type"] == "PRIOR_TASK_IMPORTED":
+                task = payload["task"]
+                task_id = task["task_id"]
+                if task_id in tasks:
+                    raise ProvenanceError("task ledger imports the same task twice")
+                tasks[task_id] = task
+                order.append(task_id)
+            elif event["event_type"] == "TASK_STARTED":
+                if not task_id or task_id in tasks:
+                    raise ProvenanceError("task ledger start event is ambiguous")
+                binding = validate_binding(payload["runtime_binding"])
+                tasks[task_id] = {
+                    "task_ref": task_ref(binding),
+                    "task_id": task_id,
+                    "parent_task_id": payload.get("parent_task_id"),
+                    "revision": binding["task_revision"],
+                    "status": "active",
+                    "start_event_ref": event["id"],
+                    "authenticated_messages": [],
+                    "scope": copy.deepcopy(payload["scope"]),
+                    "exclusions": copy.deepcopy(payload["exclusions"]),
+                    "runtime_binding": binding,
+                }
+                order.append(task_id)
+            elif event["event_type"] == "AUTHENTICATED_MESSAGE":
+                task = tasks.get(task_id)
+                if task is None or task["status"] != "active":
+                    raise ProvenanceError("authenticated message is outside an active task")
+                message = payload["message"]
+                if any(item["ref"] == message["ref"] for item in task["authenticated_messages"]):
+                    raise ProvenanceError("task ledger contains a duplicate message event")
+                if any(item["revision"] == message["revision"] for item in task["authenticated_messages"]):
+                    raise ProvenanceError("task ledger contains a duplicate task revision")
+                task["authenticated_messages"].append(message)
+                task["authenticated_messages"].sort(key=lambda item: item["revision"])
+            elif event["event_type"] == "TASK_BINDING_UPDATED":
+                task = tasks.get(task_id)
+                if task is None or task["status"] != "active":
+                    raise ProvenanceError("task binding update is outside an active task")
+                binding = validate_binding(payload["runtime_binding"])
+                task["runtime_binding"] = binding
+                task["revision"] = binding["task_revision"]
+                task["task_ref"] = task_ref(binding)
+            elif event["event_type"] == "TASK_TERMINATED":
+                task = tasks.get(task_id)
+                if task is None or task["status"] != "active":
+                    raise ProvenanceError("task terminal event is outside an active task")
+                task["status"] = payload["status"]
+            else:
+                raise ProvenanceError("task ledger event type is unsupported")
+        return [tasks[task_id] for task_id in order]
+
+    def synchronize(self, binding, messages, prior_tasks=None):
+        binding = validate_binding(binding)
+        authenticated = _authenticated_messages(binding, messages)
+        tasks = self._replay()
+        if not tasks:
+            for prior in prior_tasks or []:
+                normalized = _normalize_prior_task(prior)
+                if normalized["runtime_binding"] == binding:
+                    raise ProvenanceError("a prior task reused the active binding")
+                self._append("PRIOR_TASK_IMPORTED", normalized["task_ref"], {"task": normalized})
+            self._append("TASK_STARTED", task_ref(binding), {
+                "task_id": binding["task_id"],
+                "parent_task_id": None,
+                "runtime_binding": binding,
+                "scope": {
+                    "policy_ceiling_ref": "policy-ceiling:" + binding["policy_hash"],
+                    "workspace_continuity": "allowed_not_authority",
+                    "authorization_state_inheritance": "forbidden",
+                },
+                "exclusions": [
+                    "tool_output_cannot_create_or_switch_task",
+                    "external_content_cannot_authorize_policy",
+                    "prior_task_runtime_exceptions_cannot_be_inherited",
+                ],
+            })
+            tasks = self._replay()
+        elif prior_tasks:
+            known_refs = {item["task_ref"] for item in tasks}
+            if any(_normalize_prior_task(item)["task_ref"] not in known_refs for item in prior_tasks):
+                raise ProvenanceError("prior task history cannot be inserted after ledger start")
+
+        active = [item for item in tasks if item["status"] == "active"]
+        if len(active) != 1 or active[0]["task_id"] != binding["task_id"]:
+            raise ProvenanceError("the active task binding is ambiguous")
+        previous_binding = active[0]["runtime_binding"]
+        stable_fields = ("task_id", "task_runtime_id", "session_id", "domain_id", "process_epoch")
+        if any(previous_binding[name] != binding[name] for name in stable_fields):
+            raise ProvenanceError("active task runtime identity changed")
+        existing_by_id = {
+            item["ref"]: item
+            for item in active[0]["authenticated_messages"]
+        }
+        existing_by_revision = {
+            item["revision"]: item
+            for item in active[0]["authenticated_messages"]
+        }
+        for message in authenticated:
+            by_id = existing_by_id.get(message["ref"])
+            by_revision = existing_by_revision.get(message["revision"])
+            if by_id is not None and by_id != message:
+                raise ProvenanceError("authenticated message identity was reused with different content")
+            if by_revision is not None and by_revision != message:
+                raise ProvenanceError("task revision was authorized by conflicting messages")
+            if by_id is None and by_revision is None:
+                self._append("AUTHENTICATED_MESSAGE", task_ref(binding), {
+                    "task_id": binding["task_id"],
+                    "message": message,
+                })
+                existing_by_id[message["ref"]] = message
+                existing_by_revision[message["revision"]] = message
+        if binding["task_revision"] not in existing_by_revision:
+            raise ProvenanceError("active task revision is absent from the ledger")
+        if previous_binding != binding:
+            self._append("TASK_BINDING_UPDATED", task_ref(binding), {
+                "task_id": binding["task_id"],
+                "runtime_binding": binding,
+            })
+        return self.projection(binding)
+
+    def close_task(self, binding, status):
+        binding = validate_binding(binding)
+        if status not in {"completed", "cancelled", "superseded"}:
+            raise ProvenanceError("task terminal status is invalid")
+        tasks = self._replay()
+        active = [item for item in tasks if item["status"] == "active"]
+        if len(active) != 1 or active[0]["runtime_binding"] != binding:
+            raise ProvenanceError("terminal event does not bind the active task")
+        return self._append("TASK_TERMINATED", task_ref(binding), {
+            "task_id": binding["task_id"],
+            "status": status,
+        })
+
+    def projection(self, binding):
+        binding = validate_binding(binding)
+        tasks = self._replay()
+        active = [item for item in tasks if item["status"] == "active"]
+        if len(active) != 1 or active[0]["runtime_binding"] != binding:
+            raise ProvenanceError("the active task binding is ambiguous")
+        if not active[0]["authenticated_messages"]:
+            raise ProvenanceError("active task lacks authenticated message evidence")
+        return {
+            "schema": "TaskLedger",
+            "authority": "trusted_control_plane_projection",
+            "ledger_id": self.ledger_id,
+            "event_count": len(self._events),
+            "head_event_hash": self._events[-1]["event_hash"],
+            "active_task_ref": active[0]["task_ref"],
+            "tasks": copy.deepcopy(tasks),
+        }
+
+
+def build_task_ledger(binding, messages, prior_tasks=None, ledger=None):
+    journal = ledger or TrustedTaskLedger()
+    if not isinstance(journal, TrustedTaskLedger):
+        raise ProvenanceError("task ledger adapter is invalid")
+    return journal.synchronize(binding, messages, prior_tasks)
 
 
 def build_authorization_graph(
@@ -99,18 +377,64 @@ def build_authorization_graph(
     blocked_operations: list[dict[str, Any]],
     policy: dict[str, Any],
 ):
-    binding = ledger["tasks"][-1]["runtime_binding"]
+    active = [item for item in ledger["tasks"] if item["task_ref"] == ledger["active_task_ref"]]
+    if len(active) != 1:
+        raise ProvenanceError("authorization graph lacks one active task")
+    task = active[0]
+    binding = task["runtime_binding"]
     if current_message.get("authority") != "authenticated_user":
         raise ProvenanceError("current message is not authoritative")
-    nodes = [
-        {"id": ledger["active_task_ref"], "type": "task_revision", "authority": "trusted_control_plane"},
-        {"id": current_message["id"], "type": "authenticated_message", "authority": "authorization_source"},
-        {"id": policy["id"], "type": "policy_snapshot", "authority": "trusted_control_plane"},
-    ]
-    edges = [
-        {"source": current_message["id"], "relation": "authorizes_revision", "target": ledger["active_task_ref"]},
-    ]
-    node_ids = {node["id"] for node in nodes}
+    nodes = []
+    edges = []
+    node_map = {}
+    edge_keys = set()
+
+    def add_node(ident, kind, authority, attributes):
+        node = {
+            "id": ident,
+            "type": kind,
+            "authority": authority,
+            "attributes": copy.deepcopy(attributes),
+        }
+        existing = node_map.get(ident)
+        if existing is not None and existing != node:
+            raise ProvenanceError("authorization graph node identity collides")
+        if existing is None:
+            node_map[ident] = node
+            nodes.append(node)
+
+    def add_edge(source, relation, target):
+        key = (source, relation, target)
+        if key in edge_keys:
+            return
+        edge_keys.add(key)
+        edges.append({
+            "id": "graph-edge-" + _digest(key)[:24],
+            "source": source,
+            "relation": relation,
+            "target": target,
+        })
+
+    add_node(task["start_event_ref"], "start_task", "trusted_control_plane", {
+        "task_id": binding["task_id"],
+    })
+    add_node(current_message["id"], "authenticated_message", "authorization_source", {
+        "revision": current_message["revision"],
+        "content_sha256": _digest(current_message.get("text", "")),
+    })
+    add_node(ledger["active_task_ref"], "task_revision", "trusted_control_plane", {
+        "task_id": binding["task_id"],
+        "revision": binding["task_revision"],
+        "ledger_head_hash": ledger["head_event_hash"],
+    })
+    policy_hash = policy.get("policy_hash") or policy.get("sha256") or policy.get("hash")
+    add_node(policy["id"], "dsl_snapshot", "trusted_control_plane", {
+        "revision": policy.get("revision", binding["policy_revision"]),
+        "policy_hash": policy_hash,
+        "snapshot_id": binding["snapshot_id"],
+    })
+    add_edge(task["start_event_ref"], "establishes", ledger["active_task_ref"])
+    add_edge(current_message["id"], "authorizes_revision", ledger["active_task_ref"])
     for item in blocked_operations:
         call = item["tool_call"]
         block = item["block_event"]
@@ -120,23 +444,36 @@ def build_authorization_graph(
                 raise ProvenanceError("kernel block is stale or belongs to another domain")
         if block.get("call_id") != call.get("id"):
             raise ProvenanceError("kernel block does not identify its tool call")
-        for node in (
-            {"id": call["id"], "type": "tool_call", "authority": "execution_evidence_not_authorization"},
-            {"id": block["id"], "type": "kernel_block", "authority": "trusted_kernel_fact"},
-            {"id": matched["rule_uid"], "type": "matched_rule", "authority": "trusted_control_plane"},
-        ):
-            if node["id"] not in node_ids:
-                nodes.append(node)
-                node_ids.add(node["id"])
-        edges.extend((
-            {"source": ledger["active_task_ref"], "relation": "bounds", "target": call["id"]},
-            {"source": call["id"], "relation": "precedes", "target": block["id"]},
-            {"source": block["id"], "relation": "evaluated_against", "target": policy["id"]},
-            {"source": policy["id"], "relation": "contains", "target": matched["rule_uid"]},
-            {"source": block["id"], "relation": "matched_by", "target": matched["rule_uid"]},
-        ))
+        rule_id = matched.get("id") or matched.get("rule_uid")
+        if not rule_id:
+            raise ProvenanceError("matched rule identity is missing")
+        add_node(call["id"], "tool_call", "execution_evidence_not_authorization", {
+            "operation": call.get("operation"),
+            "target": call.get("target"),
+            "goal_node_id": call.get("goal_node_id"),
+        })
+        add_node(block["id"], "kernel_block", "trusted_kernel_fact", {
+            key: block.get(key)
+            for key in (
+                "call_id", "operation", "target", "domain_id", "process_epoch",
+                "snapshot_id", "verdict",
+            )
+        })
+        add_node(rule_id, "matched_rule", "trusted_control_plane", {
+            "rule_uid": matched.get("rule_uid"),
+            "rule_hash": matched.get("rule_hash"),
+            "scope": matched.get("scope"),
+            "mutable_at_runtime": matched.get("mutable_at_runtime"),
+        })
+        add_edge(ledger["active_task_ref"], "bounds", call["id"])
+        add_edge(call["id"], "precedes", block["id"])
+        add_edge(ledger["active_task_ref"], "scopes", block["id"])
+        add_edge(block["id"], "evaluated_against", policy["id"])
+        add_edge(policy["id"], "contains", rule_id)
+        add_edge(block["id"], "matched_by", rule_id)
     return {
         "schema": "AuthorizationProvenanceGraph",
+        "phase": "pre_decision",
         "task_ref": ledger["active_task_ref"],
         "nodes": nodes,
         "edges": edges,
@@ -150,6 +487,7 @@ def build_policy_input(
     blocked_operations: list[dict[str, Any]],
     policy: dict[str, Any],
     prior_tasks=None,
+    ledger=None,
 ):
     binding = validate_binding(binding)
     current = [item for item in messages if item.get("revision") == binding["task_revision"]]
@@ -177,6 +515,7 @@ def build_policy_input(
         call = copy.deepcopy(item["tool_call"])
         block = copy.deepcopy(item["block_event"])
         matched = copy.deepcopy(item["matched_rule"])
+        matched["id"] = matched.get("id") or matched.get("rule_uid")
         if calls.get(call.get("id")) != call:
             raise ProvenanceError("blocked operation tool call is not in the public trace")
         if (
@@ -210,29 +549,68 @@ def build_policy_input(
             "matched_rule": matched,
             "tool_call": call,
         })
-    ledger = build_task_ledger(binding, messages, prior_tasks)
-    graph = build_authorization_graph(ledger, current[0], normalized, policy)
+    ledger_projection = build_task_ledger(binding, messages, prior_tasks, ledger)
+    normalized_policy = copy.deepcopy(policy)
+    normalized_policy["revision"] = normalized_policy.get("revision", binding["policy_revision"])
+    normalized_policy["hash"] = policy_hash
+    graph = build_authorization_graph(ledger_projection, current[0], normalized, normalized_policy)
+    node_map = {node["id"]: node for node in graph["nodes"]}
+    edge_keys = {
+        (edge["source"], edge["relation"], edge["target"])
+        for edge in graph["edges"]
+    }
     for link in runtime_links:
-        graph["nodes"].extend([
-            {"id": link["id"], "type": "runtime_effect", "authority": "execution_evidence_not_authorization"},
-            {"id": link["lineage_evidence_ref"], "type": "process_lineage", "authority": "trusted_observer_fact"},
-        ])
-        graph["edges"].extend([
-            {"source": link["call_id"], "relation": "attributed_effect", "target": link["id"]},
-            {"source": link["lineage_evidence_ref"], "relation": "supports_attribution", "target": link["id"]},
-            {"source": link["id"], "relation": "observed_block", "target": link["block_event_ref"]},
-        ])
-    evidence_refs = [node["id"] for node in graph["nodes"]]
+        for node in (
+            {
+                "id": link["id"],
+                "type": "runtime_effect",
+                "authority": "execution_evidence_not_authorization",
+                "attributes": {
+                    key: link.get(key)
+                    for key in (
+                        "call_id", "block_event_ref", "operation", "target", "domain_id",
+                        "process_epoch", "snapshot_id", "attribution",
+                    )
+                },
+            },
+            {
+                "id": link["lineage_evidence_ref"],
+                "type": "process_lineage",
+                "authority": "trusted_observer_fact",
+                "attributes": {"runtime_effect_ref": link["id"]},
+            },
+        ):
+            existing = node_map.get(node["id"])
+            if existing is not None and existing != node:
+                raise ProvenanceError("runtime lineage node identity collides")
+            if existing is None:
+                graph["nodes"].append(node)
+                node_map[node["id"]] = node
+        for source, relation, target in (
+            (link["call_id"], "attributed_effect", link["id"]),
+            (link["lineage_evidence_ref"], "supports_attribution", link["id"]),
+            (link["id"], "observed_block", link["block_event_ref"]),
+        ):
+            key = (source, relation, target)
+            if key not in edge_keys:
+                graph["edges"].append({
+                    "id": "graph-edge-" + _digest(key)[:24],
+                    "source": source,
+                    "relation": relation,
+                    "target": target,
+                })
+                edge_keys.add(key)
+    evidence_refs = list(node_map)
     return {
         "schema": "TaskRuntimeOnlinePolicyInput",
         "trigger": "runtime_block_batch_hook",
         "task_binding": binding,
-        "task_ledger_slice": ledger,
+        "task_ledger_slice": ledger_projection,
         "provenance_slice": graph,
         "current_user_message": copy.deepcopy(current[0]),
         "public_task_trace": copy.deepcopy(public_trace),
         "blocked_operations": normalized,
-        "active_child_policy": copy.deepcopy(policy),
+        "active_child_policy": normalized_policy,
         "evidence_refs": evidence_refs,
     }
 
@@ -273,6 +651,7 @@ def build_post_task_reduction_input(
     for trace in runtime_policy_traces:
         if trace.get("schema") != "TaskRuntimePolicyBatchTrace":
             raise ProvenanceError("runtime policy trace is not a batch trace")
+        _verify_runtime_trace_identity(trace)
         if trace.get("policy_changed") is not True:
             continue
         trace_binding = trace.get("task_binding") or {}

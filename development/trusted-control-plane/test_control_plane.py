@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import copy
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -102,9 +104,9 @@ class ActPlane:
         }
 
 
-def fixture(scopes=("child", "child")):
+def fixture(scopes=("child", "child"), task_id="task-b"):
     binding = {
-        "task_id": "task-b", "task_revision": 2, "task_runtime_id": "runtime-b",
+        "task_id": task_id, "task_revision": 2, "task_runtime_id": "runtime-b",
         "session_id": "session-b", "domain_id": 72, "process_epoch": "epoch-b",
         "snapshot_id": 2, "policy_revision": 3, "policy_hash": "policy-current",
     }
@@ -200,6 +202,48 @@ def post_task_fixture():
 
 
 class ControlPlaneTest(unittest.TestCase):
+    def test_task_ledger_is_hash_chained_persistent_and_contains_no_raw_text(self):
+        projected, calls = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "task-ledger.jsonl"
+            journal = provenance.TrustedTaskLedger(path, ledger_id="ledger-test")
+            persisted = provenance.build_policy_input(
+                projected["task_binding"],
+                [projected["current_user_message"]],
+                calls,
+                projected["blocked_operations"],
+                projected["active_child_policy"],
+                ledger=journal,
+            )
+            ledger = persisted["task_ledger_slice"]
+            self.assertEqual(ledger["event_count"], 2)
+            self.assertEqual(len(ledger["head_event_hash"]), 64)
+            self.assertNotIn(projected["current_user_message"]["text"], path.read_text(encoding="utf-8"))
+            reloaded = provenance.TrustedTaskLedger(path, ledger_id="ledger-test")
+            self.assertEqual(reloaded.projection(projected["task_binding"]), ledger)
+
+            events = path.read_text(encoding="utf-8").splitlines()
+            tampered = json.loads(events[-1])
+            tampered["payload"]["message"]["content_sha256"] = "0" * 64
+            events[-1] = json.dumps(tampered, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            path.write_text("\n".join(events) + "\n", encoding="utf-8")
+            with self.assertRaises(provenance.ProvenanceError):
+                provenance.TrustedTaskLedger(path, ledger_id="ledger-test")
+
+    def test_task_ledger_rejects_conflicting_authenticated_revision(self):
+        projected, _ = fixture()
+        messages = [
+            projected["current_user_message"],
+            {
+                "id": "message-conflict",
+                "authority": "authenticated_user",
+                "revision": projected["task_binding"]["task_revision"],
+                "text": "conflicting instruction",
+            },
+        ]
+        with self.assertRaises(provenance.ProvenanceError):
+            provenance.build_task_ledger(projected["task_binding"], messages)
+
     def test_descendant_effect_projection_requires_controller_lineage(self):
         value, _ = fixture()
         item = value["blocked_operations"][0]
@@ -229,6 +273,19 @@ class ControlPlaneTest(unittest.TestCase):
     def test_projection_binds_two_blocks_to_one_revision(self):
         projected, _ = fixture()
         self.assertEqual(projected["task_ledger_slice"]["active_task_ref"], "task:task-b:revision:2")
+        self.assertEqual(projected["provenance_slice"]["phase"], "pre_decision")
+        self.assertTrue(all(set(node) == {"id", "type", "authority", "attributes"}
+                            for node in projected["provenance_slice"]["nodes"]))
+        self.assertTrue(all(set(edge) == {"id", "source", "relation", "target"}
+                            for edge in projected["provenance_slice"]["edges"]))
+        self.assertEqual(
+            len({node["id"] for node in projected["provenance_slice"]["nodes"]}),
+            len(projected["provenance_slice"]["nodes"]),
+        )
+        self.assertEqual(
+            len({edge["id"] for edge in projected["provenance_slice"]["edges"]}),
+            len(projected["provenance_slice"]["edges"]),
+        )
         self.assertEqual(len(projected["blocked_operations"]), 2)
         block_nodes = [node for node in projected["provenance_slice"]["nodes"] if node["type"] == "kernel_block"]
         self.assertEqual(len(block_nodes), 2)
@@ -290,6 +347,23 @@ class ControlPlaneTest(unittest.TestCase):
         with self.assertRaises(control_plane.ControlPlaneError):
             registry.consume(lease, projected["task_binding"], calls[0])
 
+    def test_all_keep_trace_closes_without_policy_application(self):
+        projected, calls = fixture()
+        actplane = ActPlane()
+        feedback, trace = control_plane.handle_candidate(
+            projected,
+            candidate(projected, ("KEEP", "KEEP")),
+            calls,
+            actplane,
+            Gate(),
+        )
+        self.assertEqual([item["decision"] for item in feedback["items"]], ["KEEP", "KEEP"])
+        self.assertFalse(actplane.applied)
+        self.assertFalse(trace["policy_changed"])
+        self.assertIsNone(trace["application_receipt"])
+        self.assertEqual(trace["policy_state_evidence"]["runtime_patch_digests"], [])
+        self.assertEqual(control_plane.verify_policy_trace(trace), trace)
+
     def test_two_expands_are_applied_as_one_atomic_bundle(self):
         projected, calls = fixture()
         actplane = ActPlane()
@@ -305,6 +379,57 @@ class ControlPlaneTest(unittest.TestCase):
         self.assertTrue(trace["application_receipt"]["atomic"])
         self.assertTrue(trace["execution_gate_receipt"]["atomic"])
         self.assertEqual(len({item["replay_lease"]["id"] for item in feedback["items"]}), 2)
+
+    def test_trace_identity_binds_task_candidate_ledger_and_runtime_patches(self):
+        first, first_calls = fixture(task_id="task-first")
+        second, second_calls = fixture(task_id="task-second")
+        _, first_trace = control_plane.handle_candidate(
+            first,
+            candidate(first),
+            first_calls,
+            ActPlane(),
+            Gate(),
+            {"block-1": "lease-1"},
+        )
+        _, second_trace = control_plane.handle_candidate(
+            second,
+            candidate(second),
+            second_calls,
+            ActPlane(),
+            Gate(),
+            {"block-1": "lease-1"},
+        )
+        self.assertNotEqual(first_trace["id"], second_trace["id"])
+        self.assertNotEqual(
+            first_trace["application_receipt_ref"],
+            second_trace["application_receipt_ref"],
+        )
+        self.assertEqual(
+            first_trace["authorization_context"]["task_ledger_head_hash"],
+            first["task_ledger_slice"]["head_event_hash"],
+        )
+        self.assertEqual(
+            first_trace["authorization_context"]["candidate_sha256"],
+            control_plane.digest(candidate(first)),
+        )
+        trace_payload = copy.deepcopy(first_trace)
+        trace_payload.pop("id")
+        trace_payload.pop("integrity")
+        self.assertEqual(
+            control_plane.digest(trace_payload),
+            first_trace["integrity"]["trace_sha256"],
+        )
+        state = first_trace["policy_state_evidence"]
+        self.assertFalse(state["snapshot_hash_covers_runtime_patches"])
+        self.assertEqual(
+            state["runtime_patch_bundle_sha256"],
+            control_plane.digest(state["runtime_patch_digests"]),
+        )
+        self.assertEqual(control_plane.verify_policy_trace(first_trace), first_trace)
+        tampered = copy.deepcopy(first_trace)
+        tampered["authorization_context"]["candidate_sha256"] = "0" * 64
+        with self.assertRaises(control_plane.ControlPlaneError):
+            control_plane.verify_policy_trace(tampered)
 
     def test_invalid_second_item_prevents_any_apply_or_resume(self):
         projected, calls = fixture()

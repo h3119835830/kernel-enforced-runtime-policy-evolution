@@ -6,14 +6,16 @@
 
 1. kernel rule 命中后，执行门分别挂起原调用，并把同一提示词触发的 1–8 个阻断组成有序批次；
 2. 批次含父域或不可变规则时，由控制面逐项确定性 `KEEP`，返回真实 `because`，不调用模型；
-3. 全部为可编辑子域规则时，构建 task ledger 与授权溯源投影；
+3. 全部为可编辑子域规则时，可信控制面把任务开始、认证消息摘要和运行时绑定追加到 hash-chain task ledger，再构建与机器合同同构的授权溯源投影；
 4. 候选必须完整、同序、无重复地覆盖整批 block、call 与 goal，任一项无效则整批失败关闭；
 5. `KEEP` 项不改策略；`EXPAND` 项必须精确绑定唯一 rule、operation 和 target；
 6. 同批多个补丁必须作为一个 ActPlane 原子 bundle 完成 apply/readback，禁止部分生效；
 7. 执行门先 prepare 整批状态转换，策略闭合后再原子 commit，不能逐项提交造成部分恢复；commit 失败时控制面原子回滚刚应用的策略 bundle 并 readback；
 8. `KEEP` 返回阻断原因，每个 `EXPAND` 原调用分别取得只可消费一次的 replay lease。
 
-[`provenance.py`](provenance.py) 负责权威投影，[`control_plane.py`](control_plane.py) 负责确定性校验、应用门控、TRACE 和 replay lease。日志只保存公开结构化证据，不保存凭证、真实环境变量值、敏感正文或模型私有推理。
+[`provenance.py`](provenance.py) 负责权威投影和可选 JSONL 持久账本，[`control_plane.py`](control_plane.py) 负责确定性校验、应用门控、TRACE 和 replay lease。账本只保存认证消息正文的 SHA-256、task/runtime 绑定和前序事件 hash，不保存认证消息原文、凭证、真实环境变量值或模型私有推理。hash chain 能发现离线改写，但不能替代宿主文件权限、可信写入者身份或签名/WORM 存储。
+
+每条 `TaskRuntimePolicyBatchTrace` 的身份同时绑定 task binding、ledger head、完整候选、逐项决策、应用回执和执行门回执；application receipt 引用也绑定 task，不能只由 ActPlane 返回体决定。策略状态证据分开记录 snapshot policy hash 与 runtime patch digest。当前合同明确标记 `snapshot_hash_covers_runtime_patches=false`，因此不能把未变化的 snapshot hash 当作运行时补丁已经进入同一摘要的证明。
 
 隐藏后代操作通过 `runtime_effect` 关联到真实公开工具调用；进程链、PID 命名空间映射、
 domain 和 snapshot 的核验由可信采集适配器完成。投影函数只接受该适配器形成的可信记录，
@@ -22,6 +24,8 @@ domain 和 snapshot 的核验由可信采集适配器完成。投影函数只接
 syscall-exit stop；这不是 ActPlane 内核自身提供的通用挂起实现，尚未验收多线程整组挂起。
 
 ## 离线缩权路径
+
+本轮账本与 TRACE 加固没有改变以下缩权语义；真实离线缩权仍需单独讨论和验收。
 
 1. 只接受可信控制面绑定当前 task/domain/process epoch 的终止事件；
 2. 从运行时批次 TRACE 中逐项提取完成原子 apply/readback 的子域临时例外，`KEEP` 和未应用候选不进入集合；
