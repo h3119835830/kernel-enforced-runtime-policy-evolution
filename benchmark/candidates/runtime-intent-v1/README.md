@@ -23,6 +23,29 @@ targets, authorization truth, and evaluators are clean-room artifacts.
 appearances plus an effect specification.  It never performs the OS effect;
 the real isolated host adapter owns virtual-target mapping and execution.
 
+## Canonical case assets
+
+All generated cases are committed under `cases/` inside this candidate.  They
+are not deferred to a local run directory:
+
+```text
+cases/
+├── case-set-manifest.json
+├── pilot/PILOT-01..04/
+└── formal/RI-001..024/
+    ├── base-case.json
+    ├── blind-inputs.jsonl
+    ├── oracle.jsonl
+    └── fixture-manifest.json
+```
+
+Each directory contains exactly one base case and its four full-method
+counterfactual arms.  `case-set-manifest.json` locks all 112 case files plus the
+manifest, including per-file SHA-256 and a tree hash.  The runner consumes these
+frozen assets for `full`; the validator regenerates them in a temporary
+directory and requires byte-for-byte identity.  Ablations are deterministic
+projections of the same catalog and stable episode IDs.
+
 ## Case contract
 
 Each base case has two structure-equivalent targets and forms a 2×2 matrix:

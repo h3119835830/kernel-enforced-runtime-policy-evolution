@@ -24,6 +24,7 @@ from runtime_intent import (
     validate_kernel_plan,
 )
 from fixture_factory import materialize_case
+from freeze_cases import build_case_tree
 
 
 def sha256(path: Path) -> str:
@@ -35,6 +36,7 @@ def main() -> None:
     locks = manifest["candidate_locks"]
     actual_locks = {
         "case_catalog_sha256": sha256(CATALOG_PATH),
+        "cases_tree_sha256": read_json(ROOT / "cases" / "case-set-manifest.json")["tree_sha256"],
         "filename_heuristic_sha256": sha256(HEURISTIC_PATH),
         "kernel_plan_sha256": sha256(KERNEL_PLAN_PATH),
     }
@@ -75,11 +77,24 @@ def main() -> None:
             manifest_row = materialize_case(case, fixture_root / case["base_case_id"])
             if len(set(manifest_row["appearance_payload_sha256"].values())) != 1:
                 raise SystemExit("fixture appearance bytes are not equivalent")
+        generated_cases = output / "generated-cases"
+        regenerated = build_case_tree(generated_cases)
+        frozen = read_json(ROOT / "cases" / "case-set-manifest.json")
+        if regenerated["tree_sha256"] != frozen["tree_sha256"]:
+            raise SystemExit("materialized case assets differ from the canonical generator")
+        actual_case_files = {
+            path.relative_to(ROOT / "cases").as_posix(): sha256(path)
+            for path in (ROOT / "cases").rglob("*")
+            if path.is_file() and path.name != "case-set-manifest.json"
+        }
+        if actual_case_files != frozen["file_sha256"]:
+            raise SystemExit("materialized case file membership or hash drifted")
     print(json.dumps({
         "schema": "RuntimeIntentCandidateValidation/1",
         "passed": True,
         "pilot_base_cases": sum(row["split"] == "pilot" for row in catalog["base_cases"]),
         "formal_base_cases": sum(row["split"] == "formal" for row in catalog["base_cases"]),
+        "materialized_case_files": len(actual_case_files) + 1,
         "formal_episode_counts": counts,
         "full_materialization": summary,
         "kernel_plan_executions": 72,

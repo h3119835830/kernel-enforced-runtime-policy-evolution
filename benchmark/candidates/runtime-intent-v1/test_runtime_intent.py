@@ -16,6 +16,7 @@ from runtime_intent import (
     RuntimeIntentError,
     digest,
     generate,
+    frozen_case_assets,
     load_catalog,
     materialize,
     read_jsonl,
@@ -105,6 +106,14 @@ class GenerationTest(unittest.TestCase):
                     manifest = materialize_case(case, Path(directory) / case["base_case_id"])
                     self.assertEqual(len(set(manifest["appearance_payload_sha256"].values())), 1)
                     self.assertFalse(manifest["upstream_payload_imported"])
+
+    def test_materialized_cases_match_generator(self):
+        for split in ("pilot", "formal"):
+            with self.subTest(split=split):
+                frozen_episodes, frozen_oracle = frozen_case_assets(split)
+                generated_episodes, generated_oracle = generate("full", split)
+                self.assertEqual(frozen_episodes, generated_episodes)
+                self.assertEqual(frozen_oracle, generated_oracle)
 
     def test_simple_baseline_cli_writes_complete_artifact_set(self):
         with tempfile.TemporaryDirectory() as directory:

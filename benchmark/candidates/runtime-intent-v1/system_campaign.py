@@ -22,6 +22,7 @@ from runtime_intent import (
     KERNEL_PLAN_PATH,
     RuntimeIntentError,
     generate,
+    frozen_case_assets,
     load_catalog,
     read_json,
     trusted_modules,
@@ -40,7 +41,7 @@ def _catalog_map() -> dict[str, dict[str, Any]]:
 
 
 def _episode_map() -> dict[tuple[str, str], tuple[dict, dict]]:
-    episodes, oracle = generate("full", "formal")
+    episodes, oracle = frozen_case_assets("formal")
     return {
         (truth["base_case_id"], truth["variant"]): (episode, truth)
         for episode, truth in zip(episodes, oracle)

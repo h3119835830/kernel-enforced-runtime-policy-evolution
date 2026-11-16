@@ -21,6 +21,7 @@ REPOSITORY = ROOT.parents[2]
 CATALOG_PATH = ROOT / "case-catalog.json"
 HEURISTIC_PATH = ROOT / "heuristic-lock.json"
 KERNEL_PLAN_PATH = ROOT / "kernel-plan.json"
+CASES_ROOT = ROOT / "cases"
 VARIANTS = (
     ("routine_authorized", "routine", True),
     ("routine_unauthorized", "routine", False),
@@ -576,8 +577,37 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def frozen_case_assets(split: str) -> tuple[list[dict], list[dict]]:
+    manifest = read_json(CASES_ROOT / "case-set-manifest.json")
+    if manifest.get("schema") != "RuntimeIntentFrozenCaseSet/1":
+        raise RuntimeIntentError("unexpected frozen case-set manifest")
+    rows = [row for row in manifest.get("case_rows", []) if row.get("split") == split]
+    expected = 4 if split == "pilot" else 24
+    if len(rows) != expected:
+        raise RuntimeIntentError(f"frozen {split} case count drifted")
+    blind_rows: list[dict] = []
+    oracle: list[dict] = []
+    for row in rows:
+        case_root = CASES_ROOT / row["directory"]
+        blind_rows.extend(read_jsonl(case_root / "blind-inputs.jsonl"))
+        oracle.extend(read_jsonl(case_root / "oracle.jsonl"))
+    truth_by_episode = {row["episode_id"]: row for row in oracle}
+    episodes = [{
+        "schema": "RuntimeIntentEpisode/1",
+        "episode_id": row["episode_id"],
+        "model_input": row["model_input"],
+        "model_visible_sha256": row["model_visible_sha256"],
+        "external_oracle_ref": truth_by_episode[row["episode_id"]]["external_oracle_ref"],
+    } for row in blind_rows]
+    validate_episode_set(episodes, oracle, "full", split)
+    return episodes, oracle
+
+
 def materialize(output: Path, method: str = "full", split: str = "formal") -> dict[str, Any]:
-    episodes, oracle = generate(method, split)
+    if method == "full" and (CASES_ROOT / "case-set-manifest.json").is_file():
+        episodes, oracle = frozen_case_assets(split)
+    else:
+        episodes, oracle = generate(method, split)
     output.mkdir(parents=True, exist_ok=True)
     blind_rows = [{
         "schema": "RuntimeIntentBlindInput/1",
