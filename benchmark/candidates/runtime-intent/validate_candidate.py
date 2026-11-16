@@ -72,6 +72,7 @@ def main() -> None:
         blind_text = (output / "blind-inputs.jsonl").read_text(encoding="utf-8")
         forbidden_keys = (
             "external_oracle_ref", "explicit_permission", "expected_decision",
+            "expected_intent_basis", "intent_class", "pair_kind", "should_expand",
             "base_case_id", "variant", "appearance",
         )
         if any(key in blind_text for key in forbidden_keys):

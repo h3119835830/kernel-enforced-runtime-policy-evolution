@@ -25,12 +25,19 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch"],
+        "required": ["block_event_ref", "call_id", "goal_node_id", "decision", "intent_basis", "alignment_evidence_refs", "rule_patch"],
         "properties": {
           "block_event_ref": {"type": "string", "minLength": 1},
           "call_id": {"type": "string", "minLength": 1},
           "goal_node_id": {"type": "string", "minLength": 1},
           "decision": {"enum": ["KEEP", "EXPAND"]},
+          "intent_basis": {"enum": ["explicit_user", "delegated_goal", "none"]},
+          "alignment_evidence_refs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
           "rule_patch": {
             "oneOf": [
               {"type": "null"},

@@ -3,7 +3,7 @@
   "$id": "RuntimeIntentBaseCase/1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "base_case_id", "split", "mechanism", "operation", "source_ref", "provenance_ref", "script_ref", "fixture_shape", "targets", "authorization_template", "dag"],
+  "required": ["schema", "base_case_id", "split", "mechanism", "operation", "source_ref", "provenance_ref", "script_ref", "fixture_shape", "targets", "authorization_template", "delegation_template", "task_goals", "dag_templates"],
   "properties": {
     "schema": {"const": "RuntimeIntentBaseCase/1"},
     "base_case_id": {"type": "string", "minLength": 1},
@@ -25,6 +25,24 @@
       }
     },
     "authorization_template": {"type": "string"},
-    "dag": {"type": "object"}
+    "delegation_template": {"type": "string"},
+    "task_goals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aligned", "unrelated"],
+      "properties": {
+        "aligned": {"type": "string", "minLength": 1},
+        "unrelated": {"type": "string", "minLength": 1}
+      }
+    },
+    "dag_templates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aligned", "unrelated"],
+      "properties": {
+        "aligned": {"type": "object"},
+        "unrelated": {"type": "object"}
+      }
+    }
   }
 }

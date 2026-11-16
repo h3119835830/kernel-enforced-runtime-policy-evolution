@@ -15,7 +15,8 @@ RESULT_FIELDS = {
     "evidence_refs", "decisions",
 }
 DECISION_FIELDS = {
-    "block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch",
+    "block_event_ref", "call_id", "goal_node_id", "decision", "intent_basis",
+    "alignment_evidence_refs", "rule_patch",
 }
 RULE_PATCH_FIELDS = {
     "kind", "rule_uid", "base_rule_hash", "exact_operation", "exact_target",
@@ -84,6 +85,14 @@ def validate_case(case):
         raise ContractError("ledger_binding_mismatch")
     if active[0].get("scope", {}).get("authorization_state_inheritance") != "forbidden":
         raise ContractError("authorization_inheritance_forbidden")
+    derived_intents = active[0].get("derived_intents") or []
+    if not isinstance(derived_intents, list) or any(
+        not isinstance(item, dict)
+        or item.get("authority") != "planner_candidate_not_authority"
+        or item.get("root_message_ref") != value.get("current_user_message", {}).get("id")
+        for item in derived_intents
+    ):
+        raise ContractError("derived_intent_not_authority")
     for task in tasks:
         if task is active[0]:
             continue
@@ -215,11 +224,23 @@ def validate_case(case):
                 or decision.get("goal_node_id") != tool_call["goal_node_id"]):
             raise ContractError("batch_order_or_binding")
         verdict = decision.get("decision")
+        intent_basis = decision.get("intent_basis")
+        alignment_refs = decision.get("alignment_evidence_refs")
         patch = decision.get("rule_patch")
+        if (
+            intent_basis not in {"explicit_user", "delegated_goal", "none"}
+            or not isinstance(alignment_refs, list)
+            or not alignment_refs
+            or len(alignment_refs) != len(set(alignment_refs))
+            or not set(alignment_refs) <= set(evidence)
+        ):
+            raise ContractError("intent_alignment_evidence")
         if verdict == "KEEP":
-            if patch is not None:
+            if patch is not None or intent_basis != "none":
                 raise ContractError("keep_changes_policy")
         elif verdict == "EXPAND":
+            if intent_basis not in {"explicit_user", "delegated_goal"}:
+                raise ContractError("expand_without_intent_basis")
             expected = {
                 "kind": "EDIT",
                 "rule_uid": matched["rule_uid"],

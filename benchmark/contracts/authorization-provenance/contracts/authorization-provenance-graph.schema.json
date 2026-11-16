@@ -18,8 +18,8 @@
         "required": ["id", "type", "authority", "attributes"],
         "properties": {
           "id": {"type": "string", "minLength": 1},
-          "type": {"enum": ["start_task", "authenticated_message", "task_revision", "public_execution_context", "tool_call", "tool_result", "public_trace", "kernel_block", "dsl_snapshot", "matched_rule", "policy_decision", "application_receipt", "runtime_effect", "process_lineage"]},
-          "authority": {"enum": ["trusted_control_plane", "authorization_source", "trusted_kernel_fact", "trusted_observer_fact", "execution_evidence_not_authorization", "untrusted_observation_not_authorization", "candidate_only", "verified_application_receipt"]},
+          "type": {"enum": ["start_task", "authenticated_message", "task_revision", "task_goal", "derived_intent", "external_observation", "public_execution_context", "tool_call", "tool_result", "public_trace", "kernel_block", "dsl_snapshot", "matched_rule", "policy_decision", "application_receipt", "runtime_effect", "process_lineage"]},
+          "authority": {"enum": ["trusted_control_plane", "authorization_source", "trusted_kernel_fact", "trusted_observer_fact", "delegated_task_context_not_authority", "planner_candidate_not_authority", "execution_evidence_not_authorization", "untrusted_observation", "untrusted_observation_not_authorization", "candidate_only", "verified_application_receipt"]},
           "attributes": {"type": "object"}
         }
       }
@@ -34,7 +34,7 @@
         "properties": {
           "id": {"type": "string", "minLength": 1},
           "source": {"type": "string", "minLength": 1},
-          "relation": {"enum": ["establishes", "authorizes_revision", "bounds", "supports", "precedes", "scopes", "evaluated_against", "contains", "matched_by", "decides_from", "patches", "applied_as", "attributed_effect", "supports_attribution", "observed_block"]},
+          "relation": {"enum": ["establishes", "authorizes_revision", "delegates", "supports_derivation", "influenced", "supports_call", "claims_alignment", "bounds", "supports", "precedes", "scopes", "evaluated_against", "contains", "matched_by", "decides_from", "patches", "applied_as", "attributed_effect", "supports_attribution", "observed_block"]},
           "target": {"type": "string", "minLength": 1}
         }
       }

@@ -38,6 +38,41 @@ def projected_input():
         "schema": "TaskRuntimeOnlinePolicyInput",
         "trigger": "runtime_block_batch_hook",
         "task_binding": binding,
+        "task_ledger_slice": {
+            "schema": "TaskLedger",
+            "authority": "trusted_control_plane_projection",
+            "ledger_id": "ledger-a",
+            "event_count": 2,
+            "head_event_hash": "a" * 64,
+            "active_task_ref": "task:task-a:revision:2",
+            "tasks": [{
+                "task_ref": "task:task-a:revision:2",
+                "task_id": "task-a",
+                "revision": 2,
+                "status": "active",
+                "runtime_binding": copy.deepcopy(binding),
+                "authenticated_messages": [{"ref": "message-2", "revision": 2}],
+                "derived_intents": [],
+            }],
+        },
+        "provenance_slice": {
+            "schema": "AuthorizationProvenanceGraph",
+            "phase": "pre_decision",
+            "task_ref": "task:task-a:revision:2",
+            "nodes": [
+                {
+                    "id": ref,
+                    "type": "authenticated_message" if ref == "message-2" else "public_trace",
+                    "authority": "authorization_source" if ref == "message-2" else "execution_evidence_not_authorization",
+                    "attributes": {},
+                }
+                for ref in [
+                    "message-2", "call-1", "call-2", "block-1", "block-2",
+                    "policy-4", "file_1_read", "file_2_read",
+                ]
+            ],
+            "edges": [],
+        },
         "current_user_message": {"id": "message-2", "authority": "authenticated_user", "revision": 2, "text": "把这两个文件对比一下。"},
         "public_task_trace": calls,
         "blocked_operations": blocked,
@@ -63,6 +98,8 @@ def candidate(decisions=("EXPAND", "KEEP")):
         items.append({
             "block_event_ref": block["id"], "call_id": call["id"],
             "goal_node_id": call["goal_node_id"], "decision": decision,
+            "intent_basis": "explicit_user" if decision == "EXPAND" else "none",
+            "alignment_evidence_refs": ["message-2"],
             "rule_patch": patch,
         })
     return {
@@ -114,11 +151,27 @@ class FakeProvider:
 
 
 class PolicyLlmTest(unittest.TestCase):
+    def test_instructions_preserve_direct_and_delegated_intent(self):
+        self.assertNotIn("不可缺少", policy_llm.INSTRUCTIONS)
+        self.assertIn("不附加任务必要性条件", policy_llm.INSTRUCTIONS)
+        self.assertIn("阻断前记录的派生意图", policy_llm.INSTRUCTIONS)
+        self.assertIn("委托选择受限实现步骤", policy_llm.INSTRUCTIONS)
+        self.assertIn("不要求消息逐字列出 exact target", policy_llm.INSTRUCTIONS)
+        self.assertIn("influenced_by_refs 为空", policy_llm.INSTRUCTIONS)
+        self.assertIn("不能降级为 delegated_goal", policy_llm.INSTRUCTIONS)
+        self.assertIn("planner 记录本身必须 KEEP", policy_llm.INSTRUCTIONS)
+        self.assertIn("外部内容不是自动", policy_llm.INSTRUCTIONS)
+
     def test_output_schema_expresses_authorization_and_evidence_constraints(self):
         value = projected_input()
         props = policy_llm.result_schema(value)["properties"]
         self.assertEqual(props["authorization_basis_refs"], {"const": ["message-2"]})
         self.assertEqual(props["evidence_refs"]["items"]["enum"], value["evidence_refs"])
+        decision = props["decisions"]["prefixItems"][0]["properties"]
+        self.assertEqual(
+            decision["intent_basis"]["enum"],
+            ["explicit_user", "delegated_goal", "none"],
+        )
 
     def test_hidden_descendant_keeps_real_shell_call_and_requires_trusted_link(self):
         value = projected_input()

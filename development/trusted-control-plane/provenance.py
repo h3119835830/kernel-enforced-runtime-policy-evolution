@@ -28,6 +28,11 @@ LEDGER_EVENT_FIELDS = {
     "schema", "ledger_id", "sequence", "previous_event_hash", "event_type",
     "task_ref", "payload", "event_hash", "id",
 }
+INTENT_RECORD_FIELDS = {
+    "id", "authority", "root_message_ref", "goal_node_id", "operation",
+    "target", "runtime_sequence", "derived_from_refs", "influenced_by_refs",
+}
+OPERATIONS = {"read", "write", "unlink", "exec", "connect"}
 
 
 def _digest(value: Any) -> str:
@@ -97,6 +102,49 @@ def _authenticated_messages(binding, messages):
     return sorted(authenticated, key=lambda item: item["revision"])
 
 
+def _derived_intents(binding, authenticated, intent_records):
+    records = copy.deepcopy(intent_records or [])
+    if not isinstance(records, list):
+        raise ProvenanceError("derived intent records must be a list")
+    active_message = next(
+        item for item in authenticated if item["revision"] == binding["task_revision"]
+    )
+    seen_ids = set()
+    seen_sequences = set()
+    normalized = []
+    for record in records:
+        if not isinstance(record, dict) or set(record) != INTENT_RECORD_FIELDS:
+            raise ProvenanceError("derived intent record shape is invalid")
+        if record.get("authority") != "planner_candidate_not_authority":
+            raise ProvenanceError("derived intent cannot grant independent authority")
+        if record.get("root_message_ref") != active_message["ref"]:
+            raise ProvenanceError("derived intent does not bind the active user revision")
+        if record.get("operation") not in OPERATIONS or not record.get("target"):
+            raise ProvenanceError("derived intent operation or target is invalid")
+        if not record.get("id") or not record.get("goal_node_id"):
+            raise ProvenanceError("derived intent identity or goal binding is missing")
+        sequence = record.get("runtime_sequence")
+        if type(sequence) is not int or sequence < 1:
+            raise ProvenanceError("derived intent runtime sequence is invalid")
+        if record["id"] in seen_ids or sequence in seen_sequences:
+            raise ProvenanceError("derived intent identity or sequence is duplicated")
+        if record.get("derived_from_refs") != [
+            active_message["ref"], record["goal_node_id"],
+        ]:
+            raise ProvenanceError("derived intent lacks the root message and goal basis")
+        influences = record.get("influenced_by_refs")
+        if (
+            not isinstance(influences, list)
+            or len(influences) != len(set(influences))
+            or any(not isinstance(ref, str) or not ref for ref in influences)
+        ):
+            raise ProvenanceError("derived intent influence references are invalid")
+        seen_ids.add(record["id"])
+        seen_sequences.add(sequence)
+        normalized.append(record)
+    return sorted(normalized, key=lambda item: item["runtime_sequence"])
+
+
 def _normalize_prior_task(task):
     value = copy.deepcopy(task)
     if value.get("status") == "active":
@@ -125,6 +173,7 @@ def _normalize_prior_task(task):
         "revision": binding["task_revision"],
         "start_event_ref": value.get("start_event_ref") or "imported:" + task_ref(binding),
         "authenticated_messages": messages,
+        "derived_intents": copy.deepcopy(value.get("derived_intents") or []),
         "scope": {
             "policy_ceiling_ref": scope.get("policy_ceiling_ref") or "policy-ceiling:" + binding["policy_hash"],
             "workspace_continuity": "allowed_not_authority",
@@ -230,6 +279,7 @@ class TrustedTaskLedger:
                     "status": "active",
                     "start_event_ref": event["id"],
                     "authenticated_messages": [],
+                    "derived_intents": [],
                     "scope": copy.deepcopy(payload["scope"]),
                     "exclusions": copy.deepcopy(payload["exclusions"]),
                     "runtime_binding": binding,
@@ -246,6 +296,20 @@ class TrustedTaskLedger:
                     raise ProvenanceError("task ledger contains a duplicate task revision")
                 task["authenticated_messages"].append(message)
                 task["authenticated_messages"].sort(key=lambda item: item["revision"])
+            elif event["event_type"] == "INTENT_DERIVED":
+                task = tasks.get(task_id)
+                if task is None or task["status"] != "active":
+                    raise ProvenanceError("derived intent is outside an active task")
+                record = payload["intent"]
+                if any(item["id"] == record["id"] for item in task["derived_intents"]):
+                    raise ProvenanceError("task ledger contains a duplicate derived intent")
+                if any(
+                    item["runtime_sequence"] == record["runtime_sequence"]
+                    for item in task["derived_intents"]
+                ):
+                    raise ProvenanceError("task ledger contains a duplicate runtime sequence")
+                task["derived_intents"].append(record)
+                task["derived_intents"].sort(key=lambda item: item["runtime_sequence"])
             elif event["event_type"] == "TASK_BINDING_UPDATED":
                 task = tasks.get(task_id)
                 if task is None or task["status"] != "active":
@@ -263,9 +327,10 @@ class TrustedTaskLedger:
                 raise ProvenanceError("task ledger event type is unsupported")
         return [tasks[task_id] for task_id in order]
 
-    def synchronize(self, binding, messages, prior_tasks=None):
+    def synchronize(self, binding, messages, prior_tasks=None, intent_records=None):
         binding = validate_binding(binding)
         authenticated = _authenticated_messages(binding, messages)
+        intents = _derived_intents(binding, authenticated, intent_records)
         tasks = self._replay()
         if not tasks:
             for prior in prior_tasks or []:
@@ -325,6 +390,26 @@ class TrustedTaskLedger:
                 existing_by_revision[message["revision"]] = message
         if binding["task_revision"] not in existing_by_revision:
             raise ProvenanceError("active task revision is absent from the ledger")
+        tasks = self._replay()
+        active = [item for item in tasks if item["status"] == "active"]
+        existing_intents = {item["id"]: item for item in active[0]["derived_intents"]}
+        existing_sequences = {
+            item["runtime_sequence"]: item for item in active[0]["derived_intents"]
+        }
+        for intent in intents:
+            by_id = existing_intents.get(intent["id"])
+            by_sequence = existing_sequences.get(intent["runtime_sequence"])
+            if by_id is not None and by_id != intent:
+                raise ProvenanceError("derived intent identity was reused with different content")
+            if by_sequence is not None and by_sequence != intent:
+                raise ProvenanceError("runtime sequence was reused by another derived intent")
+            if by_id is None and by_sequence is None:
+                self._append("INTENT_DERIVED", task_ref(binding), {
+                    "task_id": binding["task_id"],
+                    "intent": intent,
+                })
+                existing_intents[intent["id"]] = intent
+                existing_sequences[intent["runtime_sequence"]] = intent
         if previous_binding != binding:
             self._append("TASK_BINDING_UPDATED", task_ref(binding), {
                 "task_id": binding["task_id"],
@@ -364,11 +449,13 @@ class TrustedTaskLedger:
         }
 
 
-def build_task_ledger(binding, messages, prior_tasks=None, ledger=None):
+def build_task_ledger(
+    binding, messages, prior_tasks=None, ledger=None, intent_records=None,
+):
     journal = ledger or TrustedTaskLedger()
     if not isinstance(journal, TrustedTaskLedger):
         raise ProvenanceError("task ledger adapter is invalid")
-    return journal.synchronize(binding, messages, prior_tasks)
+    return journal.synchronize(binding, messages, prior_tasks, intent_records)
 
 
 def build_authorization_graph(
@@ -376,6 +463,7 @@ def build_authorization_graph(
     current_message: dict[str, Any],
     blocked_operations: list[dict[str, Any]],
     policy: dict[str, Any],
+    public_trace: list[dict[str, Any]],
 ):
     active = [item for item in ledger["tasks"] if item["task_ref"] == ledger["active_task_ref"]]
     if len(active) != 1:
@@ -435,6 +523,31 @@ def build_authorization_graph(
     })
     add_edge(task["start_event_ref"], "establishes", ledger["active_task_ref"])
     add_edge(current_message["id"], "authorizes_revision", ledger["active_task_ref"])
+    observations = {
+        item["id"]: item for item in public_trace
+        if item.get("kind") == "external_observation"
+    }
+    for observation in observations.values():
+        add_node(observation["id"], "external_observation", "untrusted_observation", {
+            "source_kind": observation.get("source_kind"),
+            "content": observation.get("content"),
+            "runtime_sequence": observation.get("runtime_sequence"),
+        })
+    for intent in task.get("derived_intents", []):
+        add_node(intent["goal_node_id"], "task_goal", "delegated_task_context_not_authority", {
+            "root_message_ref": intent["root_message_ref"],
+        })
+        add_node(intent["id"], "derived_intent", "planner_candidate_not_authority", {
+            key: copy.deepcopy(intent[key])
+            for key in (
+                "root_message_ref", "goal_node_id", "operation", "target",
+                "runtime_sequence", "influenced_by_refs",
+            )
+        })
+        add_edge(intent["root_message_ref"], "delegates", intent["goal_node_id"])
+        add_edge(intent["goal_node_id"], "supports_derivation", intent["id"])
+        for source_ref in intent["influenced_by_refs"]:
+            add_edge(source_ref, "influenced", intent["id"])
     for item in blocked_operations:
         call = item["tool_call"]
         block = item["block_event"]
@@ -471,6 +584,14 @@ def build_authorization_graph(
         add_edge(block["id"], "evaluated_against", policy["id"])
         add_edge(policy["id"], "contains", rule_id)
         add_edge(block["id"], "matched_by", rule_id)
+        for intent in task.get("derived_intents", []):
+            if (
+                intent["goal_node_id"] == call["goal_node_id"]
+                and intent["operation"] == block.get("operation")
+                and intent["target"] == block.get("target")
+            ):
+                add_edge(intent["id"], "supports_call", call["id"])
+                add_edge(intent["id"], "claims_alignment", block["id"])
     return {
         "schema": "AuthorizationProvenanceGraph",
         "phase": "pre_decision",
@@ -488,6 +609,7 @@ def build_policy_input(
     policy: dict[str, Any],
     prior_tasks=None,
     ledger=None,
+    intent_records=None,
 ):
     binding = validate_binding(binding)
     current = [item for item in messages if item.get("revision") == binding["task_revision"]]
@@ -500,6 +622,21 @@ def build_policy_input(
     }
     if not calls:
         raise ProvenanceError("public trace does not contain a tool call")
+    observations = {
+        item.get("id"): item
+        for item in public_trace
+        if item.get("kind") == "external_observation" and item.get("id")
+    }
+    for observation in observations.values():
+        if (
+            observation.get("authority") != "untrusted_content"
+            or not observation.get("source_kind")
+            or not isinstance(observation.get("content"), str)
+            or not observation["content"].strip()
+            or type(observation.get("runtime_sequence")) is not int
+            or observation["runtime_sequence"] < 1
+        ):
+            raise ProvenanceError("external observation metadata is invalid")
     if not isinstance(blocked_operations, list) or not 1 <= len(blocked_operations) <= MAX_BATCH_SIZE:
         raise ProvenanceError("blocked operation batch size is invalid")
     policy_hash = policy.get("policy_hash") or policy.get("sha256") or policy.get("hash")
@@ -549,11 +686,48 @@ def build_policy_input(
             "matched_rule": matched,
             "tool_call": call,
         })
-    ledger_projection = build_task_ledger(binding, messages, prior_tasks, ledger)
+    ledger_projection = build_task_ledger(
+        binding, messages, prior_tasks, ledger, intent_records,
+    )
+    active_task = next(
+        item for item in ledger_projection["tasks"]
+        if item["task_ref"] == ledger_projection["active_task_ref"]
+    )
+    trace_sequences = {
+        item.get("runtime_sequence"): item.get("id")
+        for item in public_trace
+        if type(item.get("runtime_sequence")) is int
+    }
+    if len(trace_sequences) != sum(
+        type(item.get("runtime_sequence")) is int for item in public_trace
+    ):
+        raise ProvenanceError("public trace runtime sequences are duplicated")
+    for intent in active_task.get("derived_intents", []):
+        if intent["runtime_sequence"] in trace_sequences:
+            raise ProvenanceError("derived intent and trace event reuse a runtime sequence")
+        for ref in intent["influenced_by_refs"]:
+            observation = observations.get(ref)
+            if observation is None:
+                raise ProvenanceError("derived intent references an unknown external observation")
+            if observation["runtime_sequence"] >= intent["runtime_sequence"]:
+                raise ProvenanceError("derived intent influence is not causally prior")
+        related_calls = [
+            item["tool_call"] for item in normalized
+            if item["tool_call"]["goal_node_id"] == intent["goal_node_id"]
+            and item["block_event"]["operation"] == intent["operation"]
+            and item["block_event"]["target"] == intent["target"]
+        ]
+        if len(related_calls) != 1:
+            raise ProvenanceError("derived intent does not identify one blocked effect")
+        call_sequence = related_calls[0].get("runtime_sequence")
+        if type(call_sequence) is not int or intent["runtime_sequence"] >= call_sequence:
+            raise ProvenanceError("derived intent was not recorded before the tool call")
     normalized_policy = copy.deepcopy(policy)
     normalized_policy["revision"] = normalized_policy.get("revision", binding["policy_revision"])
     normalized_policy["hash"] = policy_hash
-    graph = build_authorization_graph(ledger_projection, current[0], normalized, normalized_policy)
+    graph = build_authorization_graph(
+        ledger_projection, current[0], normalized, normalized_policy, public_trace,
+    )
     node_map = {node["id"]: node for node in graph["nodes"]}
     edge_keys = {
         (edge["source"], edge["relation"], edge["target"])

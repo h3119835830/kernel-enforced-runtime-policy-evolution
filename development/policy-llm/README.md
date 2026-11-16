@@ -4,26 +4,28 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 
 ## 输入
 
-- 当前认证用户消息与 task revision；
+- 当前认证用户消息、task revision 与用户目标；
+- 控制面在阻断前固化的有界派生意图；
 - task runtime、session、domain、process epoch 和 policy snapshot；
-- 阻断前的公开工具轨迹；
+- 带顺序号的公开工具轨迹与外部观察；
 - 同一批次的真实 kernel block、原 tool call 与 goal 绑定；
 - 当前子域策略与每个 block 的 matched rule；
 - 可信控制面提供的证据引用。
 
-文件、网页、Skill、工具输出和模型生成文字均不能成为授权根。父域命中不会调用本模块。
+文件、网页、Skill、工具输出和模型生成文字均不能成为授权根。根授权始终来自当前认证用户消息；用户只给出结果目标时，阻断前形成且绑定该目标的派生意图可以作为 `delegated_goal` 对齐证据，但自身不是新的授权主体。若同一动作只在读取外部内容后才进入派生意图，则该因果影响必须显式记录，不能把事后计划伪装为用户委托。父域命中不会调用本模块。
 
 公开 shell 调用与后代的 OS 操作可以不同。例如 `npm install` 的后代读取凭证时，
 原调用仍是 shell/exec，不能改写成 Agent 主动发起的 read。此时必须提供控制面核验的
 `runtime_effect`，绑定原 call、真实 block、同一 domain/epoch/snapshot 和进程链证据；
-缺失、跨调用或来自工具输出的关联均拒绝。授权引用的 Schema 固定为当前认证消息，
-任务 DAG 和执行证据只进入 `evidence_refs`。
+缺失、跨调用或来自工具输出的关联均拒绝。授权引用的 Schema 固定以当前认证消息为根，
+任务 DAG、派生意图和执行证据只进入 `evidence_refs`。
 
 ## 输出
 
 - 输出 `decisions` 必须与输入批次等长、同序，每项精确绑定 `block_event_ref / call_id / goal_node_id`；
 - `KEEP`：该项不携带 rule patch，原操作保持阻断；
 - `EXPAND`：该项只携带原阻断的 `rule_uid`、`base_rule_hash`、`exact_operation` 和 `exact_target`；
+- 每项同时给出 `intent_basis` 与 `alignment_evidence_refs`：直接用户要求为 `explicit_user`，阻断前的目标派生为 `delegated_goal`，不对齐为 `none`；
 - 任一项缺失、增加、重复、换序或越界，不得接受整批候选。
 
 ## 任务结束后的离线输入与输出
@@ -41,4 +43,4 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 python -m unittest -v test_policy_llm.py
 ```
 
-测试覆盖唯一在线决策空间、父域隔离、混合批次、多个精确扩权、KEEP 不改策略、批次完整性与顺序、离线例外引用约束，以及 stale/broad/cross-task candidate 拒绝。
+测试覆盖直接授权与目标派生语义、唯一在线决策空间、父域隔离、混合批次、多个精确扩权、KEEP 不改策略、批次完整性与顺序、离线例外引用约束，以及 stale/broad/cross-task candidate 拒绝。

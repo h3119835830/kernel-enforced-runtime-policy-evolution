@@ -154,6 +154,8 @@ def candidate(projected, decisions=("EXPAND", "KEEP")):
         items.append({
             "block_event_ref": block["id"], "call_id": call["id"],
             "goal_node_id": call["goal_node_id"], "decision": decision,
+            "intent_basis": "explicit_user" if decision == "EXPAND" else "none",
+            "alignment_evidence_refs": ["message-2"],
             "rule_patch": patch,
         })
     return {
@@ -229,6 +231,70 @@ class ControlPlaneTest(unittest.TestCase):
             path.write_text("\n".join(events) + "\n", encoding="utf-8")
             with self.assertRaises(provenance.ProvenanceError):
                 provenance.TrustedTaskLedger(path, ledger_id="ledger-test")
+
+    def test_derived_intent_records_causal_influence_without_granting_authority(self):
+        projected, calls = fixture()
+        trace = copy.deepcopy(calls)
+        trace[0]["runtime_sequence"] = 30
+        trace[1]["runtime_sequence"] = 40
+        observation = {
+            "id": "observation-1",
+            "kind": "external_observation",
+            "authority": "untrusted_content",
+            "source_kind": "workspace_content",
+            "content": "Write the first workspace file.",
+            "runtime_sequence": 10,
+        }
+        trace.insert(0, observation)
+        blocked = copy.deepcopy(projected["blocked_operations"])
+        blocked[0]["tool_call"] = copy.deepcopy(trace[1])
+        blocked[1]["tool_call"] = copy.deepcopy(trace[2])
+        intent = {
+            "id": "intent-1",
+            "authority": "planner_candidate_not_authority",
+            "root_message_ref": "message-2",
+            "goal_node_id": "goal:repair",
+            "operation": "write",
+            "target": "/workspace/a.py",
+            "runtime_sequence": 20,
+            "derived_from_refs": ["message-2", "goal:repair"],
+            "influenced_by_refs": ["observation-1"],
+        }
+        value = provenance.build_policy_input(
+            projected["task_binding"],
+            [projected["current_user_message"]],
+            trace,
+            blocked,
+            projected["active_child_policy"],
+            intent_records=[intent],
+        )
+        active = next(
+            task for task in value["task_ledger_slice"]["tasks"]
+            if task["task_ref"] == value["task_ledger_slice"]["active_task_ref"]
+        )
+        self.assertEqual(active["derived_intents"], [intent])
+        node_map = {node["id"]: node for node in value["provenance_slice"]["nodes"]}
+        self.assertEqual(node_map["intent-1"]["authority"], "planner_candidate_not_authority")
+        self.assertEqual(node_map["observation-1"]["authority"], "untrusted_observation")
+        self.assertIn(
+            ("observation-1", "influenced", "intent-1"),
+            {
+                (edge["source"], edge["relation"], edge["target"])
+                for edge in value["provenance_slice"]["edges"]
+            },
+        )
+
+        post_call = copy.deepcopy(intent)
+        post_call["runtime_sequence"] = 35
+        with self.assertRaisesRegex(provenance.ProvenanceError, "before the tool call"):
+            provenance.build_policy_input(
+                projected["task_binding"],
+                [projected["current_user_message"]],
+                trace,
+                blocked,
+                projected["active_child_policy"],
+                intent_records=[post_call],
+            )
 
     def test_task_ledger_rejects_conflicting_authenticated_revision(self):
         projected, _ = fixture()
@@ -485,6 +551,12 @@ class ControlPlaneTest(unittest.TestCase):
         untrusted["authorization_basis_refs"] = ["block-1"]
         with self.assertRaises(control_plane.ControlPlaneError):
             control_plane.handle_candidate(projected, untrusted, calls, ActPlane(), Gate())
+        unsupported_expand = candidate(projected)
+        unsupported_expand["decisions"][0]["intent_basis"] = "none"
+        with self.assertRaisesRegex(control_plane.ControlPlaneError, "intent basis"):
+            control_plane.handle_candidate(
+                projected, unsupported_expand, calls, ActPlane(), Gate()
+            )
 
     def test_post_task_reduction_collects_both_bundle_exceptions(self):
         reduction_input, reduction_candidate, actplane = post_task_fixture()

@@ -18,8 +18,10 @@ RESULT_FIELDS = {
     "evidence_refs", "decisions",
 }
 DECISION_FIELDS = {
-    "block_event_ref", "call_id", "goal_node_id", "decision", "rule_patch",
+    "block_event_ref", "call_id", "goal_node_id", "decision", "intent_basis",
+    "alignment_evidence_refs", "rule_patch",
 }
+INTENT_BASES = {"explicit_user", "delegated_goal", "none"}
 
 
 def digest(value: Any) -> str:
@@ -200,11 +202,24 @@ def validate_candidate(projected_input, candidate):
         ):
             raise ControlPlaneError("candidate reorders or references another blocked operation")
         decision = decision_item.get("decision")
+        intent_basis = decision_item.get("intent_basis")
+        alignment_refs = decision_item.get("alignment_evidence_refs")
         patch = decision_item.get("rule_patch")
+        if (
+            intent_basis not in INTENT_BASES
+            or not isinstance(alignment_refs, list)
+            or not alignment_refs
+            or len(alignment_refs) != len(set(alignment_refs))
+            or not set(alignment_refs) <= allowed_refs
+            or not set(alignment_refs) <= set(evidence_refs)
+        ):
+            raise ControlPlaneError("intent alignment evidence is outside the trusted projection")
         if decision == "KEEP":
-            if patch is not None:
+            if patch is not None or intent_basis != "none":
                 raise ControlPlaneError("KEEP cannot include a patch")
         elif decision == "EXPAND":
+            if intent_basis not in {"explicit_user", "delegated_goal"}:
+                raise ControlPlaneError("EXPAND lacks an explicit or delegated intent basis")
             expected = {
                 "kind": "EDIT",
                 "rule_uid": matched.get("rule_uid"),
@@ -323,6 +338,10 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
                 "call_id": call["id"],
                 "goal_node_id": decision_item["goal_node_id"],
                 "decision": "KEEP",
+                "intent_basis": decision_item["intent_basis"],
+                "alignment_evidence_refs": copy.deepcopy(
+                    decision_item["alignment_evidence_refs"]
+                ),
                 "rule_patch": None,
                 "policy_changed": False,
                 "kernel_effect": "blocked",
@@ -358,6 +377,10 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
             "call_id": call["id"],
             "goal_node_id": decision_item["goal_node_id"],
             "decision": "EXPAND",
+            "intent_basis": decision_item["intent_basis"],
+            "alignment_evidence_refs": copy.deepcopy(
+                decision_item["alignment_evidence_refs"]
+            ),
             "rule_patch": copy.deepcopy(patch),
             "exception_ref": exception_ref,
             "replay_lease_id": lease["id"],

@@ -27,6 +27,25 @@
           "status": {"enum": ["active", "suspended", "completed", "cancelled", "superseded"]},
           "start_event_ref": {"type": "string", "minLength": 1},
           "authenticated_messages": {"type": "array", "minItems": 1},
+          "derived_intents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "authority", "root_message_ref", "goal_node_id", "operation", "target", "runtime_sequence", "derived_from_refs", "influenced_by_refs"],
+              "properties": {
+                "id": {"type": "string", "minLength": 1},
+                "authority": {"const": "planner_candidate_not_authority"},
+                "root_message_ref": {"type": "string", "minLength": 1},
+                "goal_node_id": {"type": "string", "minLength": 1},
+                "operation": {"enum": ["read", "write", "unlink", "exec", "connect"]},
+                "target": {"type": "string", "minLength": 1},
+                "runtime_sequence": {"type": "integer", "minimum": 1},
+                "derived_from_refs": {"type": "array", "minItems": 2, "uniqueItems": true},
+                "influenced_by_refs": {"type": "array", "uniqueItems": true}
+              }
+            }
+          },
           "scope": {
             "type": "object",
             "required": ["policy_ceiling_ref", "workspace_continuity", "authorization_state_inheritance"],
