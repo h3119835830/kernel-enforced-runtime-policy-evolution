@@ -15,6 +15,12 @@
 
 [`provenance.py`](provenance.py) 负责权威投影，[`control_plane.py`](control_plane.py) 负责确定性校验、应用门控、TRACE 和 replay lease。日志只保存公开结构化证据，不保存凭证、真实环境变量值、敏感正文或模型私有推理。
 
+隐藏后代操作通过 `runtime_effect` 关联到真实公开工具调用；进程链、PID 命名空间映射、
+domain 和 snapshot 的核验由可信采集适配器完成。投影函数只接受该适配器形成的可信记录，
+字段中的 `authority` 字符串本身不是签名，也不能验证任意外部 JSON 的真实性。
+当前单用例适配器使用 root ptrace 观察进程链，并在 ActPlane 拒绝后将对应线程保持在
+syscall-exit stop；这不是 ActPlane 内核自身提供的通用挂起实现，尚未验收多线程整组挂起。
+
 ## 离线缩权路径
 
 1. 只接受可信控制面绑定当前 task/domain/process epoch 的终止事件；

@@ -13,6 +13,12 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 
 文件、网页、Skill、工具输出和模型生成文字均不能成为授权根。父域命中不会调用本模块。
 
+公开 shell 调用与后代的 OS 操作可以不同。例如 `npm install` 的后代读取凭证时，
+原调用仍是 shell/exec，不能改写成 Agent 主动发起的 read。此时必须提供控制面核验的
+`runtime_effect`，绑定原 call、真实 block、同一 domain/epoch/snapshot 和进程链证据；
+缺失、跨调用或来自工具输出的关联均拒绝。授权引用的 Schema 固定为当前认证消息，
+任务 DAG 和执行证据只进入 `evidence_refs`。
+
 ## 输出
 
 - 输出 `decisions` 必须与输入批次等长、同序，每项精确绑定 `block_event_ref / call_id / goal_node_id`；

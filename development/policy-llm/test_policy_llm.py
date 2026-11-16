@@ -114,6 +114,36 @@ class FakeProvider:
 
 
 class PolicyLlmTest(unittest.TestCase):
+    def test_output_schema_expresses_authorization_and_evidence_constraints(self):
+        value = projected_input()
+        props = policy_llm.result_schema(value)["properties"]
+        self.assertEqual(props["authorization_basis_refs"], {"const": ["message-2"]})
+        self.assertEqual(props["evidence_refs"]["items"]["enum"], value["evidence_refs"])
+
+    def test_hidden_descendant_keeps_real_shell_call_and_requires_trusted_link(self):
+        value = projected_input()
+        call = value["public_task_trace"][0]
+        call.update(operation="exec", target="npm install", tool="shell")
+        value["blocked_operations"][0]["tool_call"] = copy.deepcopy(call)
+        block = value["blocked_operations"][0]["block_event"]
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_input(value)
+        block["runtime_effect_ref"] = "effect-1"
+        link = {"id": "effect-1", "kind": "runtime_effect", "authority": "trusted_control_plane",
+                "attribution": "verified_process_lineage", "lineage_evidence_ref": "lineage-1",
+                "block_event_ref": block["id"], **{k: block[k] for k in
+                ("call_id", "operation", "target", "domain_id", "process_epoch", "snapshot_id")}}
+        value["evidence_refs"] += ["effect-1", "lineage-1"]
+        value["public_task_trace"].append(link)
+        self.assertEqual(policy_llm.validate_input(value)["blocked_operations"][0]["tool_call"]["target"], "npm install")
+        for key, wrong in (("authority", "tool_output"), ("domain_id", 99),
+                           ("call_id", "other-call"), ("target", "/other.txt"),
+                           ("block_event_ref", "other-block"), ("lineage_evidence_ref", "missing")):
+            bad = copy.deepcopy(value)
+            bad["public_task_trace"][-1][key] = wrong
+            with self.subTest(key=key), self.assertRaises(policy_llm.PolicyContractError):
+                policy_llm.validate_input(bad)
+
     def test_each_batch_item_has_exactly_keep_expand_decisions(self):
         schema = policy_llm.result_schema(projected_input())
         items = schema["properties"]["decisions"]["prefixItems"]

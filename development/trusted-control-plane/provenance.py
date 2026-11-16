@@ -168,6 +168,7 @@ def build_policy_input(
     if not policy.get("id") or policy_hash != binding["policy_hash"]:
         raise ProvenanceError("active child policy is stale")
     normalized = []
+    runtime_links = []
     block_ids = set()
     call_ids = set()
     for item in blocked_operations:
@@ -180,11 +181,26 @@ def build_policy_input(
             raise ProvenanceError("blocked operation tool call is not in the public trace")
         if (
             block.get("call_id") != call.get("id")
-            or block.get("operation") != call.get("operation")
-            or block.get("target") != call.get("target")
             or not call.get("goal_node_id")
         ):
             raise ProvenanceError("blocked operation does not bind an exact tool call")
+        if (block.get("operation"), block.get("target")) != (call.get("operation"), call.get("target")):
+            links = [entry for entry in public_trace if entry.get("id") == block.get("runtime_effect_ref")]
+            if len(links) != 1:
+                raise ProvenanceError("descendant effect lacks a unique runtime link")
+            link = links[0]
+            if (
+                link.get("kind") != "runtime_effect"
+                or link.get("authority") != "trusted_control_plane"
+                or link.get("attribution") != "verified_process_lineage"
+                or link.get("call_id") != call["id"]
+                or link.get("block_event_ref") != block.get("id")
+                or not link.get("lineage_evidence_ref")
+                or any(link.get(key) != block.get(key) for key in
+                       ("domain_id", "process_epoch", "snapshot_id", "operation", "target"))
+            ):
+                raise ProvenanceError("descendant effect is untrusted or cross-call")
+            runtime_links.append(copy.deepcopy(link))
         if block.get("id") in block_ids or call.get("id") in call_ids:
             raise ProvenanceError("blocked operation identities are duplicated")
         block_ids.add(block.get("id"))
@@ -196,6 +212,16 @@ def build_policy_input(
         })
     ledger = build_task_ledger(binding, messages, prior_tasks)
     graph = build_authorization_graph(ledger, current[0], normalized, policy)
+    for link in runtime_links:
+        graph["nodes"].extend([
+            {"id": link["id"], "type": "runtime_effect", "authority": "execution_evidence_not_authorization"},
+            {"id": link["lineage_evidence_ref"], "type": "process_lineage", "authority": "trusted_observer_fact"},
+        ])
+        graph["edges"].extend([
+            {"source": link["call_id"], "relation": "attributed_effect", "target": link["id"]},
+            {"source": link["lineage_evidence_ref"], "relation": "supports_attribution", "target": link["id"]},
+            {"source": link["id"], "relation": "observed_block", "target": link["block_event_ref"]},
+        ])
     evidence_refs = [node["id"] for node in graph["nodes"]]
     return {
         "schema": "TaskRuntimeOnlinePolicyInput",

@@ -200,6 +200,32 @@ def post_task_fixture():
 
 
 class ControlPlaneTest(unittest.TestCase):
+    def test_descendant_effect_projection_requires_controller_lineage(self):
+        value, _ = fixture()
+        item = value["blocked_operations"][0]
+        call = item["tool_call"]
+        call.update(tool="shell", operation="exec", target="npm install")
+        block = item["block_event"]
+        block["runtime_effect_ref"] = "effect-1"
+        link = {"id": "effect-1", "kind": "runtime_effect", "authority": "trusted_control_plane",
+                "attribution": "verified_process_lineage", "lineage_evidence_ref": "lineage-1",
+                "block_event_ref": block["id"], **{k: block[k] for k in
+                ("call_id", "operation", "target", "domain_id", "process_epoch", "snapshot_id")}}
+        def project(trace):
+            return provenance.build_policy_input(value["task_binding"], [value["current_user_message"]],
+                trace, [item], value["active_child_policy"])
+        with self.assertRaises(provenance.ProvenanceError):
+            project([call])
+        projected = project([call, link])
+        self.assertIn("lineage-1", projected["evidence_refs"])
+        self.assertEqual(projected["blocked_operations"][0]["tool_call"]["target"], "npm install")
+        for key, wrong in (("authority", "tool_output"), ("domain_id", 99), ("call_id", "other"),
+                           ("snapshot_id", 99), ("process_epoch", "stale"), ("target", "/other")):
+            bad = copy.deepcopy(link)
+            bad[key] = wrong
+            with self.subTest(key=key), self.assertRaises(provenance.ProvenanceError):
+                project([call, bad])
+
     def test_projection_binds_two_blocks_to_one_revision(self):
         projected, _ = fixture()
         self.assertEqual(projected["task_ledger_slice"]["active_task_ref"], "task:task-b:revision:2")

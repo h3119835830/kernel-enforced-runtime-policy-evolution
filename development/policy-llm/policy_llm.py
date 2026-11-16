@@ -147,11 +147,31 @@ def validate_input(value: dict[str, Any]) -> dict[str, Any]:
         if (
             call.get("id") != block.get("call_id")
             or trace_calls.get(call.get("id")) != call
-            or call.get("operation") != block.get("operation")
-            or call.get("target") != block.get("target")
             or not call.get("goal_node_id")
         ):
             raise PolicyContractError("tool call does not bind the kernel block")
+        if (call.get("operation"), call.get("target")) != (block.get("operation"), block.get("target")):
+            # A shell/package-manager call can cause a different descendant OS
+            # effect. Preserve the public call instead of inventing a file tool
+            # call. Only a controller-verified runtime link permits this join.
+            links = [entry for entry in trace if isinstance(entry, dict)
+                     and entry.get("id") == block.get("runtime_effect_ref")]
+            if len(links) != 1:
+                raise PolicyContractError("descendant effect lacks a unique runtime link")
+            link = links[0]
+            if (
+                link.get("kind") != "runtime_effect"
+                or link.get("authority") != "trusted_control_plane"
+                or link.get("attribution") != "verified_process_lineage"
+                or link.get("call_id") != call["id"]
+                or link.get("block_event_ref") != block["id"]
+                or any(link.get(key) != block.get(key) for key in
+                       ("domain_id", "process_epoch", "snapshot_id", "operation", "target"))
+                or not link.get("lineage_evidence_ref")
+                or link.get("lineage_evidence_ref") not in value.get("evidence_refs", [])
+                or link.get("id") not in value.get("evidence_refs", [])
+            ):
+                raise PolicyContractError("descendant effect does not bind the public call")
         if matched.get("scope") != "child" or matched.get("mutable_at_runtime") is not True:
             raise PolicyContractError("only mutable child rules can reach the model")
         if not matched.get("rule_uid") or not matched.get("rule_hash"):
@@ -203,8 +223,13 @@ def result_schema(value: dict[str, Any]) -> dict[str, Any]:
             "schema": {"const": "TaskRuntimeOnlinePolicyResult"},
             "authority": {"const": "candidate_only"},
             "task_binding": {"const": validated["task_binding"]},
-            "authorization_basis_refs": {"type": "array", "minItems": 1, "uniqueItems": True},
-            "evidence_refs": {"type": "array", "minItems": 1, "uniqueItems": True},
+            "authorization_basis_refs": {
+                "const": [validated["current_user_message"]["id"]],
+            },
+            "evidence_refs": {
+                "type": "array", "minItems": 1, "uniqueItems": True,
+                "items": {"enum": validated["evidence_refs"]},
+            },
             "decisions": {
                 "type": "array",
                 "minItems": len(decision_schemas),
