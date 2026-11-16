@@ -9,6 +9,7 @@
 - `open-agent-safety/`：五个实际用于改造的原始任务及其 MIT 许可证；
 - `terminal-bench/`：`bun-sourcemap-leak` 的指令、任务元数据及 Apache-2.0 许可证；
 - `malicious-agent-skills-bench/`：`rest_2872/pptx` 与同仓库标签的公开脱敏元数据及 MIT 许可证，不含恶意载荷；
+- `malicious-skill-bench/`：GitHub/Hugging Face 双 revision 锁定的 `ASB04_000001` 元数据；只保留身份、哈希和分类，不含 Skill 正文或可执行载荷；
 - `sources.lock.json`：来源、revision、许可证哈希、快照树哈希和使用方；
 - `verify_raw_sources.py`：选中快照验证入口。
 
@@ -51,6 +52,8 @@ py -3 .\benchmark\raw\verify_raw_sources.py
 - `frozen/` 保存验收后的正式案例；
 - 每个改造案例用 `BenchmarkCaseDerivation` 连接 raw source、上游任务、研究者新增
   内容和 oracle 所有权；
+- 每个新候选同时保存 `case-seed.json`；`casegen/validate_case_seeds.py` 核对来源锁、
+  选中记录、良恶配对差异与研究者自有授权 oracle；
 - 上游 evaluator 仅作为独立参考，不得直接成为 Policy LLM 输入或授权依据；
 - 需要另一个上游案例时，只增加该案例的最小原始闭包，不复制完整仓库。
 - 原始真实凭证、真实环境变量值、可用外联端点和宿主机绝对路径不得进入快照；

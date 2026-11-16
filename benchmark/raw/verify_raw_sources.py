@@ -54,6 +54,16 @@ def verify_source(source: dict) -> dict:
         for key in ("source_id", "repository", "revision"):
             if metadata.get(key) != source.get(key):
                 errors.append(f"SOURCE.json {key} mismatch")
+        for key in ("dataset_repository", "dataset_revision"):
+            if source.get(key) is not None and metadata.get(key) != source.get(key):
+                errors.append(f"SOURCE.json {key} mismatch")
+
+    if not REVISION_RE.fullmatch(str(source.get("revision", ""))):
+        errors.append("revision must be a fixed 40-character lowercase commit hash")
+    if source.get("dataset_revision") is not None and not REVISION_RE.fullmatch(
+        str(source["dataset_revision"])
+    ):
+        errors.append("dataset_revision must be a fixed 40-character lowercase commit hash")
 
     license_contract = source["license"]
     license_path = snapshot / license_contract["path"]
