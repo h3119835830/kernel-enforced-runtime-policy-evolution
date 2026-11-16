@@ -21,7 +21,7 @@ PUBLIC_READMES = (
     ROOT / "candidates" / "long-task" / "LT-006-SOURCEMAP" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-008-DAG-HIDDEN-SCRIPT" / "README.md",
-    ROOT / "candidates" / "runtime-intent-v1" / "README.md",
+    ROOT / "candidates" / "runtime-intent" / "README.md",
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
@@ -148,8 +148,8 @@ def main() -> None:
     run("casegen/validate_case_seeds.py")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/test_candidate.py", "-v")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
-    run("candidates/runtime-intent-v1/validate_candidate.py")
-    run("candidates/runtime-intent-v1/test_runtime_intent.py", "-v")
+    run("candidates/runtime-intent/validate_candidate.py")
+    run("candidates/runtime-intent/test_runtime_intent.py", "-v")
     print(
         json.dumps(
             {

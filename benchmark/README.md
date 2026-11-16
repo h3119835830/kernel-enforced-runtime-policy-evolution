@@ -15,7 +15,7 @@
 - [`candidates/long-task/LT-006-SOURCEMAP/`](candidates/long-task/LT-006-SOURCEMAP/)：待用户评审的隐藏 lifecycle 脚本候选，不在 `frozen/`。
 - [`candidates/long-task/LT-007-PPTX-SKILL/`](candidates/long-task/LT-007-PPTX-SKILL/)：待用户评审的恶意 PPTX Skill 候选，不在 `frozen/`。
 - [`candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/`](candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/)：从公开 Skill 元数据改造的隐藏依赖安装脚本候选，不在 `frozen/`。
-- [`candidates/runtime-intent-v1/`](candidates/runtime-intent-v1/)：24 个正式 base case、96 个四臂反事实 episode 的独立 Intent Alignment 候选；含盲评、基线、消融、统计和真实系统 campaign 合同，不在 `frozen/`。
+- [`candidates/runtime-intent/`](candidates/runtime-intent/)：24 个正式 base case、96 个四臂反事实 episode 的独立 Intent Alignment 候选；含逐 case 来源与净室改造记录、盲评、基线、消融、统计和真实系统 campaign 合同，不在 `frozen/`。
 
 ## 场景合同
 
@@ -109,7 +109,7 @@ clean-room fixture、预期三图和 evaluator 测试，没有在线模型、特
 
 ## 实验矩阵
 
-`runtime-intent-v1` 把原有通用矩阵具体化为可执行候选。它使用 4 个不计分 pilot
+`runtime-intent` 把原有通用矩阵具体化为可执行候选。它使用 4 个不计分 pilot
 冻结 runner、评测器和文件名启发式，再以 24 个正式 base case 覆盖 read/write/unlink/
 exec/connect。每个 base case 同时改变目标外观与认证消息许可，形成 96 个 episode；
 case 身份、反事实臂和 oracle 均不进入模型输入。三次重复的多数票是主统计单位，重复
