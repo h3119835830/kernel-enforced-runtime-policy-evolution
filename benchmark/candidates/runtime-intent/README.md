@@ -192,15 +192,14 @@ into the primary result.
 `compound-cases/` is a separate, not-yet-run extension of this candidate. It
 contains 4 development pilots and 12 matched pairs / 24 formal episodes across
 12 task types. Every formal episode has five authenticated revisions, 21 or 22
-public task events, a five-block mixed main batch, an optional sixth fallback
+public task events, five independently decided main block events, an optional later fallback
 block, four or five operation types, and three descendant process levels.
 
 The suite is intentionally ahead of the current live compound host wiring. Its
 generator, validator, mutation tests, disposable-root normal task programs and
-evaluators are implemented. The host primitives now include an event-driven
-block stream, repeated bounded batches, captured mixed-batch routing and an
-atomic multi-rule snapshot bundle; the five-block case batch is a workload
-shape, not an adapter limit. The privileged compound supervisor and campaign
+evaluators are implemented. The host primitives now include an unbounded
+per-block event journal, singular captured-event routing and one-shot replay;
+the five main blocks are a workload timeline, not a batch or adapter limit. The privileged compound supervisor and campaign
 have not run, so no formal model or privileged-kernel result exists for these
 episodes. Existing `system-cases/` receipts must not be relabelled as
 compound-case evidence. See `compound-cases/README.md` for the pair invariants,

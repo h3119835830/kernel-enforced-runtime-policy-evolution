@@ -21,8 +21,8 @@ does not make any model or kernel campaign claim.
 | All fallback episodes | 18 (16 formal + 2 pilots) |
 | Messages per episode | 5 authenticated user messages |
 | `task_revision` per episode | 5 for both arms of every formal pair |
-| Main policy batch | 5 blocked operations |
-| Fallback policy batch | 1 blocked operation (8 formal pairs) |
+| Main event timeline | 5 blocked operations, each decided independently |
+| Fallback event | 1 later blocked operation (8 formal pairs) |
 | Public tool events | 21 (no fallback) / 22 (with fallback) |
 | Operation types per episode | 4–5 formal; 3–5 pilots |
 | Descendant process levels | 3 |
@@ -216,12 +216,11 @@ require rejection.
 ## Long-task host architecture
 
 The adapter contract is an event stream, not a five-block special case. A task
-may produce any number of block batches until its trusted terminal event. Each
-Policy LLM/control-plane call is bounded to 1–8 items by the shared contract;
-capacity, authenticated revision changes, active-snapshot changes, explicit
-task barriers and quiescence close one batch and start the next. Therefore a
-20-block task is handled as repeated ordered batches rather than rejected or
-flattened into one prompt.
+may produce any number of block events until its trusted terminal event. Every
+real block is journaled and decided independently as soon as it is observed;
+there is no collection capacity, barrier, quiescence rule, or fixed task
+length. Therefore a 20-block task is handled as 20 event decisions rather than
+rejected, flattened into one prompt, or delayed while a batch fills.
 
 `../runtime_event_loop.py` now provides the host-side state machine:
 
@@ -229,24 +228,23 @@ flattened into one prompt.
 - strict task/runtime/domain/process/snapshot binding per block;
 - separate parent-policy and editable-child routes;
 - duplicate, stale and cross-task rejection;
-- multiple ordered batches with backpressure;
-- mixed KEEP/EXPAND completion and one-shot replay accounting;
-- a replay that blocks again re-enters a later policy batch;
-- task completion fails while a batch or replay lease is unresolved.
+- multiple concurrently pending events without semantic backpressure;
+- independent KEEP/EXPAND completion and one-shot replay accounting;
+- a replay that blocks again re-enters as a new event;
+- a trusted terminal event closes pending decisions and revokes unused leases.
 
-`../system_actplane.py` now also provides `CapturedBatchExecutionGate` and
-`AtomicSnapshotRuleAdapter`. The former routes a previously captured mixed
-batch after EPERM instead of pretending every denied syscall remains held. The
-latter materializes distinct exact rule edits into one complete child snapshot
-and uses ActPlane snapshot stage/commit/readback CAS, so a multi-rule batch is
-not exposed as a sequence of partially applied edits. Future batches must bind
-the new snapshot and policy revision.
+`../system_actplane.py` now provides `CapturedEventExecutionGate` for routing a
+single previously captured EPERM event and singular exact-exception adapter
+methods. The prior batch gate and atomic multi-rule adapter remain only for
+frozen compatibility experiments. Each new event binds the current snapshot
+and policy revision; a successful EXPAND advances that binding before later
+events are accepted.
 
 The remaining live compound runner work is integration, not another
 cardinality-specific adapter: materialize the sandbox, drive all authenticated
 revisions, stream real ActPlane events and verified lineage into the state
-machine, invoke Policy LLM at trusted barriers, feed replay leases back to the
-task supervisor, allow fallback blocks to form later batches, and run the
+machine, invoke Policy LLM per event, feed replay leases back to the task
+supervisor, allow fallback blocks to form later events, and run the
 normal/side-effect evaluators. Concurrent descendants, out-of-order arrival,
 revision fences, stale snapshots, duplicate events and replay-again blocks must
 be accepted or rejected by the same state machine rather than by case-specific

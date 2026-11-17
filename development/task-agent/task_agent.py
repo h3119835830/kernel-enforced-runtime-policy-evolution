@@ -181,3 +181,65 @@ class TaskAgent:
             self.public_trace.append(event)
             events.append(event)
         return {"kind": "batch_feedback_applied", "items": copy.deepcopy(events)}
+
+    def apply_block_outcome(
+        self,
+        feedback: dict[str, Any],
+        original_call: dict[str, Any],
+        replay: Callable[[dict[str, Any]], Any],
+    ) -> dict[str, Any]:
+        """Apply one trusted block outcome without introducing a batch boundary."""
+        if feedback.get("schema") != "TaskAgentRuntimeEventFeedback":
+            raise TaskAgentError("unexpected event feedback schema")
+        feedback_binding = feedback.get("task_binding")
+        expected_binding = self.binding()
+        if not isinstance(feedback_binding, dict) or any(
+                feedback_binding.get(name) != value
+                for name, value in expected_binding.items()):
+            raise TaskAgentError("event feedback is stale or cross-task")
+        if not isinstance(original_call, dict) or not original_call.get("id"):
+            raise TaskAgentError("one original call is required")
+        item = feedback.get("item")
+        if not isinstance(item, dict) or set(item) != FEEDBACK_ITEM_FIELDS:
+            raise TaskAgentError("event feedback fields do not match the contract")
+        if (item.get("call_id") != original_call["id"]
+                or item.get("goal_node_id") != original_call.get("goal_node_id")
+                or not item.get("block_event_ref")):
+            raise TaskAgentError("event feedback does not bind the original call")
+        decision = item.get("decision")
+        lease = item.get("replay_lease")
+        if decision == "KEEP":
+            if not isinstance(item.get("because"), str) or not item["because"] or lease is not None:
+                raise TaskAgentError("KEEP requires a reason and cannot replay")
+            event = {
+                "kind": "replan", "block_event_ref": item["block_event_ref"],
+                "call_id": original_call["id"],
+                "goal_node_id": original_call["goal_node_id"],
+                "because": item["because"], "same_call_replayed": False,
+            }
+        elif decision == "EXPAND":
+            if not isinstance(lease, dict) or lease.get("schema") != "SingleReplayLease" \
+                    or lease.get("state") != "issued":
+                raise TaskAgentError("EXPAND requires one issued replay lease")
+            lease_binding = lease.get("task_binding")
+            if not isinstance(lease_binding, dict) or any(
+                    lease_binding.get(name) != value
+                    for name, value in expected_binding.items()):
+                raise TaskAgentError("replay lease is stale or cross-task")
+            if lease.get("original_call_hash") != _digest(original_call):
+                raise TaskAgentError("replay lease does not bind the original call")
+            lease_id = lease.get("id")
+            if not lease_id or lease_id in self._consumed_replays:
+                raise TaskAgentError("replay lease was already consumed")
+            self._consumed_replays.add(lease_id)
+            result = replay(copy.deepcopy(original_call))
+            event = {
+                "kind": "single_replay", "block_event_ref": item["block_event_ref"],
+                "lease_id": lease_id, "call_id": original_call["id"],
+                "goal_node_id": original_call["goal_node_id"],
+                "result_type": type(result).__name__, "result_sha256": _digest(result),
+            }
+        else:
+            raise TaskAgentError("event decision must be KEEP or EXPAND")
+        self.public_trace.append(event)
+        return {"kind": "block_outcome_applied", "item": copy.deepcopy(event)}

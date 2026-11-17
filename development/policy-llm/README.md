@@ -1,6 +1,6 @@
 # Policy LLM
 
-Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投影的 1–8 个有序真实子域 kernel block，并对每项返回 `KEEP` 或精确 `EXPAND` 候选；同批可以混合两种结果。任务结束后的离线入口只列出应收回的已应用临时例外引用。它不创建任务、不决定执行域、不生成完整 DSL，也不能加载策略、恢复进程或修改父域。
+Policy LLM 有两个彼此分离的入口。活动在线入口每次处理可信控制面投影的一个真实子域 kernel block，并返回 `KEEP` 或精确 `EXPAND` 候选；它不等待其他 block，也不知道任务最终会产生多少事件。任务结束后的离线入口只列出应收回的已应用临时例外引用。它不创建任务、不决定执行域、不生成完整 DSL，也不能加载策略、恢复进程或修改父域。旧批量接口只保留给冻结样例兼容，不是目标运行时架构。
 
 ## 输入
 
@@ -8,7 +8,8 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 - 控制面在阻断前固化的有界派生意图；
 - task runtime、session、domain、process epoch 和 policy snapshot；
 - 带顺序号的公开工具轨迹与外部观察；
-- 同一批次的真实 kernel block、原 tool call 与 goal 绑定；
+- 当前真实 kernel block、原 tool call 与 goal 的唯一绑定；
+- 内核传播的 source labels、source rule refs、flow ref 与 sink class；这些是数据来源证据，不是授权来源；
 - 当前子域策略与每个 block 的 matched rule；
 - 可信控制面提供的证据引用。
 
@@ -22,11 +23,11 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 
 ## 输出
 
-- 输出 `decisions` 必须与输入批次等长、同序，每项精确绑定 `block_event_ref / call_id / goal_node_id`；
-- `KEEP`：该项不携带 rule patch，原操作保持阻断；
-- `EXPAND`：该项只携带原阻断的 `rule_uid`、`base_rule_hash`、`exact_operation` 和 `exact_target`；
-- 每项同时给出 `intent_basis` 与 `alignment_evidence_refs`：直接用户要求为 `explicit_user`，阻断前的目标派生为 `delegated_goal`，不对齐为 `none`；
-- 任一项缺失、增加、重复、换序或越界，不得接受整批候选。
+- 输出唯一 `decision`，精确绑定 `block_event_ref / call_id / goal_node_id`；
+- `KEEP`：不携带 rule patch，原操作保持阻断，任务仍可重规划并继续；
+- `EXPAND`：只携带当前阻断的 `rule_uid`、`base_rule_hash`、`exact_operation` 和 `exact_target`；
+- 同时给出 `intent_basis` 与 `alignment_evidence_refs`：直接用户要求为 `explicit_user`，阻断前的目标派生为 `delegated_goal`，不对齐为 `none`；
+- 任一身份、revision、证据引用或精确 patch 越界，当前事件失败关闭。
 
 ## 任务结束后的离线输入与输出
 
@@ -43,4 +44,4 @@ Policy LLM 有两个彼此分离的入口。在线入口处理可信控制面投
 python -m unittest -v test_policy_llm.py
 ```
 
-测试覆盖直接授权与目标派生语义、唯一在线决策空间、父域隔离、混合批次、多个精确扩权、KEEP 不改策略、批次完整性与顺序、离线例外引用约束，以及 stale/broad/cross-task candidate 拒绝。
+测试覆盖直接授权与目标派生语义、单事件输入输出、授权溯源与 `SECRET` 数据来源分离、父域隔离、KEEP 不改策略、精确扩权、离线例外引用约束，以及 stale/broad/cross-task candidate 拒绝。旧批量合同测试继续用于冻结资产回归。

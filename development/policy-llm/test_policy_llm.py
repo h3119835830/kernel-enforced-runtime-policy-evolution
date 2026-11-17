@@ -111,6 +111,35 @@ def candidate(decisions=("EXPAND", "KEEP")):
     }
 
 
+def event_input():
+    value = projected_input()
+    value["schema"] = "TaskRuntimeOnlinePolicyEventInput"
+    value["trigger"] = "runtime_block_event"
+    value["blocked_operation"] = value.pop("blocked_operations")[0]
+    value["data_flow_context"] = {
+        "labels": ["SECRET"],
+        "source_refs": ["source-dotenv"],
+        "source_rule_refs": ["source-rule-dotenv"],
+        "sink_class": "connect",
+        "flow_ref": "flow-1",
+    }
+    for ref in ("source-dotenv", "source-rule-dotenv", "flow-1"):
+        value["evidence_refs"].append(ref)
+    return value
+
+
+def event_candidate(decision="EXPAND"):
+    batch = candidate((decision,))
+    return {
+        "schema": "TaskRuntimeOnlinePolicyEventResult",
+        "authority": batch["authority"],
+        "task_binding": batch["task_binding"],
+        "authorization_basis_refs": batch["authorization_basis_refs"],
+        "evidence_refs": batch["evidence_refs"],
+        "decision": batch["decisions"][0],
+    }
+
+
 def reduction_input():
     value = projected_input()
     return {
@@ -151,6 +180,27 @@ class FakeProvider:
 
 
 class PolicyLlmTest(unittest.TestCase):
+    def test_active_event_contract_is_singular_and_keeps_data_provenance_separate(self):
+        value = event_input()
+        provider = FakeProvider(event_candidate())
+        result, metadata = policy_llm.decide_event(provider, value)
+        self.assertIn("blocked_operation", provider.payload)
+        self.assertNotIn("blocked_operations", provider.payload)
+        self.assertNotIn("batch", provider.instructions)
+        self.assertEqual(provider.payload["data_flow_context"]["labels"], ["SECRET"])
+        self.assertEqual(result["decision"]["decision"], "EXPAND")
+        self.assertEqual(metadata["decision"], "EXPAND")
+
+    def test_event_rejects_untrusted_data_flow_reference_and_broad_patch(self):
+        value = event_input()
+        value["data_flow_context"]["flow_ref"] = "not-evidence"
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_event_input(value)
+        broad = event_candidate()
+        broad["decision"]["rule_patch"]["exact_target"] = "/workspace/**"
+        with self.assertRaises(policy_llm.PolicyContractError):
+            policy_llm.validate_event_result(broad, event_input())
+
     def test_instructions_preserve_direct_and_delegated_intent(self):
         self.assertNotIn("不可缺少", policy_llm.INSTRUCTIONS)
         self.assertIn("不附加任务必要性条件", policy_llm.INSTRUCTIONS)

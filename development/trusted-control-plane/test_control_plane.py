@@ -167,6 +167,45 @@ def candidate(projected, decisions=("EXPAND", "KEEP")):
     }
 
 
+def event_fixture(decision="EXPAND"):
+    projected, calls = fixture()
+    blocked = copy.deepcopy(projected["blocked_operations"][0])
+    blocked["block_event"]["data_flow_context"] = {
+        "labels": ["SECRET"],
+        "source_refs": ["source-dotenv"],
+        "source_rule_refs": ["source-catalog:dotenv-exact"],
+        "sink_class": "write",
+        "flow_ref": "kernel-flow-1",
+    }
+    event_input = provenance.build_event_policy_input(
+        projected["task_binding"], [projected["current_user_message"]], calls,
+        blocked, projected["active_child_policy"],
+    )
+    source = event_input["blocked_operation"]
+    block = source["block_event"]
+    matched = source["matched_rule"]
+    patch = None
+    if decision == "EXPAND":
+        patch = {
+            "kind": "EDIT", "rule_uid": matched["rule_uid"],
+            "base_rule_hash": matched["rule_hash"],
+            "exact_operation": block["operation"], "exact_target": block["target"],
+        }
+    event_candidate = {
+        "schema": "TaskRuntimeOnlinePolicyEventResult", "authority": "candidate_only",
+        "task_binding": copy.deepcopy(event_input["task_binding"]),
+        "authorization_basis_refs": ["message-2"],
+        "evidence_refs": ["message-2", block["id"], matched["rule_uid"]],
+        "decision": {
+            "block_event_ref": block["id"], "call_id": calls[0]["id"],
+            "goal_node_id": calls[0]["goal_node_id"], "decision": decision,
+            "intent_basis": "explicit_user" if decision == "EXPAND" else "none",
+            "alignment_evidence_refs": ["message-2"], "rule_patch": patch,
+        },
+    }
+    return event_input, event_candidate, calls[0]
+
+
 def post_task_fixture():
     projected, calls = fixture()
     actplane = ActPlane()
@@ -204,6 +243,35 @@ def post_task_fixture():
 
 
 class ControlPlaneTest(unittest.TestCase):
+    def test_one_event_closes_apply_readback_feedback_and_trace(self):
+        projected, model_candidate, call = event_fixture("EXPAND")
+        actplane = ActPlane()
+        gate = Gate()
+        feedback, trace = control_plane.handle_event(
+            projected, model_candidate, call, actplane, gate, lease_id="lease-event-1",
+        )
+        self.assertEqual(feedback["schema"], "TaskAgentRuntimeEventFeedback")
+        self.assertEqual(feedback["item"]["replay_lease"]["id"], "lease-event-1")
+        self.assertEqual(trace["schema"], "TaskRuntimePolicyEventTrace")
+        self.assertEqual(trace["item"]["decision"], "EXPAND")
+        self.assertEqual(trace["data_flow_context"]["labels"], ["SECRET"])
+        self.assertEqual(len(actplane.applied), 1)
+        self.assertEqual(gate.events, [("replay", "block-1", None)])
+        self.assertEqual(control_plane.verify_event_policy_trace(trace), trace)
+
+    def test_event_keep_changes_no_policy_and_preserves_data_provenance(self):
+        projected, model_candidate, call = event_fixture("KEEP")
+        actplane = ActPlane()
+        feedback, trace = control_plane.handle_event(
+            projected, model_candidate, call, actplane, Gate(),
+        )
+        self.assertEqual(feedback["item"]["decision"], "KEEP")
+        self.assertIsNone(feedback["item"]["replay_lease"])
+        self.assertFalse(trace["policy_changed"])
+        self.assertFalse(actplane.applied)
+        serialized = json.dumps(projected["data_flow_context"])
+        self.assertNotIn("secret_value", serialized)
+
     def test_task_ledger_is_hash_chained_persistent_and_contains_no_raw_text(self):
         projected, calls = fixture()
         with tempfile.TemporaryDirectory() as directory:

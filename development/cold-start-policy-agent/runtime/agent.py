@@ -13,7 +13,7 @@ class ColdStartPolicyAgent:
         self.provider = provider
         self.trace = trace
 
-    def run(self, scenario: dict) -> dict:
+    def run(self, scenario: dict, source_inventory: dict | None = None) -> dict:
         tool = CandidateTool(self.package, scenario)
         self.trace.append("run_started", {"scenario_id": scenario["id"], "provider": self.provider.name})
         listed = False
@@ -62,6 +62,6 @@ class ColdStartPolicyAgent:
             index += 1
         if submitted is None:
             raise ValueError("provider did not submit a parameterization")
-        dsl = materialize(self.package, scenario, submitted)
+        dsl = materialize(self.package, scenario, submitted, source_inventory)
         self.trace.append("run_completed", {"scenario_id": scenario["id"], "submitted_slots": sorted(submitted)})
         return {"submitted": submitted, "dsl": dsl}

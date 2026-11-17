@@ -231,6 +231,12 @@ class ExactRuleAdapter:
             "patch_digests": [json_digest(patch)],
             "policy_hash": snapshot["active"]["policy_digest"],
         }
+
+    def apply_exact_exception(
+        self, binding: dict[str, Any], patch: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Active singular API; apply the current event's exact patch."""
+        return self.apply_exact_exception_bundle(binding, [patch])
     def readback(self, binding: dict[str, Any]) -> dict[str, Any]:
         if binding != self.binding:
             raise ActPlaneRuntimeError("readback binding changed")
@@ -275,6 +281,11 @@ class ExactRuleAdapter:
             "atomic": True,
             "policy_hash": snapshot["active"]["policy_digest"],
         }
+
+    def rollback_exact_exception(
+        self, binding: dict[str, Any], application_receipt: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.rollback_exact_exception_bundle(binding, application_receipt)
 
 
 class AtomicSnapshotRuleAdapter:
@@ -438,6 +449,11 @@ class AtomicSnapshotRuleAdapter:
             "policy_revision": after["active"]["epoch"],
         }
 
+    def apply_exact_exception(
+        self, binding: dict[str, Any], patch: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.apply_exact_exception_bundle(binding, [patch])
+
     def readback(self, binding: dict[str, Any]) -> dict[str, Any]:
         if binding != self.binding:
             raise ActPlaneRuntimeError("readback binding changed")
@@ -516,9 +532,14 @@ class AtomicSnapshotRuleAdapter:
             "policy_revision": restored["active"]["epoch"],
         }
 
+    def rollback_exact_exception(
+        self, binding: dict[str, Any], application_receipt: dict[str, Any]
+    ) -> dict[str, Any]:
+        return self.rollback_exact_exception_bundle(binding, application_receipt)
+
 
 class LiveExecutionGate:
-    """Bind a one-item decision batch to the held denied syscall."""
+    """Bind one event decision to the currently held denied syscall."""
 
     def __init__(self, trace: Any, binding: dict[str, Any]) -> None:
         self.trace = trace
@@ -555,6 +576,12 @@ class LiveExecutionGate:
             "release_effect": release,
             "time_ns": time.time_ns(),
         }
+
+    def prepare_event(self, binding: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
+        return self.prepare_batch(binding, [action])
+
+    def commit_event(self, preparation: dict[str, Any]) -> dict[str, Any]:
+        return self.commit_batch(preparation)
 
 
 class CapturedBatchExecutionGate:
@@ -620,3 +647,20 @@ class CapturedBatchExecutionGate:
             "callback_result": callback_result,
             "time_ns": time.time_ns(),
         }
+
+
+class CapturedEventExecutionGate(CapturedBatchExecutionGate):
+    """Route one already-returned EPERM event without a collection window."""
+
+    def __init__(self, binding: dict[str, Any], captured_block_ref: str,
+                 commit_callback: Callable[[dict[str, Any]], Any] | None = None) -> None:
+        callback = None
+        if commit_callback is not None:
+            callback = lambda actions: commit_callback(dict(actions[0]))
+        super().__init__(binding, [captured_block_ref], callback)
+
+    def prepare_event(self, binding: dict[str, Any], action: dict[str, Any]) -> dict[str, Any]:
+        return self.prepare_batch(binding, [action])
+
+    def commit_event(self, preparation: dict[str, Any]) -> dict[str, Any]:
+        return self.commit_batch(preparation)

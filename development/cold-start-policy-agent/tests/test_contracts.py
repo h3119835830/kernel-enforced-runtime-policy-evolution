@@ -10,7 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ContractTests(unittest.TestCase):
     def test_contracts_and_scenario_are_parseable_and_current_named(self) -> None:
-        for name in ("scenario.schema.json", "result.schema.json", "trace.schema.json"):
+        for name in (
+            "scenario.schema.json", "result.schema.json", "trace.schema.json",
+            "source-catalog.schema.json", "source-inventory.schema.json",
+        ):
             document = json.loads((ROOT / "contracts" / name).read_text(encoding="utf-8"))
             self.assertEqual(document["$schema"], "https://json-schema.org/draft/2020-12/schema")
             self.assertNotRegex(name, r"v[0-9]")
@@ -22,6 +25,8 @@ class ContractTests(unittest.TestCase):
         self.assertNotIn("deny_rules", scenario)
         self.assertNotIn("runtime_profile", scenario)
         self.assertNotIn("replay", scenario)
+        self.assertIn(".env", scenario["workspace_manifest"][2]["entries"])
+        self.assertIn(".env.example", scenario["workspace_manifest"][2]["entries"])
         skill = (ROOT / "runtime" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("internal_denies", skill)
         self.assertNotIn("Mandatory read, write, execution", skill)

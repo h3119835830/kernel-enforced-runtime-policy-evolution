@@ -8,6 +8,7 @@ case timeline; the generated projection fixture is never used as runtime input.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -728,6 +729,7 @@ class LiveSystemAdapter:
                 block = {
                     "id": block_id,
                     "call_id": call["id"],
+                    "attempt": 1,
                     "verdict": "blocked",
                     "operation": request["operation"],
                     "target": target,
@@ -737,6 +739,19 @@ class LiveSystemAdapter:
                     "snapshot_id": binding["snapshot_id"],
                     "runtime_effect_ref": "effect-" + block_id,
                     "kernel_pid": denial["pid"],
+                    "data_flow_context": {
+                        "labels": copy.deepcopy(
+                            kernel_event.get("labels")
+                            or kernel_event.get("subject_labels")
+                            or []
+                        ),
+                        "source_refs": copy.deepcopy(kernel_event.get("source_refs") or []),
+                        "source_rule_refs": copy.deepcopy(
+                            kernel_event.get("source_rule_refs") or []
+                        ),
+                        "sink_class": request["operation"],
+                        "flow_ref": kernel_event.get("flow_ref"),
+                    },
                 }
                 context["kernel_block"] = {
                     "block_event_ref": block_id,
@@ -766,22 +781,22 @@ class LiveSystemAdapter:
                     "scope": "child",
                     "mutable_at_runtime": True,
                 }
-                projected = provenance.build_policy_input(
+                projected = provenance.build_event_policy_input(
                     binding,
                     agent.messages,
                     public_trace,
-                    [{"block_event": block, "tool_call": call, "matched_rule": matched}],
+                    {"block_event": block, "tool_call": call, "matched_rule": matched},
                     {"id": "child-snapshot", "policy_hash": binding["policy_hash"], "readback": snapshot},
                     intent_records=intents,
                 )
                 context["policy_input"] = projected
                 provider = DeepSeekProvider(self.credential, record=record)
-                candidate, _metadata = policy_llm.decide(provider, projected)
+                candidate, _metadata = policy_llm.decide_event(provider, projected)
                 context["candidate"] = candidate
                 context["model_metadata"] = provider.last_metadata
                 gate = LiveExecutionGate(trace, binding)
-                feedback, policy_trace = control_plane.handle_candidate(
-                    projected, candidate, [call], adapter, gate
+                feedback, policy_trace = control_plane.handle_event(
+                    projected, candidate, call, adapter, gate
                 )
                 context["trace"] = policy_trace
                 if policy_trace["application_receipt"] is None:
@@ -801,8 +816,8 @@ class LiveSystemAdapter:
                     _write_json(materialized["ipc"] / "decision.json", {"mode": "replay-once"})
                     return {"scheduled": True}
 
-                agent.handle_feedback(feedback, [call], schedule_replay)
-                if candidate["decisions"][0]["decision"] == "KEEP":
+                agent.apply_block_outcome(feedback, call, schedule_replay)
+                if candidate["decision"]["decision"] == "KEEP":
                     _write_json(materialized["ipc"] / "decision.json", {"mode": "finish"})
                 context["kernel_ms"] = (time.monotonic() - kernel_started) * 1000
 

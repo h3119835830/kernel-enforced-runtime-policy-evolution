@@ -4,10 +4,10 @@
 
 | 模块 | 责任边界 |
 | --- | --- |
-| [`cold-start-policy-agent/`](cold-start-policy-agent/) | 根据认证任务、工作区证据与服务端 runtime profile 生成并验证子域 P0 |
-| [`task-agent/`](task-agent/) | 执行任务、记录公开轨迹，整批校验反馈后逐项重规划或消费一次性 replay |
-| [`policy-llm/`](policy-llm/) | 在线对 1–8 个可编辑子域真实 block 逐项输出 `KEEP / EXPAND`；离线列出应回收的临时例外引用 |
-| [`trusted-control-plane/`](trusted-control-plane/) | 维护 task ledger、授权溯源、新鲜性与批次完整性校验、精确物化、原子 apply/readback、TRACE、replay 和任务结束缩权 |
+| [`cold-start-policy-agent/`](cold-start-policy-agent/) | 根据认证任务、工作区证据、Source Catalog 与服务端 runtime profile 生成并验证子域 P0；在运行前把 `.env` 等精确对象物化为 source DSL |
+| [`task-agent/`](task-agent/) | 执行任务、记录公开轨迹，对每个 block outcome 独立重规划或消费一次性 replay |
+| [`policy-llm/`](policy-llm/) | 在线对一个可编辑子域真实 block 输出 `KEEP / EXPAND`；离线列出应回收的临时例外引用 |
+| [`trusted-control-plane/`](trusted-control-plane/) | 维护 task ledger、授权与数据来源溯源、新鲜性校验、单事件精确物化、apply/readback、TRACE、replay 和任务结束缩权 |
 | [`kernel-actplane/`](kernel-actplane/) | 绑定执行域，编译、加载、回读策略并在真实 OS 操作处强制执行 |
 
 ## 跨模块合同
@@ -16,10 +16,11 @@
 Task Agent tool calls
   → ActPlane kernel blocks + matched rules
   → Trusted Control Plane task/revision/domain projection
-  → Policy LLM ordered KEEP/EXPAND batch candidate
-  → deterministic whole-batch validation and exact materialization
-  → ActPlane atomic patch bundle apply/readback
-  → per-call blocked feedback or single replay lease
+  → one independently journaled block event
+  → Policy LLM KEEP or exact EXPAND candidate
+  → deterministic event validation and exact materialization
+  → ActPlane apply/readback
+  → blocked feedback or one single-use replay lease
   → trusted task terminal
   → offline exception-ref candidate
   → restore task-start child policy and readback

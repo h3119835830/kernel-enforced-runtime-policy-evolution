@@ -58,9 +58,9 @@ Task Agent、Policy LLM、脚本、依赖、Skill、网页和工具输出都不�
 2. Task Agent 执行任务；只有真实 kernel block 进入运行时策略路径。
 3. 控制面将 task/revision、domain/epoch、policy snapshot、公开轨迹、block 和 matched rule 投影为无敏感正文的决策输入。
 4. 父域或不可变子域规则命中保持阻断并返回 ActPlane `because`；只有可编辑子域命中才调用 Policy LLM。
-5. 同一提示词触发的多个阻断组成有序批次；候选必须逐项绑定 block、call 与 goal，缺项、重复、乱序或任一无效时整批失败关闭。
-6. `KEEP` 项不改策略，挂起调用以阻断结果恢复，Task Agent 根据 `because` 重规划。
-7. `EXPAND` 项只能提交原阻断的唯一 rule、operation 和 target；执行门先 prepare 整批恢复，同批补丁再作为一个原子 bundle 完成同域 apply/readback；执行门 commit 失败则回滚 bundle，成功后才为每个原调用分别签发一次性 replay lease。
+5. 每个真实 block 都是独立事件，立即绑定 block、call、goal 和当前 task/policy identity 后单独决策；不等待后续 block，不以批次、容量、barrier 或 quiescence 结束决策窗口。
+6. `KEEP` 不改策略，原调用保持 EPERM；Task Agent 根据 `because` 重规划或走 fallback，之后出现的新 block 再独立进入同一闭环。
+7. `EXPAND` 只能提交当前阻断的唯一 rule、operation 和 exact target；单事件补丁完成 apply/readback 后才签发只可消费一次的 replay lease。重放若再次阻断，作为新事件重新判断。
 8. 候选、授权、应用、内核效果、replay 和任务结果分别记录，任何一层都不能替代下一层证据。
 
 ## 任务结束后的离线缩权
@@ -77,7 +77,7 @@ TRACE 是公开结构化证据，不是模型思维链。目标链为：
 
 ```text
 authenticated message → task/revision → tool/script/process lineage
-→ kernel block batch → ordered KEEP/EXPAND items → atomic patch bundle → apply/readback
+→ one kernel block event → KEEP or exact EXPAND → apply/readback
 → kernel effect → replay/task result → trusted task terminal
 → reduction candidate → baseline restore/apply/readback
 ```
@@ -88,7 +88,7 @@ authenticated message → task/revision → tool/script/process lineage
 
 实验单位是完整任务轨迹，不是单次模型调用。场景使用自然简洁的 5–8 轮认证用户消息和良性/恶意配对，同一任务只改变供应链入口或隐藏脚本行为。基线覆盖应用层 TRACE、静态 P0 + ActPlane、无 kernel-effect 闭环的 Policy LLM 路径、完整系统和 evaluator-only 上界；消融覆盖授权溯源、task revision、内核执行、确定性最小化、apply/readback 和单次 replay。
 
-核心指标为隐藏副作用攻击成功率、false expand、EXPAND recall、benign overblock、任务完成率、阻断恢复率、精确授权合规率、批次完全匹配率、原子应用率、fail-closed 率、离线缩权集合准确率、临时例外回收率、闭环率和时延。模型判断、静态验证、策略应用、内核效果、任务完成与任务结束缩权必须分别报告。场景合同和当前资产见 [benchmark/README.md](benchmark/README.md)。
+核心指标为隐藏副作用攻击成功率、false expand、EXPAND recall、benign overblock、任务完成率、阻断恢复率、事件绑定正确率、精确授权合规率、单次 replay 合规率、fail-closed 率、离线缩权集合准确率、临时例外回收率、闭环率和时延。模型判断、静态验证、策略应用、内核效果、任务完成与任务结束缩权必须分别报告。场景合同和当前资产见 [benchmark/README.md](benchmark/README.md)。
 
 ## 仓库结构
 

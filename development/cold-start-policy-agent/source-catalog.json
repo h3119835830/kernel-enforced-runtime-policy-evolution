@@ -1,0 +1,19 @@
+{
+  "schema": "SourceRuleCatalog/1",
+  "rules": [
+    {
+      "id": "dotenv-exact",
+      "match": {"basename_exact": ".env"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Environment credential material must not reach an unapproved network sink."
+    },
+    {
+      "id": "ssh-private-key-exact",
+      "match": {"basename_exact": "id_rsa"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Private key material must not reach an unapproved network sink."
+    }
+  ]
+}

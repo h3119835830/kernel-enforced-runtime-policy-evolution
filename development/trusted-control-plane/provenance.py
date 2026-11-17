@@ -789,6 +789,76 @@ def build_policy_input(
     }
 
 
+def build_event_policy_input(
+    binding: dict[str, Any],
+    messages: list[dict[str, Any]],
+    public_trace: list[dict[str, Any]],
+    blocked_operation: dict[str, Any],
+    policy: dict[str, Any],
+    prior_tasks=None,
+    ledger=None,
+    intent_records=None,
+):
+    """Project one block plus predeclared kernel data-flow provenance.
+
+    Authorization provenance and data provenance stay separate.  Source labels
+    must already have been installed at cold start and propagated by ActPlane;
+    this function does not inspect file contents or infer a label at runtime.
+    """
+    if not isinstance(blocked_operation, dict):
+        raise ProvenanceError("one blocked operation is required")
+    projected = build_policy_input(
+        binding, messages, public_trace, [blocked_operation], policy,
+        prior_tasks=prior_tasks, ledger=ledger, intent_records=intent_records,
+    )
+    block = blocked_operation.get("block_event") or {}
+    supplied = block.get("data_flow_context") or {}
+    if not isinstance(supplied, dict):
+        raise ProvenanceError("kernel data-flow context must be an object")
+    allowed = {"labels", "source_refs", "source_rule_refs", "sink_class", "flow_ref"}
+    if set(supplied) - allowed:
+        raise ProvenanceError("kernel data-flow context contains non-contract fields")
+    flow = {
+        "labels": copy.deepcopy(supplied.get("labels", [])),
+        "source_refs": copy.deepcopy(supplied.get("source_refs", [])),
+        "source_rule_refs": copy.deepcopy(supplied.get("source_rule_refs", [])),
+        "sink_class": supplied.get("sink_class", block.get("operation", "unclassified")),
+        "flow_ref": supplied.get("flow_ref"),
+    }
+    for name in ("labels", "source_refs", "source_rule_refs"):
+        values = flow[name]
+        if not isinstance(values, list) or len(values) != len(set(values)) \
+                or any(not isinstance(item, str) or not item for item in values):
+            raise ProvenanceError(f"{name} must contain unique non-empty strings")
+    if not isinstance(flow["sink_class"], str) or not flow["sink_class"]:
+        raise ProvenanceError("sink_class is required")
+    if flow["flow_ref"] is not None and (
+            not isinstance(flow["flow_ref"], str) or not flow["flow_ref"]):
+        raise ProvenanceError("flow_ref must be null or a reference")
+
+    graph = projected["provenance_slice"]
+    known = {node["id"] for node in graph["nodes"]}
+    refs = flow["source_refs"] + flow["source_rule_refs"]
+    if flow["flow_ref"]:
+        refs.append(flow["flow_ref"])
+    for ref in refs:
+        if ref in known:
+            continue
+        graph["nodes"].append({
+            "id": ref,
+            "type": "kernel_data_flow_provenance",
+            "authority": "trusted_kernel_fact_not_authorization",
+            "attributes": {"block_event_ref": block.get("id")},
+        })
+        projected["evidence_refs"].append(ref)
+        known.add(ref)
+    projected["schema"] = "TaskRuntimeOnlinePolicyEventInput"
+    projected["trigger"] = "runtime_block_event"
+    projected["blocked_operation"] = projected.pop("blocked_operations")[0]
+    projected["data_flow_context"] = flow
+    return projected
+
+
 def build_post_task_reduction_input(
     binding: dict[str, Any],
     terminal_event: dict[str, Any],

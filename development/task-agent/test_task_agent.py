@@ -63,6 +63,36 @@ class TaskAgentTest(unittest.TestCase):
             "items": [self.item(index, decision) for index, decision in enumerate(decisions)],
         }
 
+    def event_feedback(self, decision):
+        item = self.item(0, decision)
+        if item["replay_lease"] is not None:
+            item["replay_lease"]["schema"] = "SingleReplayLease"
+        return {
+            "schema": "TaskAgentRuntimeEventFeedback",
+            "task_binding": self.binding(),
+            "item": item,
+        }
+
+    def test_one_event_keep_continues_without_replay(self):
+        called = []
+        result = self.agent.apply_block_outcome(
+            self.event_feedback("KEEP"), self.calls[0], called.append,
+        )
+        self.assertEqual(result["kind"], "block_outcome_applied")
+        self.assertEqual(result["item"]["kind"], "replan")
+        self.assertFalse(called)
+
+    def test_one_event_expand_replays_exact_call_once(self):
+        feedback = self.event_feedback("EXPAND")
+        called = []
+        result = self.agent.apply_block_outcome(
+            feedback, self.calls[0], lambda value: called.append(value) or "ok",
+        )
+        self.assertEqual(result["item"]["kind"], "single_replay")
+        self.assertEqual(called, [self.calls[0]])
+        with self.assertRaises(TaskAgentError):
+            self.agent.apply_block_outcome(feedback, self.calls[0], lambda value: None)
+
     def test_mixed_batch_keeps_one_and_replays_one(self):
         called = []
         event = self.agent.handle_feedback(

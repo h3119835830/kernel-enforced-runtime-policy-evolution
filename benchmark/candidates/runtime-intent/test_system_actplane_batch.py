@@ -13,6 +13,7 @@ from system_actplane import (
     ActPlaneRuntimeError,
     AtomicSnapshotRuleAdapter,
     CapturedBatchExecutionGate,
+    CapturedEventExecutionGate,
     policy_with_exact_exception_bundle,
 )
 
@@ -31,6 +32,21 @@ rule second:
 
 
 class BatchActPlaneTest(unittest.TestCase):
+    def test_active_captured_event_gate_routes_one_block_once(self):
+        committed = []
+        binding = {"task_id": "t", "snapshot_id": 1}
+        gate = CapturedEventExecutionGate(
+            binding, "b1", commit_callback=lambda action: committed.append(action),
+        )
+        prepared = gate.prepare_event(
+            binding, {"block_event_ref": "b1", "mode": "replay", "because": None},
+        )
+        receipt = gate.commit_event(prepared)
+        self.assertEqual(receipt["routes"], ["replay"])
+        self.assertEqual(committed[0]["block_event_ref"], "b1")
+        with self.assertRaises(ActPlaneRuntimeError):
+            gate.commit_event(prepared)
+
     def test_multi_rule_bundle_materializes_one_complete_policy(self):
         patched = policy_with_exact_exception_bundle(POLICY, [
             {

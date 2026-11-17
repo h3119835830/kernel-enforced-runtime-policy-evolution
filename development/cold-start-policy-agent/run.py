@@ -17,6 +17,10 @@ from policy_package.loader import PACKAGE_PATH, load_package
 from provider.replay import ReplayProvider
 from runtime.agent import ColdStartPolicyAgent
 from runtime.trace import TraceWriter
+from source_catalog import discover_sources, validate_catalog
+
+
+SOURCE_CATALOG_PATH = ROOT / "source-catalog.json"
 
 
 def _sha256(data: bytes) -> str:
@@ -84,9 +88,23 @@ def main() -> int:
     package_bytes = PACKAGE_PATH.read_bytes()
     package = load_package()
     _validate_scenario(scenario, package)
+    catalog_bytes = SOURCE_CATALOG_PATH.read_bytes()
+    catalog = validate_catalog(json.loads(catalog_bytes))
+    source_inventory = discover_sources(scenario, catalog, _sha256(catalog_bytes))
+    inventory_bytes = (json.dumps(source_inventory, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     args.output.mkdir(parents=True, exist_ok=True)
     trace_path = args.output / "trace.jsonl"
+    trace = TraceWriter(trace_path)
+    trace.append("source_inventory_built", {
+        "scenario_id": scenario["id"],
+        "catalog_sha256": source_inventory["catalog_sha256"],
+        "sources": [
+            {"id": item["id"], "path": item["path"], "labels": item["labels"]}
+            for item in source_inventory["sources"]
+        ],
+        "contents_persisted": False,
+    })
     if args.provider == "replay":
         if args.api_key_stdin:
             raise ValueError("--api-key-stdin is only valid with --provider deepseek")
@@ -100,12 +118,13 @@ def main() -> int:
         from provider.deepseek import DeepSeekProvider
 
         provider = DeepSeekProvider(getpass.getpass("DeepSeek API key: "), model=args.model, base_url=args.base_url)
-    agent = ColdStartPolicyAgent(package, provider, TraceWriter(trace_path))
-    generated = agent.run(scenario)
+    agent = ColdStartPolicyAgent(package, provider, trace)
+    generated = agent.run(scenario, source_inventory)
     dsl = generated["dsl"]
     dsl_bytes = dsl.encode("utf-8")
     (args.output / "policy.dsl").write_bytes(dsl_bytes)
     (args.output / "actplane.yaml").write_text(_policy_yaml(dsl), encoding="utf-8")
+    (args.output / "source-inventory.json").write_bytes(inventory_bytes)
 
     result = {
         "schema": "coldstart.generation-result",
@@ -116,6 +135,8 @@ def main() -> int:
         "hashes": {
             "scenario_sha256": _sha256(scenario_bytes),
             "package_sha256": _sha256(package_bytes),
+            "source_catalog_sha256": _sha256(catalog_bytes),
+            "source_inventory_sha256": _sha256(inventory_bytes),
             "skill_sha256": _sha256(SKILL_PATH.read_bytes()),
             "dsl_sha256": _sha256(dsl_bytes),
         },
@@ -124,6 +145,7 @@ def main() -> int:
             "dsl": "policy.dsl",
             "actplane_policy": "actplane.yaml",
             "public_trace": "trace.jsonl",
+            "source_inventory": "source-inventory.json",
         },
         "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts.",
     }

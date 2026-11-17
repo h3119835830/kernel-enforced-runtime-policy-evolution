@@ -429,6 +429,131 @@ def handle_candidate(projected_input, candidate, original_calls, actplane, gate,
     return _feedback(binding, feedback_items), verify_policy_trace(trace)
 
 
+def verify_event_policy_trace(trace):
+    """Verify one event trace and its exact apply/readback evidence."""
+    if not isinstance(trace, dict) or trace.get("schema") != "TaskRuntimePolicyEventTrace":
+        raise ControlPlaneError("runtime event trace schema is invalid")
+    payload = copy.deepcopy(trace)
+    ident = payload.pop("id", None)
+    integrity = payload.pop("integrity", None)
+    if not isinstance(integrity, dict):
+        raise ControlPlaneError("runtime event trace integrity metadata is missing")
+    trace_sha256 = digest(payload)
+    authorization = payload.get("authorization_context") or {}
+    if (ident != "policy-event-trace-" + trace_sha256[:24]
+            or integrity.get("trace_sha256") != trace_sha256
+            or integrity.get("task_ledger_head_hash") != authorization.get("task_ledger_head_hash")
+            or integrity.get("candidate_sha256") != authorization.get("candidate_sha256")):
+        raise ControlPlaneError("runtime event trace identity does not close")
+    item = payload.get("item") or {}
+    patch_digests = ([digest(item.get("rule_patch"))]
+                     if item.get("decision") == "EXPAND"
+                     and item.get("policy_changed") is True else [])
+    state = payload.get("policy_state_evidence") or {}
+    if (state.get("runtime_patch_digests") != patch_digests
+            or state.get("runtime_patch_bundle_sha256") != digest(patch_digests)
+            or state.get("snapshot_hash_covers_runtime_patches") is not False
+            or payload.get("policy_changed") is not bool(patch_digests)):
+        raise ControlPlaneError("runtime event patch evidence does not close")
+    receipt = payload.get("application_receipt")
+    readback = payload.get("readback")
+    binding = payload.get("task_binding") or {}
+    if patch_digests:
+        expected_ref = "application-" + digest({
+            "task_binding": binding, "patch_digests": patch_digests,
+            "receipt": receipt,
+        })[:24]
+        if (payload.get("application_receipt_ref") != expected_ref
+                or not isinstance(receipt, dict) or receipt.get("state") != "applied"
+                or receipt.get("atomic") is not True
+                or receipt.get("patch_digests") != patch_digests
+                or not isinstance(readback, dict)
+                or readback.get("patch_digests") != patch_digests
+                or readback.get("policy_hash") != receipt.get("policy_hash")
+                or state.get("snapshot_policy_hash_before") != binding.get("policy_hash")
+                or state.get("snapshot_policy_hash_after") != receipt.get("policy_hash")):
+            raise ControlPlaneError("runtime event application evidence does not close")
+    elif any(value is not None for value in (
+            receipt, payload.get("application_receipt_ref"), readback)):
+        raise ControlPlaneError("unchanged event trace includes an application receipt")
+    return copy.deepcopy(trace)
+
+
+def handle_event(projected_input, candidate, original_call, actplane, gate,
+                 lease_id=None):
+    """Validate and apply one block event immediately.
+
+    Stable batch internals are reused only as a one-item transaction while the
+    externally active contract, feedback, and trace are singular.  There is no
+    collection window or dependency on a later block.
+    """
+    if projected_input.get("schema") != "TaskRuntimeOnlinePolicyEventInput" \
+            or projected_input.get("trigger") != "runtime_block_event":
+        raise ControlPlaneError("one runtime block event is required")
+    if candidate.get("schema") != "TaskRuntimeOnlinePolicyEventResult":
+        raise ControlPlaneError("one event candidate is required")
+    legacy_input = copy.deepcopy(projected_input)
+    legacy_input["schema"] = "TaskRuntimeOnlinePolicyInput"
+    legacy_input["trigger"] = "runtime_block_batch_hook"
+    legacy_input["blocked_operations"] = [legacy_input.pop("blocked_operation")]
+    legacy_input.pop("data_flow_context", None)
+    legacy_candidate = copy.deepcopy(candidate)
+    legacy_candidate["schema"] = "TaskRuntimeOnlinePolicyResult"
+    legacy_candidate["decisions"] = [legacy_candidate.pop("decision")]
+    block_ref = legacy_candidate["decisions"][0].get("block_event_ref")
+    feedback, batch_trace = handle_candidate(
+        legacy_input, legacy_candidate, [original_call], actplane, gate,
+        lease_ids={block_ref: lease_id} if lease_id else None,
+    )
+    event_feedback = {
+        "schema": "TaskAgentRuntimeEventFeedback",
+        "task_binding": copy.deepcopy(feedback["task_binding"]),
+        "item": copy.deepcopy(feedback["items"][0]),
+    }
+    event_payload = {
+        key: copy.deepcopy(value)
+        for key, value in batch_trace.items()
+        if key not in {"schema", "id", "integrity", "block_event_refs", "items",
+                       "authorization_context"}
+    }
+    ledger_slice = projected_input.get("task_ledger_slice") or {}
+    ledger_head_hash = ledger_slice.get("head_event_hash") or digest(ledger_slice)
+    candidate_sha256 = digest(candidate)
+    event_payload.update({
+        "schema": "TaskRuntimePolicyEventTrace",
+        "block_event_ref": block_ref,
+        "item": copy.deepcopy(batch_trace["items"][0]),
+        "data_flow_context": copy.deepcopy(projected_input.get("data_flow_context")),
+        "authorization_context": {
+            "task_ledger_head_hash": ledger_head_hash,
+            "candidate_sha256": candidate_sha256,
+        },
+    })
+    trace_sha256 = digest(event_payload)
+    event_trace = {
+        **event_payload,
+        "id": "policy-event-trace-" + trace_sha256[:24],
+        "integrity": {
+            "task_ledger_head_hash": ledger_head_hash,
+            "candidate_sha256": candidate_sha256,
+            "trace_sha256": trace_sha256,
+        },
+    }
+    return event_feedback, verify_event_policy_trace(event_trace)
+
+
+def handle_parent_event(projected_input, gate):
+    """Deterministically KEEP one immutable parent-domain block."""
+    legacy = copy.deepcopy(projected_input)
+    legacy["blocked_operations"] = [legacy.pop("blocked_operation")]
+    feedback = handle_parent_block(legacy, gate)
+    return {
+        "schema": "TaskAgentRuntimeEventFeedback",
+        "task_binding": copy.deepcopy(feedback["task_binding"]),
+        "item": copy.deepcopy(feedback["items"][0]),
+    }
+
+
 def validate_post_task_reduction_candidate(projected_input, candidate):
     if projected_input.get("schema") != "TaskPostRunReductionInput":
         raise ControlPlaneError("unexpected post-task reduction input")

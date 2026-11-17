@@ -10,7 +10,12 @@ ROOT = Path(__file__).resolve().parent
 
 
 def main() -> int:
-    for path in [ROOT / "policy_package" / "package.json", ROOT / "scenarios" / "dev-build.json", *sorted((ROOT / "contracts").glob("*.json"))]:
+    for path in [
+        ROOT / "policy_package" / "package.json",
+        ROOT / "source-catalog.json",
+        ROOT / "scenarios" / "dev-build.json",
+        *sorted((ROOT / "contracts").glob("*.json")),
+    ]:
         json.loads(path.read_text(encoding="utf-8"))
     suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern="test_*.py")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
