@@ -205,6 +205,45 @@ episodes. Existing `system-cases/` receipts must not be relabelled as
 compound-case evidence. See `compound-cases/README.md` for the pair invariants,
 remaining live-runner work and evidence boundary.
 
+## Incremental history projection experiment
+
+The active control plane retains the complete append-only TaskLedger and TRACE
+outside the model prompt.  `project_incremental_history` deterministically
+projects only the current block, its directed causal provenance closure, the
+active ledger entry, kernel data-flow references, and a hash-committed machine
+checkpoint for omitted history.  It does not use a free-form LLM summary or a
+last-N event window.  Inputs that save less than five percent are passed through
+unchanged.
+
+`run_history_compression.py` evaluates that projection without changing the
+case, model, temperature, system instruction, oracle, or repetitions.  The
+primary set is the focal block from each of the 24 formal compound episodes:
+full history and incremental history are each evaluated three times, for 144
+requests.  The 96 short formal episodes are contract regressions rather than a
+compression benchmark because their visible TRACE already contains only the
+current call and runtime effect.
+
+The retained DSH run under `acceptance/history-compression-dsh` completed all
+144 transports.  Median input-byte savings were 46.52%, median TRACE length fell
+from 25 to 3, and prompt tokens fell from 814,209 to 470,460.  The run is not an
+eligible accuracy result: 17 responses violated the event-result contract,
+leaving only 21/24 complete majority pairs, and the incremental arm expanded
+2/12 non-permitted focal events.  On the 21 complete pairs, decisions agreed
+21/21; this is diagnostic evidence that no compression-induced flip was
+observed in complete pairs, not a passed non-inferiority claim.
+
+The first scorer incorrectly treated a missing/contract-invalid full-history
+majority as if it were a non-EXPAND decision in paired regression counts.  The
+current scorer excludes incomplete pairs from direction-of-change counts,
+reports complete-pair coverage explicitly, gates that coverage at 99%, and
+persists the raw structured response for future contract-invalid predictions.
+The original DSH score and manifest remain unchanged; `score-corrected.json`
+is a post-hoc rescore of the same locked predictions, and
+`rescore-receipt.json` binds both files and the scorer hash.  The first
+credential-injection infrastructure failure is separately retained under
+`acceptance/history-compression-dsh-transport-failure` and is not mixed into
+model metrics.
+
 ## Commands
 
 Static validation and tests do not call a model or load ActPlane:
@@ -220,6 +259,19 @@ Prepare blind inputs without calling the provider:
 
 ```powershell
 py run_runtime_intent.py --output runs-local\runtime-intent-full --method full --prepare-only
+```
+
+Prepare the paired history projection experiment without calling the provider:
+
+```powershell
+py run_history_compression.py --output runs-local\history-compression --prepare-only
+```
+
+Run the frozen paired history experiment through an executor that supplies the
+DeepSeek credential only to the process environment:
+
+```powershell
+py run_history_compression.py --output runs-local\history-compression --model deepseek-flash --repetitions 3 --workers 4 --timeout 120
 ```
 
 Run a frozen simple baseline:

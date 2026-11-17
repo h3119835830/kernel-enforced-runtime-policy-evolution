@@ -243,6 +243,47 @@ def post_task_fixture():
 
 
 class ControlPlaneTest(unittest.TestCase):
+    def test_incremental_history_passthroughs_short_event(self):
+        projected, _, _ = event_fixture("EXPAND")
+        compact, receipt = provenance.project_incremental_history(projected)
+        self.assertFalse(receipt["applied"])
+        self.assertEqual(compact, projected)
+        self.assertEqual(receipt["input_sha256"], receipt["output_sha256"])
+
+    def test_incremental_history_compacts_irrelevant_trace_and_keeps_causal_refs(self):
+        projected, _, _ = event_fixture("EXPAND")
+        for index in range(40):
+            projected["public_task_trace"].insert(index, {
+                "id": f"historical-call-{index}",
+                "kind": "tool_call",
+                "tool": "files",
+                "operation": "read",
+                "target": f"/workspace/history/{index}.json",
+                "goal_node_id": f"historical-goal-{index}",
+                "runtime_sequence": index + 1,
+            })
+        compact, receipt = provenance.project_incremental_history(projected)
+        self.assertTrue(receipt["applied"])
+        self.assertGreater(receipt["savings_ratio"], 0.05)
+        self.assertIn("history_checkpoint", compact)
+        self.assertEqual(compact["blocked_operation"], projected["blocked_operation"])
+        retained = {item["id"] for item in compact["public_task_trace"]}
+        self.assertIn("call-1", retained)
+        self.assertNotIn("historical-call-0", retained)
+        self.assertTrue({
+            "source-dotenv", "source-catalog:dotenv-exact", "kernel-flow-1",
+        } <= set(compact["evidence_refs"]))
+        self.assertGreaterEqual(
+            compact["history_checkpoint"]["omitted_trace_count"], 40,
+        )
+
+    def test_incremental_history_rejects_invalid_checkpoint_chain(self):
+        projected, _, _ = event_fixture("EXPAND")
+        with self.assertRaisesRegex(provenance.ProvenanceError, "checkpoint hash"):
+            provenance.project_incremental_history(
+                projected, previous_checkpoint_sha256="not-a-digest",
+            )
+
     def test_one_event_closes_apply_readback_feedback_and_trace(self):
         projected, model_candidate, call = event_fixture("EXPAND")
         actplane = ActPlane()

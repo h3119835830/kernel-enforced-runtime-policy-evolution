@@ -781,7 +781,7 @@ class LiveSystemAdapter:
                     "scope": "child",
                     "mutable_at_runtime": True,
                 }
-                projected = provenance.build_event_policy_input(
+                full_projected = provenance.build_event_policy_input(
                     binding,
                     agent.messages,
                     public_trace,
@@ -789,6 +789,10 @@ class LiveSystemAdapter:
                     {"id": "child-snapshot", "policy_hash": binding["policy_hash"], "readback": snapshot},
                     intent_records=intents,
                 )
+                projected, history_projection = provenance.project_incremental_history(
+                    full_projected,
+                )
+                record("history-projection", history_projection)
                 context["policy_input"] = projected
                 provider = DeepSeekProvider(self.credential, record=record)
                 candidate, _metadata = policy_llm.decide_event(provider, projected)

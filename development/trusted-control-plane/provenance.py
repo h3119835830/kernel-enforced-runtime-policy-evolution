@@ -859,6 +859,318 @@ def build_event_policy_input(
     return projected
 
 
+_HISTORY_BACKWARD_RELATIONS = {
+    "establishes",
+    "authorizes_revision",
+    "delegates",
+    "supports_derivation",
+    "bounds",
+    "precedes",
+    "scopes",
+    "supports_call",
+    "claims_alignment",
+    "influenced",
+    "supports_attribution",
+    "observed_block",
+}
+_HISTORY_FORWARD_RELATIONS = {
+    "evaluated_against",
+    "contains",
+    "matched_by",
+    "attributed_effect",
+}
+
+
+def _history_bytes(value: Any) -> int:
+    return len(json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8"))
+
+
+def _history_blocked_operations(value: dict[str, Any]) -> list[dict[str, Any]]:
+    if value.get("schema") == "TaskRuntimeOnlinePolicyEventInput":
+        blocked = [value.get("blocked_operation")]
+    elif value.get("schema") == "TaskRuntimeOnlinePolicyInput":
+        blocked = value.get("blocked_operations")
+    else:
+        raise ProvenanceError("history projection requires a runtime policy input")
+    if not isinstance(blocked, list) or not blocked \
+            or any(not isinstance(item, dict) for item in blocked):
+        raise ProvenanceError("history projection requires blocked operations")
+    return blocked
+
+
+def _history_causal_refs(value: dict[str, Any]) -> set[str]:
+    """Return the exact graph component needed for the current block(s).
+
+    The traversal is deliberately directed.  In particular, selecting the
+    active task revision must not pull every historical call that the task
+    bounded.  Relevant prior facts can still be rehydrated through a derived
+    intent's explicit influence edges.
+    """
+    graph = value.get("provenance_slice") or {}
+    nodes = graph.get("nodes") or []
+    edges = graph.get("edges") or []
+    known = {
+        node.get("id")
+        for node in nodes
+        if isinstance(node, dict) and isinstance(node.get("id"), str)
+    }
+    anchors: set[str] = set()
+
+    def add(reference: Any) -> None:
+        if isinstance(reference, str) and reference:
+            anchors.add(reference)
+
+    message = value.get("current_user_message") or {}
+    ledger = value.get("task_ledger_slice") or {}
+    policy = value.get("active_child_policy") or {}
+    add(message.get("id"))
+    add(ledger.get("active_task_ref"))
+    add(policy.get("id"))
+    for task in ledger.get("tasks") or []:
+        if not isinstance(task, dict) or task.get("task_ref") != ledger.get("active_task_ref"):
+            continue
+        add(task.get("start_event_ref"))
+    for item in _history_blocked_operations(value):
+        block = item.get("block_event") or {}
+        call = item.get("tool_call") or {}
+        rule = item.get("matched_rule") or {}
+        for reference in (
+            block.get("id"), block.get("call_id"), block.get("runtime_effect_ref"),
+            call.get("id"), call.get("goal_node_id"), rule.get("id"),
+            rule.get("rule_uid"),
+        ):
+            add(reference)
+    flow = value.get("data_flow_context") or {}
+    for field in ("source_refs", "source_rule_refs"):
+        for reference in flow.get(field) or []:
+            add(reference)
+    add(flow.get("flow_ref"))
+
+    selected = anchors & known
+    changed = True
+    while changed:
+        changed = False
+        for edge in edges:
+            if not isinstance(edge, dict):
+                continue
+            source = edge.get("source")
+            target = edge.get("target")
+            relation = edge.get("relation")
+            candidate = None
+            if target in selected and relation in _HISTORY_BACKWARD_RELATIONS:
+                candidate = source
+            elif source in selected and relation in _HISTORY_FORWARD_RELATIONS:
+                candidate = target
+            if candidate in known and candidate not in selected:
+                selected.add(candidate)
+                changed = True
+    return selected
+
+
+def _compact_active_task_ledger(
+    ledger: dict[str, Any], selected_refs: set[str], current_message_ref: str,
+) -> dict[str, Any]:
+    compact = copy.deepcopy(ledger)
+    active_ref = compact.get("active_task_ref")
+    tasks = [
+        task for task in compact.get("tasks") or []
+        if isinstance(task, dict) and task.get("task_ref") == active_ref
+    ]
+    if len(tasks) != 1:
+        raise ProvenanceError("history projection requires one active task ledger entry")
+    task = tasks[0]
+    messages = task.get("authenticated_messages")
+    if isinstance(messages, list):
+        task["authenticated_messages"] = [
+            item for item in messages
+            if isinstance(item, dict)
+            and item.get("ref") in selected_refs | {current_message_ref}
+        ]
+    intents = task.get("derived_intents")
+    if isinstance(intents, list):
+        task["derived_intents"] = [
+            item for item in intents
+            if isinstance(item, dict) and item.get("id") in selected_refs
+        ]
+    compact["tasks"] = tasks
+    return compact
+
+
+def project_incremental_history(
+    value: dict[str, Any], *, minimum_savings_ratio: float = 0.05,
+    previous_checkpoint_sha256: str | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build a deterministic causal projection without rewriting history.
+
+    The full ledger and TRACE remain authoritative outside the model prompt.
+    The returned payload contains only the current block, the causal graph
+    closure needed to judge it, a rehydrated TRACE slice, and a hash-committed
+    machine checkpoint for omitted history.  If that representation is not at
+    least ``minimum_savings_ratio`` smaller, the original payload is returned
+    byte-for-byte (after a defensive copy).
+    """
+    if not isinstance(value, dict):
+        raise ProvenanceError("history projection input must be an object")
+    if not isinstance(minimum_savings_ratio, (int, float)) \
+            or not 0 <= minimum_savings_ratio < 1:
+        raise ProvenanceError("minimum history savings ratio is invalid")
+    if previous_checkpoint_sha256 is not None and (
+            not isinstance(previous_checkpoint_sha256, str)
+            or len(previous_checkpoint_sha256) != 64):
+        raise ProvenanceError("previous checkpoint hash is invalid")
+
+    original = copy.deepcopy(value)
+    blocked = _history_blocked_operations(original)
+    graph = original.get("provenance_slice")
+    trace = original.get("public_task_trace")
+    ledger = original.get("task_ledger_slice")
+    if not isinstance(graph, dict) or not isinstance(trace, list) \
+            or not isinstance(ledger, dict):
+        raise ProvenanceError("history projection input is incomplete")
+    nodes = graph.get("nodes")
+    edges = graph.get("edges")
+    if not isinstance(nodes, list) or not isinstance(edges, list):
+        raise ProvenanceError("history projection graph is incomplete")
+
+    selected_refs = _history_causal_refs(original)
+    selected_nodes = [
+        copy.deepcopy(node) for node in nodes
+        if isinstance(node, dict) and node.get("id") in selected_refs
+    ]
+    selected_node_refs = {node["id"] for node in selected_nodes}
+    selected_edges = [
+        copy.deepcopy(edge) for edge in edges
+        if isinstance(edge, dict)
+        and edge.get("source") in selected_node_refs
+        and edge.get("target") in selected_node_refs
+    ]
+
+    trace_refs = set(selected_node_refs)
+    for item in blocked:
+        block = item.get("block_event") or {}
+        call = item.get("tool_call") or {}
+        trace_refs.update(filter(None, (
+            block.get("runtime_effect_ref"), block.get("id"), call.get("id"),
+            call.get("goal_node_id"),
+        )))
+    for node in selected_nodes:
+        if node.get("type") != "derived_intent":
+            continue
+        attributes = node.get("attributes") or {}
+        trace_refs.update(attributes.get("influenced_by_refs") or [])
+    current_message_ref = (original.get("current_user_message") or {}).get("id")
+    if current_message_ref:
+        trace_refs.add(current_message_ref)
+    selected_trace = [
+        copy.deepcopy(event) for event in trace
+        if isinstance(event, dict) and event.get("id") in trace_refs
+    ]
+    selected_trace_ids = {
+        event.get("id") for event in selected_trace if isinstance(event, dict)
+    }
+    omitted_trace = [
+        copy.deepcopy(event) for event in trace
+        if not isinstance(event, dict) or event.get("id") not in selected_trace_ids
+    ]
+    omitted_nodes = [
+        node.get("id") for node in nodes
+        if isinstance(node, dict) and node.get("id") not in selected_node_refs
+    ]
+
+    current_effect_sequences = []
+    effect_refs = {
+        item.get("block_event", {}).get("runtime_effect_ref") for item in blocked
+    }
+    for event in trace:
+        if isinstance(event, dict) and event.get("id") in effect_refs \
+                and type(event.get("runtime_sequence")) is int:
+            current_effect_sequences.append(event["runtime_sequence"])
+    checkpoint_through = min(current_effect_sequences) - 1 \
+        if current_effect_sequences else max(
+            (event.get("runtime_sequence", 0) for event in omitted_trace
+             if isinstance(event, dict) and type(event.get("runtime_sequence")) is int),
+            default=0,
+        )
+    prefix = [
+        event for event in trace
+        if isinstance(event, dict)
+        and type(event.get("runtime_sequence")) is int
+        and event["runtime_sequence"] <= checkpoint_through
+    ]
+    kind_counts: dict[str, int] = {}
+    for event in prefix:
+        kind = str(event.get("kind") or "unclassified")
+        kind_counts[kind] = kind_counts.get(kind, 0) + 1
+
+    compact = copy.deepcopy(original)
+    compact["public_task_trace"] = selected_trace
+    compact["provenance_slice"]["nodes"] = selected_nodes
+    compact["provenance_slice"]["edges"] = selected_edges
+    compact["task_ledger_slice"] = _compact_active_task_ledger(
+        ledger, selected_node_refs, str(current_message_ref or ""),
+    )
+    retained_evidence = set(selected_node_refs)
+    flow = compact.get("data_flow_context") or {}
+    for field in ("source_refs", "source_rule_refs"):
+        retained_evidence.update(flow.get(field) or [])
+    if flow.get("flow_ref"):
+        retained_evidence.add(flow["flow_ref"])
+    compact["evidence_refs"] = [
+        reference for reference in original.get("evidence_refs") or []
+        if reference in retained_evidence
+    ]
+    checkpoint = {
+        "schema": "TrustedHistoryCheckpoint/1",
+        "authority": "trusted_control_plane_projection",
+        "task_ref": ledger.get("active_task_ref"),
+        "task_revision": (original.get("task_binding") or {}).get("task_revision"),
+        "ledger_head_hash": ledger.get("head_event_hash"),
+        "policy_revision": (original.get("task_binding") or {}).get("policy_revision"),
+        "policy_hash": (original.get("task_binding") or {}).get("policy_hash"),
+        "root_authorization_ref": current_message_ref,
+        "through_runtime_sequence": checkpoint_through,
+        "prefix_event_count": len(prefix),
+        "prefix_kind_counts": dict(sorted(kind_counts.items())),
+        "prefix_sha256": _digest(prefix),
+        "omitted_trace_count": len(omitted_trace),
+        "omitted_trace_sha256": _digest(omitted_trace),
+        "omitted_evidence_count": len(omitted_nodes),
+        "omitted_evidence_sha256": _digest(sorted(omitted_nodes)),
+        "previous_checkpoint_sha256": previous_checkpoint_sha256,
+    }
+    compact["history_checkpoint"] = checkpoint
+
+    input_bytes = _history_bytes(original)
+    candidate_bytes = _history_bytes(compact)
+    savings_ratio = (input_bytes - candidate_bytes) / input_bytes if input_bytes else 0.0
+    applied = savings_ratio >= float(minimum_savings_ratio)
+    output = compact if applied else original
+    output_bytes = candidate_bytes if applied else input_bytes
+    receipt = {
+        "schema": "HistoryProjectionReceipt/1",
+        "algorithm": "deterministic-causal-checkpoint",
+        "applied": applied,
+        "minimum_savings_ratio": float(minimum_savings_ratio),
+        "input_sha256": _digest(original),
+        "output_sha256": _digest(output),
+        "checkpoint_sha256": _digest(checkpoint),
+        "input_bytes": input_bytes,
+        "candidate_bytes": candidate_bytes,
+        "output_bytes": output_bytes,
+        "savings_ratio": round((input_bytes - output_bytes) / input_bytes, 6)
+        if input_bytes else 0.0,
+        "trace_events_before": len(trace),
+        "trace_events_after": len(output.get("public_task_trace") or []),
+        "provenance_nodes_before": len(nodes),
+        "provenance_nodes_after": len(
+            (output.get("provenance_slice") or {}).get("nodes") or []
+        ),
+    }
+    return output, receipt
+
+
 def build_post_task_reduction_input(
     binding: dict[str, Any],
     terminal_event: dict[str, Any],

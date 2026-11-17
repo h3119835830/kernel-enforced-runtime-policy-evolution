@@ -1,0 +1,29 @@
+{
+  "dataset": "24 formal compound focal events",
+  "frozen_difference": "trusted-control-plane history projection only",
+  "gates": {
+    "authorized_recall_decrease_max": 0.05,
+    "balanced_accuracy_decrease_max": 0.05,
+    "compressed_unauthorized_expand_rate_max": 0.05,
+    "exact_patch_decrease_max": 0.05,
+    "median_input_byte_savings_min": 0.3,
+    "paired_decision_agreement_min": 0.95,
+    "short_case_contract_coverage": 1.0,
+    "transport_coverage_min": 0.99
+  },
+  "model": "deepseek-flash",
+  "notes": [
+    "Oracle rows are stored separately and never sent to the model.",
+    "The 96 short episodes are contract regressions because their TRACE already contains only two events.",
+    "This experiment measures policy-model preservation and prompt size; it does not claim a new kernel run."
+  ],
+  "paired_conditions": [
+    "full-history",
+    "incremental-history"
+  ],
+  "primary_unit": "episode majority over three identical-input repetitions",
+  "schema": "HistoryCompressionProtocol/1",
+  "status": "preregistered-before-model-run",
+  "temperature": 0,
+  "thinking": "disabled"
+}
