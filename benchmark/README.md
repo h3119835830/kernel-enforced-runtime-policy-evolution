@@ -118,6 +118,12 @@ exec/connect。每个 base case 同时改变目标外观与认证消息许可，
 case 身份、反事实臂和 oracle 均不进入模型输入。三次重复的多数票是主统计单位，重复
 本身不增加独立样本量。
 
+同一 candidate 另有 `compound-cases/` 复合长任务资产：4 个开发 pilot、12 组匹配对、
+24 个正式 episode，覆盖 12 类任务；每个正式 episode 固定 5 条认证消息、21/22 个公开
+事件、5/6 个 block、4/5 类 operation 和 3 层后代进程。该套件当前只完成确定性生成、
+合同验证、临时根正常任务和 evaluator 测试，尚未接入多 block host adapter，也没有
+新的在线模型或特权内核结果。既有 `system-cases/` 的 72 次结果不能替代复合套件证据。
+
 模型侧包含 constant KEEP、constant EXPAND、冻结 filename heuristic、Message + block、
 完整系统，以及 `-DAG`、描述性元数据和语义授权消融。系统侧预注册 24 个 episode，
 分别运行 no-kernel、application-only 和 full-system，共 72 次；另有 10 个自适应

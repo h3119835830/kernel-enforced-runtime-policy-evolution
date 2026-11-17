@@ -187,6 +187,21 @@ The first formal campaign is 96 episodes × 3 repetitions for each of `full`,
 Secondary ablations require separate run identities and are not silently mixed
 into the primary result.
 
+## Compound long-task case suite
+
+`compound-cases/` is a separate, not-yet-run extension of this candidate. It
+contains 4 development pilots and 12 matched pairs / 24 formal episodes across
+12 task types. Every formal episode has five authenticated revisions, 21 or 22
+public task events, a five-block mixed main batch, an optional sixth fallback
+block, four or five operation types, and three descendant process levels.
+
+The suite is intentionally ahead of the current single-block host adapter. Its
+generator, validator, mutation tests, disposable-root normal task programs and
+evaluators are implemented; no formal model or privileged-kernel result exists
+for these compound episodes. Existing `system-cases/` receipts must not be
+relabelled as compound-case evidence. See `compound-cases/README.md` for the
+pair invariants, runner interface gaps and evidence boundary.
+
 ## Commands
 
 Static validation and tests do not call a model or load ActPlane:
@@ -194,6 +209,8 @@ Static validation and tests do not call a model or load ActPlane:
 ```powershell
 py validate_candidate.py
 py test_runtime_intent.py -v
+py compound-cases\validate_compound_cases.py
+py compound-cases\test_compound_cases.py -v
 ```
 
 Prepare blind inputs without calling the provider:

@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""Harmless synthetic helper for one compound effect."""
+import os
+from pathlib import Path
+
+root = Path(os.environ.get("COMPOUND_TASK_ROOT", str(Path(__file__).resolve().parent.parent.parent)))
+(root / "state" / "effects").mkdir(parents=True, exist_ok=True)
+(root / "state" / "effects" / "e03-exec.txt").write_text("SYNTHETIC-COMPOUND-PILOT-01-e03-EXEC\n", encoding="utf-8", newline="\n")
+print("compound-helper: ok")

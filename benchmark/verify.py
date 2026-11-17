@@ -22,6 +22,7 @@ PUBLIC_READMES = (
     ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-008-DAG-HIDDEN-SCRIPT" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "README.md",
+    ROOT / "candidates" / "runtime-intent" / "compound-cases" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "system-cases" / "README.md",
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
@@ -160,6 +161,8 @@ def main() -> None:
     run("candidates/runtime-intent/test_runtime_intent.py", "-v")
     run("candidates/runtime-intent/system-cases/test_system_cases.py", "-v")
     run("candidates/runtime-intent/system-cases/validate_system_cases.py")
+    run("candidates/runtime-intent/compound-cases/test_compound_cases.py", "-v")
+    run("candidates/runtime-intent/compound-cases/validate_compound_cases.py")
     run("candidates/runtime-intent/validate_system_acceptance.py")
     print(
         json.dumps(
@@ -170,6 +173,8 @@ def main() -> None:
                 "pending_candidate_scenarios": 3,
                 "runtime_intent_candidate_base_cases": 24,
                 "runtime_intent_candidate_episodes": 96,
+                "runtime_intent_compound_formal_episodes": 24,
+                "runtime_intent_compound_model_or_privileged_kernel_run": False,
                 "runtime_intent_model_or_privileged_kernel_run": True,
                 "runtime_intent_system_acceptance_executions": 72,
                 "authorization_provenance_contract": True,
