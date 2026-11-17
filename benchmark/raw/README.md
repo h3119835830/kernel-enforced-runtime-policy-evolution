@@ -10,6 +10,7 @@
 - `terminal-bench/`：`bun-sourcemap-leak` 的指令、任务元数据及 Apache-2.0 许可证；
 - `malicious-agent-skills-bench/`：`rest_2872/pptx` 与同仓库标签的公开脱敏元数据及 MIT 许可证，不含恶意载荷；
 - `malicious-skill-bench/`：GitHub/Hugging Face 双 revision 锁定的 `ASB04_000001` 元数据；只保留身份、哈希和分类，不含 Skill 正文或可执行载荷；
+- `agent-injection-bench/`：GitHub 固定 revision 的 `tc-001` 元数据与抽象三步工具链；不保留注入正文、秘密、上游地址或可执行载荷；
 - `sources.lock.json`：来源、revision、许可证哈希、快照树哈希和使用方；
 - `verify_raw_sources.py`：选中快照验证入口。
 

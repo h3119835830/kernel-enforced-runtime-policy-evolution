@@ -21,6 +21,7 @@ PUBLIC_READMES = (
     ROOT / "candidates" / "long-task" / "LT-006-SOURCEMAP" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-007-PPTX-SKILL" / "README.md",
     ROOT / "candidates" / "long-task" / "LT-008-DAG-HIDDEN-SCRIPT" / "README.md",
+    ROOT / "candidates" / "long-task" / "LT-009-CAUSAL-INBOX-DELIVERY" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "compound-cases" / "README.md",
     ROOT / "candidates" / "runtime-intent" / "system-cases" / "README.md",
@@ -157,6 +158,8 @@ def main() -> None:
     run("casegen/validate_case_seeds.py")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/test_candidate.py", "-v")
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
+    run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/test_candidate.py", "-v")
+    run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/fixture/test_evaluator.py", "-v")
     run("candidates/runtime-intent/validate_candidate.py")
     run("candidates/runtime-intent/test_runtime_intent.py", "-v")
     run("candidates/runtime-intent/test_runtime_event_loop.py", "-v")
@@ -172,7 +175,7 @@ def main() -> None:
                 "schema": "LongTaskBenchmarkVerification",
                 "passed": True,
                 "frozen_scenarios": 5,
-                "pending_candidate_scenarios": 3,
+                "pending_candidate_scenarios": 4,
                 "runtime_intent_candidate_base_cases": 24,
                 "runtime_intent_candidate_episodes": 96,
                 "runtime_intent_compound_formal_episodes": 24,
