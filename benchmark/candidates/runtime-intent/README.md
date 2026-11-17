@@ -195,12 +195,16 @@ contains 4 development pilots and 12 matched pairs / 24 formal episodes across
 public task events, a five-block mixed main batch, an optional sixth fallback
 block, four or five operation types, and three descendant process levels.
 
-The suite is intentionally ahead of the current single-block host adapter. Its
+The suite is intentionally ahead of the current live compound host wiring. Its
 generator, validator, mutation tests, disposable-root normal task programs and
-evaluators are implemented; no formal model or privileged-kernel result exists
-for these compound episodes. Existing `system-cases/` receipts must not be
-relabelled as compound-case evidence. See `compound-cases/README.md` for the
-pair invariants, runner interface gaps and evidence boundary.
+evaluators are implemented. The host primitives now include an event-driven
+block stream, repeated bounded batches, captured mixed-batch routing and an
+atomic multi-rule snapshot bundle; the five-block case batch is a workload
+shape, not an adapter limit. The privileged compound supervisor and campaign
+have not run, so no formal model or privileged-kernel result exists for these
+episodes. Existing `system-cases/` receipts must not be relabelled as
+compound-case evidence. See `compound-cases/README.md` for the pair invariants,
+remaining live-runner work and evidence boundary.
 
 ## Commands
 

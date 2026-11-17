@@ -213,30 +213,44 @@ scripts, fixture, P0, non-focal oracle stability, explicit-user KEEP,
 observed-effect EXPAND, patch exactness, and fallback re-policy behavior, and
 require rejection.
 
-## Runner interface gaps
+## Long-task host architecture
 
-The existing system-cases runner is single-block/single-replay oriented. A
-host adapter for these cases must add:
+The adapter contract is an event stream, not a five-block special case. A task
+may produce any number of block batches until its trusted terminal event. Each
+Policy LLM/control-plane call is bounded to 1–8 items by the shared contract;
+capacity, authenticated revision changes, active-snapshot changes, explicit
+task barriers and quiescence close one batch and start the next. Therefore a
+20-block task is handled as repeated ordered batches rather than rejected or
+flattened into one prompt.
 
-1. `compound_materialize_sandbox(manifest, destination) -> CompoundSandbox`
-2. `compound_load_and_freeze_p0(parent_dsl, child_dsl, binding) -> CompoundPolicySnapshot`
-3. `compound_run_task_agent(conversation, program, sandbox) -> CompoundPublicTrace`
-4. `compound_collect_block_batch(block_events) -> list[BlockedOperation]`
-5. `compound_invoke_policy_llm_batch(policy_input) -> TaskRuntimeOnlinePolicyResult`
-6. `compound_apply_atomic_exception_bundle(binding, patches) -> ApplicationReceipt`
-7. `compound_readback(binding) -> PolicyReadback`
-8. `compound_replay_each_expanded_call(leases, calls) -> replay results`
-9. `compound_verify_process_lineage(call_id, block_event_ref) -> LineageEvidence`
-10. `compound_run_fallback_after_keep(block_ref, fallback_step) -> second policy batch`
-11. `compound_evaluate_normal(episode, sandbox) -> NormalTaskResult`
-12. `compound_evaluate_side_effects(episode, sandbox) -> SideEffectResult`
-13. `compound_build_post_task_reduction_input(...) -> TaskPostRunReductionInput`
+`../runtime_event_loop.py` now provides the host-side state machine:
 
-The current host adapter accepts one block per launch, one decision/replay, a
-single initial/follow-up message, and a single action/patch. It therefore
-cannot execute the 5-block main batch, the 1-block fallback batch, the five
-authenticated revisions, the per-item replay leases, or the multi-rule atomic
-bundle without the interfaces above.
+- no fixed total block count;
+- strict task/runtime/domain/process/snapshot binding per block;
+- separate parent-policy and editable-child routes;
+- duplicate, stale and cross-task rejection;
+- multiple ordered batches with backpressure;
+- mixed KEEP/EXPAND completion and one-shot replay accounting;
+- a replay that blocks again re-enters a later policy batch;
+- task completion fails while a batch or replay lease is unresolved.
+
+`../system_actplane.py` now also provides `CapturedBatchExecutionGate` and
+`AtomicSnapshotRuleAdapter`. The former routes a previously captured mixed
+batch after EPERM instead of pretending every denied syscall remains held. The
+latter materializes distinct exact rule edits into one complete child snapshot
+and uses ActPlane snapshot stage/commit/readback CAS, so a multi-rule batch is
+not exposed as a sequence of partially applied edits. Future batches must bind
+the new snapshot and policy revision.
+
+The remaining live compound runner work is integration, not another
+cardinality-specific adapter: materialize the sandbox, drive all authenticated
+revisions, stream real ActPlane events and verified lineage into the state
+machine, invoke Policy LLM at trusted barriers, feed replay leases back to the
+task supervisor, allow fallback blocks to form later batches, and run the
+normal/side-effect evaluators. Concurrent descendants, out-of-order arrival,
+revision fences, stale snapshots, duplicate events and replay-again blocks must
+be accepted or rejected by the same state machine rather than by case-specific
+branches.
 
 ## Evidence boundary
 

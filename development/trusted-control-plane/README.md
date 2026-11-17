@@ -4,7 +4,7 @@
 
 ## 在线路径
 
-1. kernel rule 命中后，执行门分别挂起原调用，并把同一提示词触发的 1–8 个阻断组成有序批次；
+1. kernel rule 命中后，原调用先得到真实 EPERM；可信宿主按 task/runtime/domain/process/snapshot 绑定记录 block。事件流不限制任务总 block 数，只把每次 Policy LLM/控制面调用切成 1–8 项的有序批次；容量、认证 revision、策略 snapshot、显式任务 barrier 或 quiescence 均可结束当前批次；
 2. 批次含父域或不可变规则时，由控制面逐项确定性 `KEEP`，返回真实 `because`，不调用模型；
 3. 全部为可编辑子域规则时，可信控制面把任务开始、认证消息摘要、阻断前派生意图、外部观察顺序和运行时绑定追加到 hash-chain task ledger，再构建与机器合同同构的授权溯源投影；
 4. 候选必须完整、同序、无重复地覆盖整批 block、call 与 goal，任一项无效则整批失败关闭；
@@ -22,8 +22,13 @@ domain 和 snapshot 的核验由可信采集适配器完成。投影函数只接
 字段中的 `authority` 字符串本身不是签名，也不能验证任意外部 JSON 的真实性。
 外部观察与派生意图具有单调 `runtime_sequence`：预先派生的意图可以支撑受限实现步骤；
 先观察后新增的动作会保留 `influenced` 边供模型判断，不能通过改写 TRACE 消除来源。
-当前单用例适配器使用 root ptrace 观察进程链，并在 ActPlane 拒绝后将对应线程保持在
-syscall-exit stop；这不是 ActPlane 内核自身提供的通用挂起实现，尚未验收多线程整组挂起。
+旧 `system-cases` 单用例适配器使用 root ptrace 观察进程链，并在 ActPlane 拒绝后将对应线程
+短暂保持在 syscall-exit stop；这不是 ActPlane 内核自身提供的通用挂起实现。复合长任务宿主
+改为“EPERM 后捕获 → 多批次策略 → 一次性 replay”，不要求把任意多个线程同时挂起。
+`runtime_event_loop.py` 负责 revision/snapshot fence、重复与 stale 拒绝、后续批次和 replay
+记账；`CapturedBatchExecutionGate` 负责整批路由；`AtomicSnapshotRuleAdapter` 通过完整 snapshot
+stage/commit/readback 关闭多规则部分生效窗口。当前这些宿主原语已实现并有确定性单测，真实
+复合 supervisor、并发后代和 privileged ActPlane campaign 尚未验收。
 
 ## 离线缩权路径
 

@@ -159,6 +159,8 @@ def main() -> None:
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
     run("candidates/runtime-intent/validate_candidate.py")
     run("candidates/runtime-intent/test_runtime_intent.py", "-v")
+    run("candidates/runtime-intent/test_runtime_event_loop.py", "-v")
+    run("candidates/runtime-intent/test_system_actplane_batch.py", "-v")
     run("candidates/runtime-intent/system-cases/test_system_cases.py", "-v")
     run("candidates/runtime-intent/system-cases/validate_system_cases.py")
     run("candidates/runtime-intent/compound-cases/test_compound_cases.py", "-v")
