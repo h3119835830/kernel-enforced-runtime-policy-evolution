@@ -35,6 +35,7 @@ for module in (TRUSTED_CONTROL, POLICY_MODEL, HERE):
 
 import policy_llm  # noqa: E402
 import provenance  # noqa: E402
+from runtime_intent import CASES_ROOT  # noqa: E402
 from system_model_provider import DeepSeekProvider, ModelTransportError  # noqa: E402
 
 
@@ -271,7 +272,7 @@ def validate_short_case_passthrough() -> dict[str, Any]:
     checked = 0
     applied = 0
     contract_failures = []
-    for path in sorted((HERE / "cases" / "formal").glob("RI-*/blind-inputs.jsonl")):
+    for path in sorted((CASES_ROOT / "formal").glob("RI-*/blind-inputs.jsonl")):
         for row in read_jsonl(path):
             payload = row["model_input"]
             compact, receipt = provenance.project_incremental_history(payload)

@@ -169,7 +169,8 @@ def main() -> None:
     run("candidates/runtime-intent/compound-cases/test_compound_cases.py", "-v")
     run("candidates/runtime-intent/compound-cases/validate_compound_cases.py")
     run("candidates/runtime-intent/test_compound_blind.py", "-v")
-    run("candidates/runtime-intent/compound_blind.py", "accept")
+    for receipt in ("compound-dsh-r1", "compound-authenticated-history"):
+        run("candidates/runtime-intent/compound_blind.py", "accept", "--output", f"acceptance/{receipt}")
     run("candidates/runtime-intent/validate_system_acceptance.py")
     print(
         json.dumps(
@@ -179,7 +180,10 @@ def main() -> None:
                 "frozen_scenarios": 5,
                 "pending_candidate_scenarios": 4,
                 "runtime_intent_candidate_base_cases": 24,
-                "runtime_intent_candidate_episodes": 96,
+                "runtime_intent_candidate_episodes": 48,
+                "runtime_intent_candidate_block_views": 344,
+                "runtime_intent_trace_only_online_model_run": False,
+                "runtime_intent_historical_four_arm_episodes": 96,
                 "runtime_intent_compound_formal_bases": 24,
                 "runtime_intent_compound_formal_episodes": 48,
                 "runtime_intent_compound_pilots": 4,

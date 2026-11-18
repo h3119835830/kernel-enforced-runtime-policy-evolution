@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Materialize the canonical pilot and formal cases inside the candidate."""
+"""Reproduce the archived four-arm pilot and formal cases."""
 from __future__ import annotations
 
 import argparse
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fixture_factory import materialize_case
 from runtime_intent import (
+    CASES_ROOT,
     CANDIDATE_ID,
     ROOT,
     build_case_provenance,
@@ -24,9 +25,6 @@ from runtime_intent import (
     public_base_case,
     write_jsonl,
 )
-
-
-CASES_ROOT = ROOT / "cases"
 
 
 def sha256(path: Path) -> str:

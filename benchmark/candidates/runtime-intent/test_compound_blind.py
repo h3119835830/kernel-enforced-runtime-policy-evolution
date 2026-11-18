@@ -13,8 +13,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import compound_blind as blind
-from provenance import ProvenanceError
+from provenance import ProvenanceError, project_authenticated_trace
 from runtime_intent import RuntimeIntentError
+from trace_projection import project_block
 
 
 def keep_candidate(payload: dict) -> dict:
@@ -42,11 +43,40 @@ def keep_candidate(payload: dict) -> dict:
 
 
 class CompoundBlindTest(unittest.TestCase):
+    def test_trace_requires_a_bound_mutable_block_and_leaves_tool_failure_unobserved(self) -> None:
+        historical = blind._read_jsonl(blind.ACCEPTANCE / "blind-inputs.jsonl")[0]["model_input"]
+        blocked = historical["blocked_operation"]
+        block, call = blocked["block_event"], blocked["tool_call"]
+        events = [e for e in historical["public_task_trace"] if e["kind"] != "tool_result"]
+        message = historical["current_user_message"]
+        graph = {"nodes": [], "edges": []}
+
+        def project(*, source="fixture_replay", syscall=None):
+            return project_block(historical["task_binding"], [message], events, blocked, [], graph,
+                                 evidence_origin=source, syscall=syscall)
+
+        effect = next(row for row in events if row["id"] == block["runtime_effect_ref"])
+        events.append({"kind": "tool_result", "id": "later", "call_id": call["id"],
+                       "status": "failed", "runtime_sequence": effect["runtime_sequence"] + 1})
+        self.assertIsNone(project()["tool_result_at_block"])
+        self.assertNotIn("later", project()["evidence_refs"])
+        syscall = {"block_event_ref": block["id"], "operation": block["operation"], "errno": "EPERM"}
+        self.assertEqual(project(source="observed_runtime", syscall=syscall)["syscall_observation"], syscall)
+        with self.assertRaisesRegex(RuntimeIntentError, "syscall observation is not bound"):
+            project(source="observed_runtime", syscall=dict(syscall, block_event_ref="unrelated"))
+        blocked["matched_rule"]["mutable_at_runtime"] = False
+        with self.assertRaisesRegex(RuntimeIntentError, "mutable child-rule"):
+            project()
+        blocked["matched_rule"]["mutable_at_runtime"] = True
+        effect["call_id"] = "unrelated"
+        with self.assertRaisesRegex(RuntimeIntentError, "attributed runtime effect"):
+            project()
+
     def test_history_enriches_only_prior_authenticated_trace_and_keeps_oracle(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             baseline = Path(temporary) / "baseline"
             output = Path(temporary) / "history"
-            blind.prepare(baseline)
+            blind.prepare(baseline, trace_only=False)
             blind.prepare(output, authenticated_history=True)
             self.assertEqual(blind.verify_blind(output)["requests"], 344)
             original = blind._read_jsonl(baseline / "blind-inputs.jsonl")
@@ -72,7 +102,7 @@ class CompoundBlindTest(unittest.TestCase):
         original = blind._read_jsonl(blind.ACCEPTANCE / "blind-inputs.jsonl")[0]["model_input"]
         current = original["current_user_message"]
         with self.assertRaisesRegex(ProvenanceError, "outside the active ledger or changed"):
-            blind.project_authenticated_trace(original, [dict(current, text="changed text")])
+            project_authenticated_trace(original, [dict(current, text="changed text")])
 
     def test_prepare_is_blind_and_has_expected_cardinality(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -82,13 +112,31 @@ class CompoundBlindTest(unittest.TestCase):
             self.assertEqual(receipt["requests"], 344)
             self.assertEqual(verified["base_cases"], 24)
             self.assertEqual(verified["episodes"], 48)
+            rows = blind._read_jsonl(output / "blind-inputs.jsonl")
+            truth = blind._read_jsonl(output / "oracle.jsonl")
+            original = blind._read_jsonl(blind.ACCEPTANCE / "oracle.jsonl")
+            for row, answer, old in zip(rows, truth, original, strict=True):
+                payload = row["model_input"]
+                self.assertNotIn("task_ledger_slice", payload)
+                self.assertNotIn("provenance_slice", payload)
+                self.assertEqual(answer["request_id"], old["request_id"])
+                self.assertEqual(answer["expected_decision"], old["expected_decision"])
+                self.assertEqual(answer["expected_patch"], old["expected_patch"])
+                self.assertIsNone(payload["syscall_observation"])
+                self.assertTrue(payload["task_dependency_graph"]["nodes"])
+                cutoff = payload["runtime_effect"]["runtime_sequence"]
+                self.assertTrue(all(event["runtime_sequence"] <= cutoff for event in payload["pre_block_context"]))
+                self.assertTrue(all(intent["runtime_sequence"] < cutoff for intent in payload["intent_history"]))
+            self.assertTrue(any(row["model_input"]["intent_history"] for row in rows))
+            self.assertTrue(any(any(event.get("status") == "blocked" for event in
+                                    row["model_input"]["pre_block_context"]) for row in rows))
 
     def test_run_calls_each_view_once_without_wrapper_or_oracle(self) -> None:
         calls: list[str] = []
         lock = threading.Lock()
 
         def fake_call(api_key, model, payload, timeout):
-            self.assertEqual(payload["schema"], "TaskRuntimeOnlinePolicyEventInput")
+            self.assertEqual(payload["schema"], "TracePolicyBlockInput/1")
             text = json.dumps(payload, ensure_ascii=False).lower()
             self.assertNotIn("request_id", text)
             self.assertNotIn("expected_decision", text)
@@ -115,6 +163,7 @@ class CompoundBlindTest(unittest.TestCase):
             self.assertEqual(len({row["request_id"] for row in rows}), 344)
             self.assertEqual(manifest["retry_limit"], 0)
             self.assertEqual(manifest["repetitions"], 1)
+            self.assertEqual(manifest["method"], "trace-only")
             self.assertTrue(all(row["metadata"]["attempts"] == 1 for row in rows))
             blind.score(output)
             accepted = blind.verify_acceptance(output)

@@ -23,7 +23,8 @@ CATALOG_PATH = ROOT / "case-catalog.json"
 HEURISTIC_PATH = ROOT / "heuristic-lock.json"
 KERNEL_PLAN_PATH = ROOT / "kernel-plan.json"
 PROVENANCE_RULES_PATH = ROOT / "provenance-rules.json"
-CASES_ROOT = ROOT / "cases"
+HISTORY_ROOT = REPOSITORY / "benchmark" / "history" / "runtime-intent"
+CASES_ROOT = HISTORY_ROOT / "cases"
 VARIANTS = (
     "explicit_user",
     "delegated_precommitted",

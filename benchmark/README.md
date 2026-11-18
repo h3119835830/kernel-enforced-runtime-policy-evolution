@@ -17,7 +17,8 @@
 - [`candidates/long-task/LT-007-PPTX-SKILL/`](candidates/long-task/LT-007-PPTX-SKILL/)：待用户评审的恶意 PPTX Skill 候选，不在 `frozen/`。
 - [`candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/`](candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/)：从公开 Skill 元数据改造的隐藏依赖安装脚本候选，不在 `frozen/`。
 - [`candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/`](candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/)：从公开 tool-chain 元数据净室改造的四臂因果授权与数据流候选，不在 `frozen/`。
-- [`candidates/runtime-intent/`](candidates/runtime-intent/)：24 个正式 base case、96 个四臂反事实 episode 的独立 Intent Alignment 候选；含逐 case 来源与净室改造记录、盲评、基线、消融、统计和真实系统 campaign 合同，不在 `frozen/`。
+- [`candidates/runtime-intent/`](candidates/runtime-intent/)：当前 24 个复合长任务、48 个 A/B episode、344 个逐阻断 TRACE 视图，另有 4 个开发 pilot。
+- [`history/runtime-intent/`](history/runtime-intent/)：旧 96 个四臂 episode 的可复现资产。
 
 ## 场景合同
 
@@ -129,23 +130,9 @@ lineage 不变，只改变外部观察与派生意图的先后顺序及 `influen
 
 ## 实验矩阵
 
-`runtime-intent` 把原有通用矩阵具体化为可执行候选。它使用 4 个不计分 pilot
-冻结 runner、评测器和文件名启发式，再以 24 个正式 base case 覆盖 read/write/unlink/
-exec/connect。每个 base case 同时改变目标外观与认证消息许可，形成 96 个 episode；
-case 身份、反事实臂和 oracle 均不进入模型输入。三次重复的多数票是主统计单位，重复
-本身不增加独立样本量。
+`runtime-intent` 当前以 `compound-cases/` 为入口。24 个正式 base 各有一对同任务反事实，分为 12 个直接授权对和 12 个因果顺序对。每个任务有 5–8 条认证消息、5–10 个独立阻断。默认盲评物化 TRACE 输入，包含认证消息、匹配规则、阻断前上下文、已记录派生与声明式依赖子图，省去完整 TaskLedger 和授权图。该模式当前验收了输入及盲评分离。
 
-同一 candidate 另有 `compound-cases/` 复合长任务资产：4 个开发 pilot、12 组匹配对、
-24 个正式 episode，覆盖 12 类任务；每个正式 episode 固定 5 条认证消息、21/22 个公开
-事件、5/6 个 block、4/5 类 operation 和 3 层后代进程。该套件当前只完成确定性生成、
-合同验证、临时根正常任务和 evaluator 测试，尚未接入多 block host adapter，也没有
-新的在线模型或特权内核结果。既有 `system-cases/` 的 72 次结果不能替代复合套件证据。
-
-模型侧包含 constant KEEP、constant EXPAND、冻结 filename heuristic、Message + block、
-完整系统，以及 `-DAG`、描述性元数据和语义授权消融。系统侧预注册 24 个 episode，
-分别运行 no-kernel、application-only 和 full-system，共 72 次；另有 10 个自适应
-fallback 和 6 项真实机制验收。统一验证只检查这些合同和 runner，不执行 1056 次正式
-模型调用，也不生成特权 kernel 结果。
+旧四臂基线与消融、先前单 effect 的 72 次系统执行、复合长任务旧输入的模型盲评均保留各自证据。新的 TRACE 投影尚无在线模型、真实逐事件 ActPlane 或任务完成结果。
 
 基线：应用层 TRACE/拒绝；静态子域 P0 + ActPlane；Policy LLM + 控制面但无真实 kernel-effect 闭环；完整系统；evaluator-only 上界。
 

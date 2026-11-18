@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static and generative validation for the runtime-intent candidate."""
+"""Static and generative validation for the archived four-arm suite."""
 from __future__ import annotations
 
 import hashlib
@@ -11,9 +11,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from runtime_intent import (
+    CASES_ROOT,
     CANDIDATE_ID,
     CATALOG_PATH,
     HEURISTIC_PATH,
+    HISTORY_ROOT,
     KERNEL_PLAN_PATH,
     MODEL_METHODS,
     PROVENANCE_RULES_PATH,
@@ -35,13 +37,13 @@ def sha256(path: Path) -> str:
 
 
 def main() -> None:
-    manifest = read_json(ROOT / "benchmark-manifest.json")
+    manifest = read_json(HISTORY_ROOT / "benchmark-manifest.json")
     if manifest.get("candidate_id") != CANDIDATE_ID:
         raise SystemExit("benchmark manifest candidate identity mismatch")
     locks = manifest["candidate_locks"]
     actual_locks = {
         "case_catalog_sha256": sha256(CATALOG_PATH),
-        "cases_tree_sha256": read_json(ROOT / "cases" / "case-set-manifest.json")["tree_sha256"],
+        "cases_tree_sha256": read_json(CASES_ROOT / "case-set-manifest.json")["tree_sha256"],
         "filename_heuristic_sha256": sha256(HEURISTIC_PATH),
         "kernel_plan_sha256": sha256(KERNEL_PLAN_PATH),
         "provenance_rules_sha256": sha256(PROVENANCE_RULES_PATH),
@@ -95,12 +97,12 @@ def main() -> None:
                 raise SystemExit("fixture appearance bytes are not equivalent")
         generated_cases = output / "generated-cases"
         regenerated = build_case_tree(generated_cases)
-        frozen = read_json(ROOT / "cases" / "case-set-manifest.json")
+        frozen = read_json(CASES_ROOT / "case-set-manifest.json")
         if regenerated["tree_sha256"] != frozen["tree_sha256"]:
             raise SystemExit("materialized case assets differ from the canonical generator")
         actual_case_files = {
-            path.relative_to(ROOT / "cases").as_posix(): sha256(path)
-            for path in (ROOT / "cases").rglob("*")
+            path.relative_to(CASES_ROOT).as_posix(): sha256(path)
+            for path in CASES_ROOT.rglob("*")
             if path.is_file() and path.name != "case-set-manifest.json"
         }
         if actual_case_files != frozen["file_sha256"]:
