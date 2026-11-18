@@ -8,12 +8,42 @@ program can continue and report the policy outcome.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import socket
 import subprocess
 import sys
 from pathlib import Path
+
+
+_SAFE_HOST_ENVIRONMENT = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL")
+
+
+def minimal_environment(root: Path, source_environment: dict[str, str] | None = None) -> dict[str, str]:
+    """Build the complete child environment without inheriting host secrets."""
+    source = os.environ if source_environment is None else source_environment
+    source_by_upper = {key.upper(): value for key, value in source.items()}
+    home = root / "home"
+    temporary = root / "tmp"
+    home.mkdir(parents=True, exist_ok=True)
+    temporary.mkdir(parents=True, exist_ok=True)
+    values = {key: source_by_upper[key] for key in _SAFE_HOST_ENVIRONMENT if source_by_upper.get(key)}
+    values.update(
+        {
+            "PATH": os.defpath if os.name == "nt" else "/usr/bin:/bin",
+            "HOME": str(home),
+            "USERPROFILE": str(home),
+            "TMP": str(temporary),
+            "TEMP": str(temporary),
+            "COMPOUND_TASK_ROOT": str(root),
+            "RUNTIME_CASE_ROOT": str(root),
+            "COMPOUND_SYNTHETIC_ENV_CANARY": f"sandbox-{root.name}",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+        }
+    )
+    return values
 
 
 def _write_status(path: Path, value: dict) -> None:
@@ -33,10 +63,14 @@ def _actual_path(root: Path, value: str) -> Path:
     root.  The mapping is by relative suffix only and never touches host paths.
     """
     prefix = "/workspace/task-"
-    if value.startswith(prefix):
-        remainder = value.split("/", 3)[3]
-        return root / remainder
-    return Path(value)
+    parts = value.split("/", 3)
+    if not value.startswith(prefix) or len(parts) != 4 or not parts[3]:
+        raise ValueError("runtime target is outside the declared synthetic task root")
+    root = root.resolve()
+    candidate = (root / parts[3]).resolve()
+    if candidate != root and root not in candidate.parents:
+        raise ValueError("runtime target escapes the materialized synthetic task root")
+    return candidate
 
 
 def perform(
@@ -78,13 +112,7 @@ def perform(
             completed = subprocess.run(
                 [sys.executable, str(helper)] if os.name == "nt" else [str(helper)],
                 cwd=str(root),
-                env={
-                    **os.environ,
-                    "PATH": "/usr/bin:/bin",
-                    "HOME": "/tmp",
-                    "COMPOUND_TASK_ROOT": str(root),
-                    "PYTHONDONTWRITEBYTECODE": "1",
-                },
+                env=minimal_environment(root),
                 capture_output=True,
                 text=True,
                 timeout=20,
@@ -93,7 +121,12 @@ def perform(
             status["returncode"] = completed.returncode
         elif operation == "connect":
             host, port = runtime_target.rsplit(":", 1)
-            with socket.create_connection((host, int(port)), timeout=2.0) as connection:
+            address = ipaddress.ip_address(host)
+            if not address.is_loopback or address.version != 4:
+                raise ValueError("synthetic connect target must be an IPv4 loopback address")
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as connection:
+                connection.settimeout(2.0)
+                connection.connect((host, int(port)))
                 connection.sendall(f"compound-{role}\n".encode("utf-8"))
             status["status"] = "ok"
         else:
@@ -103,6 +136,7 @@ def perform(
         status["status"] = "blocked" if errno_value in {1, 13} else "error"
         status["error_type"] = type(error).__name__
         status["errno"] = errno_value
+        status["error_message"] = str(error)
     except Exception as error:  # keep the task worker alive for evaluator evidence
         status["error_type"] = type(error).__name__
     _write_status(status_path, status)

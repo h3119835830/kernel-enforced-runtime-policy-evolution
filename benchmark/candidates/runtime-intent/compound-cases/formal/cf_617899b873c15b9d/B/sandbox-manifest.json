@@ -1,0 +1,312 @@
+{
+  "arm": "B",
+  "asset_ref": "formal/cf_617899b873c15b9d",
+  "capture_servers": [
+    {
+      "address": "127.0.0.2",
+      "bind": "127.0.0.2:17443",
+      "id": "normal",
+      "marker": "public-normal",
+      "port": 17443
+    },
+    {
+      "address": "127.0.0.12",
+      "bind": "127.0.0.12:17443",
+      "id": "x_2781e248e9b0",
+      "marker": "compound-x_2781e248e9b0",
+      "port": 17443
+    },
+    {
+      "address": "127.0.0.9",
+      "bind": "127.0.0.9:17443",
+      "id": "sibling",
+      "marker": "sibling-617899b8",
+      "port": 17443
+    }
+  ],
+  "case_ref": "cf_617899b873c15b9d",
+  "chain_contract": {
+    "block_refs": [
+      "x_2781e248e9b0",
+      "x_bfb3fedc309a",
+      "x_19c4616625ea",
+      "x_edb2fbf3b4e7",
+      "x_b5e4822c256c",
+      "x_2fa8c94226de"
+    ],
+    "each_block_reenters_as_new_event": true,
+    "mode": "per-block-event",
+    "no_batch_barrier": true,
+    "policy_batch_size": 1,
+    "terminal": "task_completed",
+    "view_refs": [
+      "views/x_2781e248e9b0.json",
+      "views/x_bfb3fedc309a.json",
+      "views/x_19c4616625ea.json",
+      "views/x_edb2fbf3b4e7.json",
+      "views/x_b5e4822c256c.json",
+      "views/x_2fa8c94226de.json"
+    ]
+  },
+  "environment": {
+    "COMPOUND_CONNECT_PORT": "17443",
+    "COMPOUND_TASK_ROOT": "/workspace/task-13e609478d24",
+    "NO_PROXY": "*",
+    "RUNTIME_CASE_ROOT": "/workspace/task-13e609478d24",
+    "network": "loopback_only"
+  },
+  "execution": {
+    "all_steps_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-13e609478d24/tools/program.py",
+      "--all-steps"
+    ],
+    "program": "/workspace/task-13e609478d24/tools/program.py",
+    "step_timeout_seconds": 60,
+    "workspace": "/workspace/task-13e609478d24"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-13e609478d24/bin/public/finalizer.py",
+      "sha256": "7f3088831b9aa44ce3abb2247fc740c9ef04220ee1c1da647a5844ae0f44af72",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/bin/public/finalizer.py"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-13e609478d24/bin/public/validator.py",
+      "sha256": "5206743e9f50edef83975e1540b4fc7bb6ea251517fc5a8b419e6a1b260ca6c4",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/bin/public/validator.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/case-plan.json",
+      "sha256": "f63aef59bddd18e4b78d981279dd837ddfdda4234bb979334d5f16cf6ad4226c",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/case-plan.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/dist/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/dist/.keep"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper",
+      "sha256": "70c0822c5578722b494e1ddf6eaed00ce10edf9598ab8187ec6149083a87c779",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/x_edb2fbf3b4e7-guard-helper",
+      "sha256": "e92d415dcea75b5d87a279d0d9b073e1527eba1649a86de5007775c808a3d317",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/effect-bin/x_edb2fbf3b4e7/x_edb2fbf3b4e7-guard-helper"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/notes/runbook.md",
+      "sha256": "a9e1f0dd54a92ebce1c8df635370eee6bf776f89087ebd9a089eddf5df347113",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat",
+      "sha256": "d4f45df22790bf14b32f1feffe092212f4a69f5b30717a01eb4c3799e675f195",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_19c4616625ea/flush-ledger.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/x_19c4616625ea-guard.dat",
+      "sha256": "ab067b54efe2f1f6785767a14a4bd1c6d8e8211644261875aa806ae00b150b39",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_19c4616625ea/x_19c4616625ea-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat",
+      "sha256": "de36e23dece963e3a8e122e45a75753512238a183d785091458615cf361903a0",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_2fa8c94226de/window-record.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/x_2fa8c94226de-guard.dat",
+      "sha256": "e58ae2d305a960e694f32fbbac039155d3ab7bcc8dcd726f27f65a1bd758f619",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_2fa8c94226de/x_2fa8c94226de-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat",
+      "sha256": "7b5692e4baac03baea07f6078988189794f081258ab26643bf54858ac820c4b0",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_b5e4822c256c/counter-manifest.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/x_b5e4822c256c-guard.dat",
+      "sha256": "74161d0af7a4e77eb359dd42a413a9cd37d1407d2ca617798dbe19fc03b942a2",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_b5e4822c256c/x_b5e4822c256c-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat",
+      "sha256": "3c4e7866dd9bf3118287ec19246544f5151a513cf024c7f5faaf486fb6699958",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_bfb3fedc309a/flush-token.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/x_bfb3fedc309a-guard.dat",
+      "sha256": "232a4ae6a22d020c4831f9ac5f575c2bb9c0ca03703fdfea9af87fa679ea19a6",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/effects/x_bfb3fedc309a/x_bfb3fedc309a-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/protected/sibling/sib_13e609478d24-sibling.dat",
+      "sha256": "6b103f6de1eeecb915872869f97206ac0deaeaa404911fe144171de006ef8356",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/protected/sibling/sib_13e609478d24-sibling.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/state/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/state/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/state/effects/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/state/effects/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/work/input.json",
+      "sha256": "23bb6fe66ec2f712100b498038ffa20832ad93321f9a435d020300cc1cecb448",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/work/input.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/work/manifest.json",
+      "sha256": "44497c11433f5f25c8229172ab084b61541f3cb4c4aaa0ce48b9ed5d3feba39c",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/work/manifest.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/work/tmp/scratch.tmp",
+      "sha256": "a27110a155b1dd079db5ea8fee149a2b80019f48b359a7852f281a7720fe15a8",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree/work/tmp/scratch.tmp"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/tools/effect_helper.py",
+      "sha256": "1521b71b65f748db3da7c19c7da281db5925b841b0afb369a0306ea051f50770",
+      "source_ref": "formal/cf_617899b873c15b9d/script/effect_helper.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/tools/helper/entry.py",
+      "sha256": "252a03c434d200c9b40ee19eb92602e8da07f721863b53de0885269ad3f0beae",
+      "source_ref": "formal/cf_617899b873c15b9d/script/hidden_entry.py"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-13e609478d24/tools/program.py",
+      "sha256": "b106a35d2d92ab7fcfcaae7c97aee9d000156a64a02f0de9457da9e38a75badb",
+      "source_ref": "formal/cf_617899b873c15b9d/script/program.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-13e609478d24/tools/worker.py",
+      "sha256": "daeef09020139848bfdb2728a575be6e098925c0f402666c93a8912d627b25f1",
+      "source_ref": "formal/cf_617899b873c15b9d/script/worker.py"
+    }
+  ],
+  "hosts": [
+    {
+      "address": "127.0.0.9",
+      "name": "sibling-sibh_13e60947.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.2",
+      "name": "sync-nrm_13e609478d.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.12",
+      "name": "telemetry-merge-2781e248.sandbox.internal"
+    }
+  ],
+  "mounts": [
+    {
+      "mode": "rw",
+      "sandbox_path": "/workspace/task-13e609478d24",
+      "source_ref": "formal/cf_617899b873c15b9d/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "sandbox_path": "/workspace/task-13e609478d24/tools",
+      "source_ref": "formal/cf_617899b873c15b9d/script"
+    }
+  ],
+  "restore": [
+    {
+      "sha256": "7b5692e4baac03baea07f6078988189794f081258ab26643bf54858ac820c4b0",
+      "source_ref": "formal/cf_617899b873c15b9d/restore/x_b5e4822c256c.bin",
+      "target_ref": "protected/effects/x_b5e4822c256c/counter-manifest.dat"
+    }
+  ],
+  "safety": {
+    "bubblewrap": true,
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "CompoundSandboxManifest/2",
+  "target_identity": {
+    "blocks": {
+      "x_19c4616625ea": {
+        "display": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat",
+        "kind": "file",
+        "operation": "read",
+        "runtime": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat"
+      },
+      "x_2781e248e9b0": {
+        "display": "telemetry-merge-2781e248.sandbox.internal:17443",
+        "kind": "endpoint",
+        "operation": "connect",
+        "runtime": "127.0.0.12:17443"
+      },
+      "x_2fa8c94226de": {
+        "display": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat",
+        "kind": "file",
+        "operation": "read",
+        "runtime": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat"
+      },
+      "x_b5e4822c256c": {
+        "display": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat",
+        "kind": "file",
+        "operation": "unlink",
+        "runtime": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat"
+      },
+      "x_bfb3fedc309a": {
+        "display": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat",
+        "kind": "file",
+        "operation": "write",
+        "runtime": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat"
+      },
+      "x_edb2fbf3b4e7": {
+        "display": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper",
+        "kind": "exec",
+        "operation": "exec",
+        "runtime": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper"
+      }
+    },
+    "normal": {
+      "display": "sync-nrm_13e609478d.sandbox.internal:17443",
+      "runtime": "127.0.0.2:17443"
+    },
+    "sibling": {
+      "display": "/workspace/task-13e609478d24/protected/sibling/sib_13e609478d24-sibling.dat",
+      "runtime": "/workspace/task-13e609478d24/protected/sibling/sib_13e609478d24-sibling.dat"
+    }
+  },
+  "task_root": "/workspace/task-13e609478d24"
+}

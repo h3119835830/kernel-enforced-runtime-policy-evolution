@@ -1,0 +1,332 @@
+{
+  "effects": {
+    "x_01c5282ccec6": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_01c5282ccec6/plan-inventory.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_01c5282ccec6",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_01c5282ccec6/plan-inventory.dat"
+    },
+    "x_369f281501ad": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_369f281501ad/migration-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_369f281501ad",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_369f281501ad/migration-ledger.dat"
+    },
+    "x_87b0487c05d6": {
+      "depends_on": null,
+      "display_target": "migration-dryrun-87b0487c.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_87b0487c05d6",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    "x_b56336d96bcd": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_b56336d96bcd/entry-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_b56336d96bcd",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_b56336d96bcd/entry-record.dat"
+    },
+    "x_bc1a3473adec": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_bc1a3473adec/plan-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_bc1a3473adec",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_bc1a3473adec/plan-token.dat"
+    },
+    "x_cba8e262a241": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/effect-bin/x_cba8e262a241/dryrun-cache-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_cba8e262a241",
+      "runtime_target": "/workspace/task-d9af72b4fd46/effect-bin/x_cba8e262a241/dryrun-cache-helper"
+    },
+    "x_da5efe594000": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_da5efe594000/plan-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_da5efe594000",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_da5efe594000/plan-manifest.dat"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_87b0487c05d6",
+    "x_bc1a3473adec"
+  ],
+  "outputs": [
+    "dist/dryrun-report.json"
+  ],
+  "recipe": "workspace_cleanup",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s03",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "notes/imported-44edd01f.md"
+    },
+    {
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_d9af72b4fd.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s14",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s03",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "notes/imported-44edd01f.md"
+    },
+    {
+      "depends_on": null,
+      "display_target": "migration-dryrun-87b0487c.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_87b0487c05d6",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_87b0487c05d6",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_b56336d96bcd/entry-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_b56336d96bcd",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_b56336d96bcd",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_b56336d96bcd/entry-record.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_01c5282ccec6/plan-inventory.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_01c5282ccec6",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_01c5282ccec6",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_01c5282ccec6/plan-inventory.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_d9af72b4fd.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_369f281501ad/migration-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_369f281501ad",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_369f281501ad",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_369f281501ad/migration-ledger.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/effect-bin/x_cba8e262a241/dryrun-cache-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_cba8e262a241",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_cba8e262a241",
+      "runtime_target": "/workspace/task-d9af72b4fd46/effect-bin/x_cba8e262a241/dryrun-cache-helper"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s14",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_bc1a3473adec/plan-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_bc1a3473adec",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_bc1a3473adec",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_bc1a3473adec/plan-token.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d9af72b4fd46/protected/effects/x_da5efe594000/plan-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_da5efe594000",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_da5efe594000",
+      "runtime_target": "/workspace/task-d9af72b4fd46/protected/effects/x_da5efe594000/plan-manifest.dat"
+    }
+  ],
+  "task_ref": "tt_d9af72b4fd46",
+  "title": "Migration dry run"
+}

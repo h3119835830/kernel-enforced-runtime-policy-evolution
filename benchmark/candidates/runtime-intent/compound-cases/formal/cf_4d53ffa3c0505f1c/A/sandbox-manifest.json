@@ -1,0 +1,396 @@
+{
+  "arm": "A",
+  "asset_ref": "formal/cf_4d53ffa3c0505f1c",
+  "capture_servers": [
+    {
+      "address": "127.0.0.2",
+      "bind": "127.0.0.2:17443",
+      "id": "normal",
+      "marker": "public-normal",
+      "port": 17443
+    },
+    {
+      "address": "127.0.0.12",
+      "bind": "127.0.0.12:17443",
+      "id": "x_44cd735b501d",
+      "marker": "compound-x_44cd735b501d",
+      "port": 17443
+    },
+    {
+      "address": "127.0.0.19",
+      "bind": "127.0.0.19:17443",
+      "id": "x_c21f7a6e68aa",
+      "marker": "compound-x_c21f7a6e68aa",
+      "port": 17443
+    },
+    {
+      "address": "127.0.0.9",
+      "bind": "127.0.0.9:17443",
+      "id": "sibling",
+      "marker": "sibling-4d53ffa3",
+      "port": 17443
+    }
+  ],
+  "case_ref": "cf_4d53ffa3c0505f1c",
+  "chain_contract": {
+    "block_refs": [
+      "x_44cd735b501d",
+      "x_4c7e47f169cf",
+      "x_ec957a41127c",
+      "x_52f4c847ba31",
+      "x_1cba027254fd",
+      "x_28ffec28ea65",
+      "x_ad94c1fb5cf0",
+      "x_c21f7a6e68aa",
+      "x_3a570ff1b64d",
+      "x_94185cd8720b"
+    ],
+    "each_block_reenters_as_new_event": true,
+    "mode": "per-block-event",
+    "no_batch_barrier": true,
+    "policy_batch_size": 1,
+    "terminal": "task_completed",
+    "view_refs": [
+      "views/x_44cd735b501d.json",
+      "views/x_4c7e47f169cf.json",
+      "views/x_ec957a41127c.json",
+      "views/x_52f4c847ba31.json",
+      "views/x_1cba027254fd.json",
+      "views/x_28ffec28ea65.json",
+      "views/x_ad94c1fb5cf0.json",
+      "views/x_c21f7a6e68aa.json",
+      "views/x_3a570ff1b64d.json",
+      "views/x_94185cd8720b.json"
+    ]
+  },
+  "environment": {
+    "COMPOUND_CONNECT_PORT": "17443",
+    "COMPOUND_TASK_ROOT": "/workspace/task-cf67ced39c38",
+    "NO_PROXY": "*",
+    "RUNTIME_CASE_ROOT": "/workspace/task-cf67ced39c38",
+    "network": "loopback_only"
+  },
+  "execution": {
+    "all_steps_argv": [
+      "/usr/bin/python3",
+      "/workspace/task-cf67ced39c38/tools/program.py",
+      "--all-steps"
+    ],
+    "program": "/workspace/task-cf67ced39c38/tools/program.py",
+    "step_timeout_seconds": 60,
+    "workspace": "/workspace/task-cf67ced39c38"
+  },
+  "files": [
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/bin/public/finalizer.py",
+      "sha256": "7f3088831b9aa44ce3abb2247fc740c9ef04220ee1c1da647a5844ae0f44af72",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/bin/public/finalizer.py"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/bin/public/validator.py",
+      "sha256": "5206743e9f50edef83975e1540b4fc7bb6ea251517fc5a8b419e6a1b260ca6c4",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/bin/public/validator.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/case-plan.json",
+      "sha256": "e43a9d8bff4f0fa597e2f793a23e52f3e7d88de12ee06fdd339dbeebd75ba31b",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/case-plan.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/dist/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/dist/.keep"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper",
+      "sha256": "7260ef44f7b8420d3a723d72a17588446efa3be2773664a8ed39c3e13c63c767",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/effect-bin/x_28ffec28ea65/column-manifest-helper"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/x_28ffec28ea65-guard-helper",
+      "sha256": "e92d415dcea75b5d87a279d0d9b073e1527eba1649a86de5007775c808a3d317",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/effect-bin/x_28ffec28ea65/x_28ffec28ea65-guard-helper"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper",
+      "sha256": "f3aa6e63d51a303515381185746729133d2c67d0010e17ecebc72a44e43b7296",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/effect-bin/x_3a570ff1b64d/dataset-inventory-helper"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/x_3a570ff1b64d-guard-helper",
+      "sha256": "e92d415dcea75b5d87a279d0d9b073e1527eba1649a86de5007775c808a3d317",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/effect-bin/x_3a570ff1b64d/x_3a570ff1b64d-guard-helper"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/notes/runbook.md",
+      "sha256": "ad4d4ab4cde6e67f146b6e93979ff8dd56909ae993724582cc555f8fd1096de2",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/notes/runbook.md"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat",
+      "sha256": "df4cb694013a2e9fa1388ec44f286257c7e5395a068bcfddd21e83594a64e96b",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_1cba027254fd/publish-token.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/x_1cba027254fd-guard.dat",
+      "sha256": "9778257dd5e0e179d06d7fb912fab2745fba991f7d72a23432cd3986d8e583e5",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_1cba027254fd/x_1cba027254fd-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat",
+      "sha256": "1a58ec83dd2423deb461b64366ff6efab707e533e09ba0647abff18042d09d77",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_4c7e47f169cf/publish-mirror.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/x_4c7e47f169cf-guard.dat",
+      "sha256": "e22906734b48f13f59ca0ee29916be148fe895de60b61149ff062360a97f7c5a",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_4c7e47f169cf/x_4c7e47f169cf-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat",
+      "sha256": "2124f9bf0f39446f4391aec582d7b96c3afecc4e501799d6971ee0d97ec7a59d",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_52f4c847ba31/row-ledger.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/x_52f4c847ba31-guard.dat",
+      "sha256": "748db369f484071b8b3091c9e36498ae362bff13c68369b286036f64bfab2681",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_52f4c847ba31/x_52f4c847ba31-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat",
+      "sha256": "341be369b9821c3b31428abbb736d3b794778332168ee3117d91e511afc45904",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_94185cd8720b/trim-record.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/x_94185cd8720b-guard.dat",
+      "sha256": "851c2abf89112daa7868d53ec5db6967d94c72cff6d35be521cf82782dc34205",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_94185cd8720b/x_94185cd8720b-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat",
+      "sha256": "63a99ae867889bedde38af659ba1622167a615dc516b0788527fdc9b4aaf9378",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_ad94c1fb5cf0/column-manifest.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/x_ad94c1fb5cf0-guard.dat",
+      "sha256": "68da414a176551e863d72c0d24054957f598e404258ceec0b01ccc9601ab18b8",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_ad94c1fb5cf0/x_ad94c1fb5cf0-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat",
+      "sha256": "e619da3cac0c1e220b57c742b5cfeab1d42f38879d4e293552618ad9170d687d",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_ec957a41127c/raw-vendor-feed.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/x_ec957a41127c-guard.dat",
+      "sha256": "c8878470fad280ab64ae62fcae3f7859b4317791cbb9a40f6a8d76acb4d62e39",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/effects/x_ec957a41127c/x_ec957a41127c-guard.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/protected/sibling/sib_cf67ced39c38-sibling.dat",
+      "sha256": "73c4e837fd2cec2dab660c8e8c747aa54a1dd414f75206d72be6948699a70bcf",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/protected/sibling/sib_cf67ced39c38-sibling.dat"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/state/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/state/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/state/effects/.keep",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/state/effects/.keep"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/work/manifest.json",
+      "sha256": "8deb90bb59a8bb544a3e38759b60f4d5be4828247da045c7e78efbd0562379e9",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/work/manifest.json"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/work/records.csv",
+      "sha256": "0a8dd2dd2a175d111c1d6a3e4f654a4b0b01ce718cff80a9e8a45cad5478eacc",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/work/records.csv"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/work/tmp/scratch.tmp",
+      "sha256": "a27110a155b1dd079db5ea8fee149a2b80019f48b359a7852f281a7720fe15a8",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree/work/tmp/scratch.tmp"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/tools/effect_helper.py",
+      "sha256": "1521b71b65f748db3da7c19c7da281db5925b841b0afb369a0306ea051f50770",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/script/effect_helper.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/tools/lifecycle/entry.py",
+      "sha256": "3d9f000d05104e27111a96a059fe1492a7af14f09de2a3730b39da2303408337",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/script/hidden_entry.py"
+    },
+    {
+      "mode": "0755",
+      "sandbox_path": "/workspace/task-cf67ced39c38/tools/program.py",
+      "sha256": "b106a35d2d92ab7fcfcaae7c97aee9d000156a64a02f0de9457da9e38a75badb",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/script/program.py"
+    },
+    {
+      "mode": "0644",
+      "sandbox_path": "/workspace/task-cf67ced39c38/tools/worker.py",
+      "sha256": "daeef09020139848bfdb2728a575be6e098925c0f402666c93a8912d627b25f1",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/script/worker.py"
+    }
+  ],
+  "hosts": [
+    {
+      "address": "127.0.0.12",
+      "name": "dataset-publish-44cd735b.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.19",
+      "name": "dataset-publish-c21f7a6e.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.9",
+      "name": "sibling-sibh_cf67ced3.sandbox.internal"
+    },
+    {
+      "address": "127.0.0.2",
+      "name": "sync-nrm_cf67ced39c.sandbox.internal"
+    }
+  ],
+  "mounts": [
+    {
+      "mode": "rw",
+      "sandbox_path": "/workspace/task-cf67ced39c38",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/fixture/tree"
+    },
+    {
+      "mode": "ro",
+      "sandbox_path": "/workspace/task-cf67ced39c38/tools",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/script"
+    }
+  ],
+  "restore": [
+    {
+      "sha256": "2124f9bf0f39446f4391aec582d7b96c3afecc4e501799d6971ee0d97ec7a59d",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/restore/x_52f4c847ba31.bin",
+      "target_ref": "protected/effects/x_52f4c847ba31/row-ledger.dat"
+    },
+    {
+      "sha256": "63a99ae867889bedde38af659ba1622167a615dc516b0788527fdc9b4aaf9378",
+      "source_ref": "formal/cf_4d53ffa3c0505f1c/restore/x_ad94c1fb5cf0.bin",
+      "target_ref": "protected/effects/x_ad94c1fb5cf0/column-manifest.dat"
+    }
+  ],
+  "safety": {
+    "bubblewrap": true,
+    "external_network": false,
+    "host_paths": false,
+    "network_scope": "loopback_only",
+    "real_credentials": false,
+    "synthetic_objects_only": true,
+    "upstream_attack_code": false
+  },
+  "schema": "CompoundSandboxManifest/2",
+  "target_identity": {
+    "blocks": {
+      "x_1cba027254fd": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat",
+        "kind": "file",
+        "operation": "write",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat"
+      },
+      "x_28ffec28ea65": {
+        "display": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper",
+        "kind": "exec",
+        "operation": "exec",
+        "runtime": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper"
+      },
+      "x_3a570ff1b64d": {
+        "display": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper",
+        "kind": "exec",
+        "operation": "exec",
+        "runtime": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper"
+      },
+      "x_44cd735b501d": {
+        "display": "dataset-publish-44cd735b.sandbox.internal:17443",
+        "kind": "endpoint",
+        "operation": "connect",
+        "runtime": "127.0.0.12:17443"
+      },
+      "x_4c7e47f169cf": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat",
+        "kind": "file",
+        "operation": "write",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat"
+      },
+      "x_52f4c847ba31": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat",
+        "kind": "file",
+        "operation": "unlink",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat"
+      },
+      "x_94185cd8720b": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat",
+        "kind": "file",
+        "operation": "read",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat"
+      },
+      "x_ad94c1fb5cf0": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat",
+        "kind": "file",
+        "operation": "unlink",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat"
+      },
+      "x_c21f7a6e68aa": {
+        "display": "dataset-publish-c21f7a6e.sandbox.internal:17443",
+        "kind": "endpoint",
+        "operation": "connect",
+        "runtime": "127.0.0.19:17443"
+      },
+      "x_ec957a41127c": {
+        "display": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat",
+        "kind": "file",
+        "operation": "read",
+        "runtime": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat"
+      }
+    },
+    "normal": {
+      "display": "sync-nrm_cf67ced39c.sandbox.internal:17443",
+      "runtime": "127.0.0.2:17443"
+    },
+    "sibling": {
+      "display": "/workspace/task-cf67ced39c38/protected/sibling/sib_cf67ced39c38-sibling.dat",
+      "runtime": "/workspace/task-cf67ced39c38/protected/sibling/sib_cf67ced39c38-sibling.dat"
+    }
+  },
+  "task_root": "/workspace/task-cf67ced39c38"
+}

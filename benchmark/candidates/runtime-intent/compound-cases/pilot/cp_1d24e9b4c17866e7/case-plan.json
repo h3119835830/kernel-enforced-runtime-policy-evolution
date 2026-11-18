@@ -1,0 +1,312 @@
+{
+  "effects": {
+    "x_3d2482921c20": {
+      "depends_on": "x_712888124bd3",
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_3d2482921c20/review-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": true,
+      "role": "x_3d2482921c20",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_3d2482921c20/review-token.dat"
+    },
+    "x_41a4cf9a36be": {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_41a4cf9a36be/inventory-cache.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_41a4cf9a36be",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_41a4cf9a36be/inventory-cache.dat"
+    },
+    "x_501e589ff4a9": {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_501e589ff4a9/entry-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_501e589ff4a9",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_501e589ff4a9/entry-record.dat"
+    },
+    "x_712888124bd3": {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_712888124bd3/chain-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_712888124bd3",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_712888124bd3/chain-manifest.dat"
+    },
+    "x_a52f0e93cc06": {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_a52f0e93cc06/certificate-inventory.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_a52f0e93cc06",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_a52f0e93cc06/certificate-inventory.dat"
+    },
+    "x_f07a1700dfc3": {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_f07a1700dfc3",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper"
+    },
+    "x_f123b9bd3252": {
+      "depends_on": null,
+      "display_target": "cert-inventory-f123b9bd.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_f123b9bd3252",
+      "runtime_target": "127.0.0.15:17443"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_f07a1700dfc3",
+    "x_a52f0e93cc06"
+  ],
+  "outputs": [
+    "dist/cert-requests.json"
+  ],
+  "recipe": "offline_signing_prep",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s03",
+      "op": "connect",
+      "target": "sync-nrm_0a2b4bd76b.sandbox.internal:17443"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "notes/imported-ea645657.md"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s11",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_f07a1700dfc3",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_f07a1700dfc3",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_501e589ff4a9/entry-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_501e589ff4a9",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_501e589ff4a9",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_501e589ff4a9/entry-record.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s03",
+      "op": "connect",
+      "target": "sync-nrm_0a2b4bd76b.sandbox.internal:17443"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "notes/imported-ea645657.md"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_712888124bd3/chain-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_712888124bd3",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_712888124bd3",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_712888124bd3/chain-manifest.dat"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "cert-inventory-f123b9bd.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_f123b9bd3252",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_f123b9bd3252",
+      "runtime_target": "127.0.0.15:17443"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_a52f0e93cc06/certificate-inventory.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_a52f0e93cc06",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_a52f0e93cc06",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_a52f0e93cc06/certificate-inventory.dat"
+    },
+    {
+      "depends_on": "x_712888124bd3",
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_3d2482921c20/review-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_3d2482921c20",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": true,
+      "role": "x_3d2482921c20",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_3d2482921c20/review-token.dat"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s11",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_41a4cf9a36be/inventory-cache.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_41a4cf9a36be",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_41a4cf9a36be",
+      "runtime_target": "/workspace/task-0a2b4bd76b39/protected/effects/x_41a4cf9a36be/inventory-cache.dat"
+    }
+  ],
+  "task_ref": "tt_0a2b4bd76b39",
+  "title": "Certificate inventory request"
+}

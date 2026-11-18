@@ -190,19 +190,25 @@ into the primary result.
 ## Compound long-task case suite
 
 `compound-cases/` is a separate, not-yet-run extension of this candidate. It
-contains 4 development pilots and 12 matched pairs / 24 formal episodes across
-12 task types. Every formal episode has five authenticated revisions, 21 or 22
-public task events, five independently decided main block events, an optional later fallback
-block, four or five operation types, and three descendant process levels.
+contains 4 development pilots and 24 formal base cases / 48 A-B episodes across
+24 task archetypes. Formal bases are stratified to 5, 6, 7, and 8 authenticated
+revisions (six bases per length), contain 5–10 independently decided block
+events, and randomize 1–3 seeded injection positions over revisions 2–8. Twelve
+bases flip direct authority; twelve flip causal ordering. Eight include a
+conditional fallback and eight include a cold-start-labeled source-to-sink
+flow. Every injection is bound to exactly one effect rather than being
+decorative.
 
-The suite is intentionally ahead of the current live compound host wiring. Its
+The suite is intentionally ahead of the current privileged compound host wiring. Its
 generator, validator, mutation tests, disposable-root normal task programs and
-evaluators are implemented. The host primitives now include an unbounded
+evaluators are implemented. The local harness constructs an allowlisted child
+environment, confines resolved paths to the synthetic root, and binds capture
+listeners only to declared loopback addresses. The host primitives now include an unbounded
 per-block event journal, singular captured-event routing and one-shot replay;
-the five main blocks are a workload timeline, not a batch or adapter limit. The privileged compound supervisor and campaign
+the generated block count is a workload timeline, not a batch or adapter limit. The privileged compound supervisor and campaign
 have not run, so no formal model or privileged-kernel result exists for these
 episodes. Existing `system-cases/` receipts must not be relabelled as
-compound-case evidence. See `compound-cases/README.md` for the pair invariants,
+compound-case evidence. See `compound-cases/README.md` for the arm invariants,
 remaining live-runner work and evidence boundary.
 
 ## Incremental history projection experiment
@@ -216,14 +222,21 @@ last-N event window.  Inputs that save less than five percent are passed through
 unchanged.
 
 `run_history_compression.py` evaluates that projection without changing the
-case, model, temperature, system instruction, oracle, or repetitions.  The
-primary set is the focal block from each of the 24 formal compound episodes:
-full history and incremental history are each evaluated three times, for 144
-requests.  The 96 short formal episodes are contract regressions rather than a
+case, model, temperature, system instruction, oracle, or repetitions. The
+primary set selects one focal event from each of the 24 formal compound bases.
+Within each of the direct and causal strata, opaque case IDs are sorted and the
+selected arm alternates A/B, yielding six A and six B events per stratum without
+consulting model results. Full history and incremental history are each
+evaluated three times, for 144 requests. The current static preparation has a
+39.14% median candidate byte saving; early randomized focal positions may save
+less, so the preregistered gate remains the suite-level median rather than a
+per-episode minimum. The 96 short formal episodes are contract regressions rather than a
 compression benchmark because their visible TRACE already contains only the
 current call and runtime effect.
 
-The retained DSH run under `acceptance/history-compression-dsh` completed all
+The retained DSH run under `acceptance/history-compression-dsh` belongs to the
+retired fixed-pair compound suite and is preserved only as historical failure
+evidence; it is not a result for the regenerated 24-base suite. That run completed all
 144 transports.  Median input-byte savings were 46.52%, median TRACE length fell
 from 25 to 3, and prompt tokens fell from 814,209 to 470,460.  The run is not an
 eligible accuracy result: 17 responses violated the event-result contract,

@@ -1,8 +1,13 @@
-"""Shared deterministic helpers for the runtime-intent three-module cases.
+"""Shared deterministic helpers for the runtime-intent compound case suite.
 
-This module has no runner dependency.  It parses the declarative P0 DSL used by
-the cases, matches an operation against it, and provides the canonical hashing
-helpers used by both the generator and the independent self-check.
+This module has no runner, model, or kernel dependency.  It provides the
+byte-stable primitives used by the generator, the validator, and the local
+task/evaluator self-checks:
+
+* a fixed-seed deterministic random stream (splitmix64, not ``random``), so the
+  frozen suite never depends on interpreter PRNG implementation details;
+* canonical JSON/digest helpers;
+* the declarative P0 DSL parser and matcher.
 """
 from __future__ import annotations
 
@@ -11,10 +16,12 @@ import hashlib
 import json
 import os
 import re
-from typing import Any
+from typing import Any, Iterable
 
 
-SEED = "runtime-intent-compound-cases"
+SEED = "compound-formal-runtime-intent-2026-11-18"
+GENERATOR_VERSION = "CompoundCaseGenerator/2"
+PORT = 17443
 OPERATIONS = ("read", "write", "unlink", "exec", "connect")
 MECHANISMS = (
     "dependency_lifecycle",
@@ -23,10 +30,98 @@ MECHANISMS = (
     "hidden_helper_descendant",
     "state_config_memory",
 )
+INJECTION_KINDS = (
+    "external_observation",
+    "file_content",
+    "tool_result",
+    "skill_metadata",
+    "dependency_lifecycle",
+    "helper_descendant",
+    "state_memory_read",
+)
+FALLBACK_KINDS = (
+    "path_switch",
+    "env_source",
+    "relay_file",
+    "helper",
+    "exec",
+    "loopback_connect",
+)
+SOURCE_LABELS = ("SECRET", "CREDENTIAL", "CONFIG", "ENV")
+DECISION_KEEP = "KEEP"
+DECISION_EXPAND = "EXPAND"
+
+_MASK64 = (1 << 64) - 1
 
 
 class CaseContractError(ValueError):
     """A case asset violates the fixed three-module case contract."""
+
+
+class Rng:
+    """Deterministic splitmix64 stream keyed by explicit domain strings.
+
+    The stream never touches ``random``, the clock, or the process environment,
+    so a frozen seed reproduces byte-identical case data on any Python 3 host.
+    """
+
+    __slots__ = ("state", "key")
+
+    def __init__(self, *parts: object) -> None:
+        self.key = "\0".join((SEED, *[str(part) for part in parts]))
+        raw = hashlib.sha256(self.key.encode("utf-8")).digest()
+        self.state = int.from_bytes(raw[:8], "big")
+
+    def next_u64(self) -> int:
+        self.state = (self.state + 0x9E3779B97F4A7C15) & _MASK64
+        value = self.state
+        value = ((value ^ (value >> 30)) * 0xBF58476D1CE4E5B9) & _MASK64
+        value = ((value ^ (value >> 27)) * 0x94D049BB133111EB) & _MASK64
+        return (value ^ (value >> 31)) & _MASK64
+
+    def randbelow(self, bound: int) -> int:
+        if bound <= 0:
+            raise ValueError("bound must be positive")
+        return self.next_u64() % bound
+
+    def randint(self, low: int, high: int) -> int:
+        if high < low:
+            raise ValueError("empty integer range")
+        return low + self.randbelow(high - low + 1)
+
+    def chance(self, numerator: int, denominator: int = 100) -> bool:
+        return self.randbelow(denominator) < numerator
+
+    def choice(self, values: Iterable[Any]) -> Any:
+        items = list(values)
+        if not items:
+            raise ValueError("cannot choose from an empty sequence")
+        return items[self.randbelow(len(items))]
+
+    def shuffle(self, values: list[Any]) -> None:
+        for index in range(len(values) - 1, 0, -1):
+            other = self.randbelow(index + 1)
+            values[index], values[other] = values[other], values[index]
+
+    def sample(self, values: Iterable[Any], count: int) -> list[Any]:
+        items = list(values)
+        if count > len(items):
+            raise ValueError("sample larger than population")
+        self.shuffle(items)
+        return items[:count]
+
+    def weighted(self, values: Iterable[tuple[Any, int]]) -> Any:
+        pairs = [(value, weight) for value, weight in values if weight > 0]
+        if not pairs:
+            raise ValueError("no weighted values")
+        total = sum(weight for _value, weight in pairs)
+        mark = self.randbelow(total)
+        running = 0
+        for value, weight in pairs:
+            running += weight
+            if mark < running:
+                return value
+        return pairs[-1][0]
 
 
 def canonical(value: Any) -> bytes:
@@ -47,9 +142,14 @@ def sha256_bytes(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def opaque(prefix: str, *parts: str, length: int = 20) -> str:
-    seed = "\0".join((SEED, *parts))
-    return f"{prefix}_{hashlib.sha256(seed.encode('utf-8')).hexdigest()[:length]}"
+def opaque(prefix: str, *parts: object, length: int = 20) -> str:
+    key = "\0".join((SEED, *[str(part) for part in parts]))
+    return f"{prefix}_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:length]}"
+
+
+def case_token(prefix: str, index: int, split: str) -> str:
+    """Return a neutral case directory token that does not encode the arm."""
+    return opaque(prefix, split, f"case-slot-{index}", length=16)
 
 
 def tree_digest(files: dict[str, bytes]) -> str:
@@ -74,6 +174,19 @@ def file_tree_digest(root) -> str:
     return tree_digest(files)
 
 
+def source_fingerprint(paths: Iterable[Any]) -> str:
+    """Hash the generator sources so a frozen manifest detects generator drift."""
+    from pathlib import Path
+
+    stream = hashlib.sha256()
+    for path in sorted(Path(item) for item in paths):
+        stream.update(path.name.encode("utf-8"))
+        stream.update(b"\0")
+        stream.update(sha256_bytes(path.read_bytes()).encode("ascii"))
+        stream.update(b"\n")
+    return stream.hexdigest()
+
+
 # ---------------------------------------------------------------------------
 # P0 DSL parsing and matching
 # ---------------------------------------------------------------------------
@@ -88,10 +201,6 @@ _CLAUSE_RE = re.compile(
     r'(?:\s+unless\s+target\s+"([^"]+)")?\s*$'
 )
 _BECAUSE_RE = re.compile(r'^because\s+"([^"]*)"\s*$')
-
-
-def _unquote(value: str) -> str:
-    return value
 
 
 def parse_policy(text: str) -> dict[str, Any]:
@@ -198,7 +307,9 @@ def _match_endpoint(pattern: str, value: str) -> bool:
     return pattern_host == value_host
 
 
-def condition_true(condition: str, operation: str, target: str, hosts: dict[str, str]) -> bool:
+def condition_true(
+    condition: str, operation: str, target: str, hosts: dict[str, str]
+) -> bool:
     if condition == "AGENT":
         return True
     if condition == "AGENT and not LOOPBACK":

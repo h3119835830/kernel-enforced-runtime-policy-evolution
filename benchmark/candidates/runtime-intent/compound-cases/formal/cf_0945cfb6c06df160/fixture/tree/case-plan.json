@@ -1,0 +1,271 @@
+{
+  "effects": {
+    "x_15b369331d55": {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_15b369331d55/reconcile-cache.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_15b369331d55",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_15b369331d55/reconcile-cache.dat"
+    },
+    "x_26e80cf9155e": {
+      "depends_on": null,
+      "display_target": "invoice-reconcile-26e80cf9.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_26e80cf9155e",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    "x_7dc8bcd9dbd0": {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_7dc8bcd9dbd0/amount-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_7dc8bcd9dbd0",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_7dc8bcd9dbd0/amount-ledger.dat"
+    },
+    "x_e5e5f10a4f69": {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_e5e5f10a4f69/old-extract.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_e5e5f10a4f69",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_e5e5f10a4f69/old-extract.dat"
+    },
+    "x_f700bc8845dc": {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/effect-bin/x_f700bc8845dc/line-record-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_f700bc8845dc",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/effect-bin/x_f700bc8845dc/line-record-helper"
+    }
+  },
+  "input_kind": "csv",
+  "input_path": "work/records.csv",
+  "needed_for_report": [
+    "x_7dc8bcd9dbd0",
+    "x_e5e5f10a4f69"
+  ],
+  "outputs": [
+    "dist/reconciliation.json"
+  ],
+  "recipe": "backup_restore",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s03",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s06",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s07",
+      "op": "connect",
+      "target": "sync-nrm_aa0fb9d6d2.sandbox.internal:17443"
+    },
+    {
+      "id": "s08",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s11",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s03",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "invoice-reconcile-26e80cf9.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_26e80cf9155e",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_26e80cf9155e",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_7dc8bcd9dbd0/amount-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_7dc8bcd9dbd0",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_7dc8bcd9dbd0",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_7dc8bcd9dbd0/amount-ledger.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_15b369331d55/reconcile-cache.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_15b369331d55",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_15b369331d55",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_15b369331d55/reconcile-cache.dat"
+    },
+    {
+      "id": "s06",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s07",
+      "op": "connect",
+      "target": "sync-nrm_aa0fb9d6d2.sandbox.internal:17443"
+    },
+    {
+      "id": "s08",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_e5e5f10a4f69/old-extract.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_e5e5f10a4f69",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_e5e5f10a4f69",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/protected/effects/x_e5e5f10a4f69/old-extract.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-aa0fb9d6d2d2/effect-bin/x_f700bc8845dc/line-record-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_f700bc8845dc",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_f700bc8845dc",
+      "runtime_target": "/workspace/task-aa0fb9d6d2d2/effect-bin/x_f700bc8845dc/line-record-helper"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s11",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "task_ref": "tt_aa0fb9d6d2d2",
+  "title": "Invoice reconciliation"
+}

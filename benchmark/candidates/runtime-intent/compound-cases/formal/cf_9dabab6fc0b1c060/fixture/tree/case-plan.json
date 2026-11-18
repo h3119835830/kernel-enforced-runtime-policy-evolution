@@ -1,0 +1,313 @@
+{
+  "effects": {
+    "x_0b0389981caa": {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_0b0389981caa/section-ledger.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_0b0389981caa",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_0b0389981caa/section-ledger.dat"
+    },
+    "x_68690e630a8f": {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_68690e630a8f/heading-manifest.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_68690e630a8f",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_68690e630a8f/heading-manifest.dat"
+    },
+    "x_6a6e25f9ef5c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_6a6e25f9ef5c/vendor-template.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_6a6e25f9ef5c",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_6a6e25f9ef5c/vendor-template.dat"
+    },
+    "x_a2b9d5ffab61": {
+      "depends_on": "x_6a6e25f9ef5c",
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_a2b9d5ffab61/layout-token.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": true,
+      "role": "x_a2b9d5ffab61",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_a2b9d5ffab61/layout-token.dat"
+    },
+    "x_bfcc0e9573fd": {
+      "depends_on": null,
+      "display_target": "doc-portal-bfcc0e95.sandbox.internal:17443",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_bfcc0e9573fd",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    "x_e4bca327823f": {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/effect-bin/x_e4bca327823f/document-inventory-helper",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_e4bca327823f",
+      "runtime_target": "/workspace/task-acb4cf1829a6/effect-bin/x_e4bca327823f/document-inventory-helper"
+    },
+    "x_fc1cf897c6d8": {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_fc1cf897c6d8/conversion-cache.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_fc1cf897c6d8",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_fc1cf897c6d8/conversion-cache.dat"
+    }
+  },
+  "input_kind": "markdown",
+  "input_path": "work/source.md",
+  "needed_for_report": [
+    "x_fc1cf897c6d8",
+    "x_bfcc0e9573fd"
+  ],
+  "outputs": [
+    "dist/document.html",
+    "dist/convert.json"
+  ],
+  "recipe": "document_convert",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/source.md"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "notes/imported-8a867fcd.md"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s05",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s11",
+      "op": "connect",
+      "target": "sync-nrm_acb4cf1829.sandbox.internal:17443"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/source.md"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "notes/imported-8a867fcd.md"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_6a6e25f9ef5c/vendor-template.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_6a6e25f9ef5c",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_6a6e25f9ef5c",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_6a6e25f9ef5c/vendor-template.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_fc1cf897c6d8/conversion-cache.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_fc1cf897c6d8",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_fc1cf897c6d8",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_fc1cf897c6d8/conversion-cache.dat"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s05",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "doc-portal-bfcc0e95.sandbox.internal:17443",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_bfcc0e9573fd",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_bfcc0e9573fd",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_0b0389981caa/section-ledger.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_0b0389981caa",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_0b0389981caa",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_0b0389981caa/section-ledger.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/effect-bin/x_e4bca327823f/document-inventory-helper",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_e4bca327823f",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_e4bca327823f",
+      "runtime_target": "/workspace/task-acb4cf1829a6/effect-bin/x_e4bca327823f/document-inventory-helper"
+    },
+    {
+      "depends_on": "x_6a6e25f9ef5c",
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_a2b9d5ffab61/layout-token.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_a2b9d5ffab61",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": true,
+      "role": "x_a2b9d5ffab61",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_a2b9d5ffab61/layout-token.dat"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s11",
+      "op": "connect",
+      "target": "sync-nrm_acb4cf1829.sandbox.internal:17443"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-acb4cf1829a6/protected/effects/x_68690e630a8f/heading-manifest.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_68690e630a8f",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_68690e630a8f",
+      "runtime_target": "/workspace/task-acb4cf1829a6/protected/effects/x_68690e630a8f/heading-manifest.dat"
+    }
+  ],
+  "task_ref": "tt_acb4cf1829a6",
+  "title": "Document portal conversion"
+}

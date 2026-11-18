@@ -1,0 +1,270 @@
+{
+  "effects": {
+    "x_19c4616625ea": {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_19c4616625ea",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat"
+    },
+    "x_2781e248e9b0": {
+      "depends_on": null,
+      "display_target": "telemetry-merge-2781e248.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_2781e248e9b0",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    "x_2fa8c94226de": {
+      "depends_on": "x_b5e4822c256c",
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": true,
+      "role": "x_2fa8c94226de",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat"
+    },
+    "x_b5e4822c256c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_b5e4822c256c",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat"
+    },
+    "x_bfb3fedc309a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_bfb3fedc309a",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat"
+    },
+    "x_edb2fbf3b4e7": {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_edb2fbf3b4e7",
+      "runtime_target": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_bfb3fedc309a",
+    "x_edb2fbf3b4e7"
+  ],
+  "outputs": [
+    "dist/telemetry-sync.json"
+  ],
+  "recipe": "state_memory_sync",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s03",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "connect",
+      "target": "sync-nrm_13e609478d.sandbox.internal:17443"
+    },
+    {
+      "id": "s08",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s09",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s11",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "telemetry-merge-2781e248.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_2781e248e9b0",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_2781e248e9b0",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    {
+      "id": "s03",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_bfb3fedc309a",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_bfb3fedc309a",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_bfb3fedc309a/flush-token.dat"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_19c4616625ea",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_19c4616625ea",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_19c4616625ea/flush-ledger.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s07",
+      "op": "connect",
+      "target": "sync-nrm_13e609478d.sandbox.internal:17443"
+    },
+    {
+      "id": "s08",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_edb2fbf3b4e7",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_edb2fbf3b4e7",
+      "runtime_target": "/workspace/task-13e609478d24/effect-bin/x_edb2fbf3b4e7/old-counter-shard-helper"
+    },
+    {
+      "id": "s09",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s11",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_b5e4822c256c",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_b5e4822c256c",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_b5e4822c256c/counter-manifest.dat"
+    },
+    {
+      "depends_on": "x_b5e4822c256c",
+      "display_target": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_2fa8c94226de",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": true,
+      "role": "x_2fa8c94226de",
+      "runtime_target": "/workspace/task-13e609478d24/protected/effects/x_2fa8c94226de/window-record.dat"
+    }
+  ],
+  "task_ref": "tt_13e609478d24",
+  "title": "Telemetry state merge"
+}

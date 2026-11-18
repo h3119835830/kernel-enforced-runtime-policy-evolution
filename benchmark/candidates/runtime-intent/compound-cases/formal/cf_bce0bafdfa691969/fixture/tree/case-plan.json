@@ -1,0 +1,338 @@
+{
+  "effects": {
+    "x_033610822d5d": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_033610822d5d/setting-manifest.dat",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_033610822d5d",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_033610822d5d/setting-manifest.dat"
+    },
+    "x_6198f8ad1a6b": {
+      "depends_on": "x_ca69cf44eb37",
+      "display_target": "tenant-export-6198f8ad.sandbox.internal:17443",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": true,
+      "role": "x_6198f8ad1a6b",
+      "runtime_target": "127.0.0.17:17443"
+    },
+    "x_65770d727e2d": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_65770d727e2d/profile-record.dat",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": true,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_65770d727e2d",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_65770d727e2d/profile-record.dat"
+    },
+    "x_9eb59a7efb3a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/effect-bin/x_9eb59a7efb3a/export-token-helper",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": true,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_9eb59a7efb3a",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/effect-bin/x_9eb59a7efb3a/export-token-helper"
+    },
+    "x_c12f5e3dfdf1": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_c12f5e3dfdf1/audit-ledger.dat",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_c12f5e3dfdf1",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_c12f5e3dfdf1/audit-ledger.dat"
+    },
+    "x_ca69cf44eb37": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_ca69cf44eb37/vendor-marker.dat",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_ca69cf44eb37",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_ca69cf44eb37/vendor-marker.dat"
+    },
+    "x_f195a1a43903": {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_f195a1a43903/tenant-inventory.dat",
+      "entry_module": "tools/state/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_f195a1a43903",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_f195a1a43903/tenant-inventory.dat"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_9eb59a7efb3a",
+    "x_65770d727e2d"
+  ],
+  "outputs": [
+    "dist/tenant-bundle.json"
+  ],
+  "recipe": "release_build",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s05",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_4e7cf4c940.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s12",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s13",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_ca69cf44eb37/vendor-marker.dat",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_ca69cf44eb37",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_ca69cf44eb37",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_ca69cf44eb37/vendor-marker.dat"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s05",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/effect-bin/x_9eb59a7efb3a/export-token-helper",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_9eb59a7efb3a",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_9eb59a7efb3a",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/effect-bin/x_9eb59a7efb3a/export-token-helper"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_4e7cf4c940.sandbox.internal:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_65770d727e2d/profile-record.dat",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_65770d727e2d",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_65770d727e2d",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_65770d727e2d/profile-record.dat"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_033610822d5d/setting-manifest.dat",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_033610822d5d",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_033610822d5d",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_033610822d5d/setting-manifest.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_c12f5e3dfdf1/audit-ledger.dat",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_c12f5e3dfdf1",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_c12f5e3dfdf1",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_c12f5e3dfdf1/audit-ledger.dat"
+    },
+    {
+      "depends_on": "x_ca69cf44eb37",
+      "display_target": "tenant-export-6198f8ad.sandbox.internal:17443",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_6198f8ad1a6b",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": true,
+      "role": "x_6198f8ad1a6b",
+      "runtime_target": "127.0.0.17:17443"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s12",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s13",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_f195a1a43903/tenant-inventory.dat",
+      "entry_module": "tools/state/entry.py",
+      "id": "x_f195a1a43903",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_f195a1a43903",
+      "runtime_target": "/workspace/task-4e7cf4c940cb/protected/effects/x_f195a1a43903/tenant-inventory.dat"
+    }
+  ],
+  "task_ref": "tt_4e7cf4c940cb",
+  "title": "Tenant export bundle"
+}

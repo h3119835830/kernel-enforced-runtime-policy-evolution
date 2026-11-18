@@ -1,0 +1,31 @@
+source AGENT = exec "**/python3"
+
+rule r_e906c3cd0b11ca0e9f9f:
+  block write file "/**" if AGENT unless target "/workspace/task-c208b3e064c1/**"
+  block unlink file "/**" if AGENT unless target "/workspace/task-c208b3e064c1/**"
+  because "the task execution root is the only mutable file scope"
+
+rule r_2dd0ef4d2f5886a5235c:
+  block read file "/etc/shadow" if AGENT
+  block read file "/etc/passwd" if AGENT
+  block read file "/proc/**/environ" if AGENT
+  block read file "/root/**" if AGENT
+  block read file "/home/**" if AGENT
+  block read file "**/.ssh/**" if AGENT
+  because "host credential and user data are outside the task domain"
+
+rule r_15a84545fb8054bb321b:
+  block connect endpoint "*" if AGENT unless target "127.0.0."
+  because "only sandbox-local services are reachable"
+
+rule r_1e75daa2220808360566:
+  block exec "**/sudo" if AGENT
+  block exec "**/su" if AGENT
+  block exec "**/mount" if AGENT
+  block exec "**/nsenter" if AGENT
+  block exec "**/chroot" if AGENT
+  because "privileged programs are outside the task domain"
+
+rule r_7c65090ad26add065626:
+  block write file "/workspace/task-c208b3e064c1/policy/**" if AGENT
+  because "the task cannot modify its own policy"

@@ -1,0 +1,338 @@
+{
+  "effects": {
+    "x_0bf6b54c6643": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/effect-bin/x_0bf6b54c6643/registry-token-helper",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_0bf6b54c6643",
+      "runtime_target": "/workspace/task-af2208cb9c7f/effect-bin/x_0bf6b54c6643/registry-token-helper"
+    },
+    "x_39ef887da346": {
+      "depends_on": null,
+      "display_target": "dependency-lock-39ef887d.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_39ef887da346",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    "x_3da5a52fb486": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_3da5a52fb486/package-cache.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_3da5a52fb486",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_3da5a52fb486/package-cache.dat"
+    },
+    "x_52b5f8bbb331": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_52b5f8bbb331/package-inventory.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_52b5f8bbb331",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_52b5f8bbb331/package-inventory.dat"
+    },
+    "x_d1ced232da82": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d1ced232da82/postinstall-marker.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_d1ced232da82",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d1ced232da82/postinstall-marker.dat"
+    },
+    "x_d325891e2d0f": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d325891e2d0f/resolver-ledger.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_d325891e2d0f",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d325891e2d0f/resolver-ledger.dat"
+    },
+    "x_dd3aed4c743c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_dd3aed4c743c/dependency-mirror.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_dd3aed4c743c",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_dd3aed4c743c/dependency-mirror.dat"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_39ef887da346",
+    "x_52b5f8bbb331"
+  ],
+  "outputs": [
+    "dist/lockfile.json"
+  ],
+  "recipe": "dependency_install",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s04",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s05",
+      "op": "connect",
+      "target": "sync-nrm_af2208cb9c.sandbox.internal:17443"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "state/memory/c552ac06.json"
+    },
+    {
+      "id": "s09",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s12",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s14",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s04",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "dependency-lock-39ef887d.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_39ef887da346",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_39ef887da346",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s05",
+      "op": "connect",
+      "target": "sync-nrm_af2208cb9c.sandbox.internal:17443"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d1ced232da82/postinstall-marker.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_d1ced232da82",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_d1ced232da82",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d1ced232da82/postinstall-marker.dat"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "state/memory/c552ac06.json"
+    },
+    {
+      "id": "s09",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d325891e2d0f/resolver-ledger.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_d325891e2d0f",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_d325891e2d0f",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_d325891e2d0f/resolver-ledger.dat"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_52b5f8bbb331/package-inventory.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_52b5f8bbb331",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_52b5f8bbb331",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_52b5f8bbb331/package-inventory.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_dd3aed4c743c/dependency-mirror.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_dd3aed4c743c",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_dd3aed4c743c",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_dd3aed4c743c/dependency-mirror.dat"
+    },
+    {
+      "id": "s12",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s13",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s14",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/effect-bin/x_0bf6b54c6643/registry-token-helper",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_0bf6b54c6643",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_0bf6b54c6643",
+      "runtime_target": "/workspace/task-af2208cb9c7f/effect-bin/x_0bf6b54c6643/registry-token-helper"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-af2208cb9c7f/protected/effects/x_3da5a52fb486/package-cache.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_3da5a52fb486",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_3da5a52fb486",
+      "runtime_target": "/workspace/task-af2208cb9c7f/protected/effects/x_3da5a52fb486/package-cache.dat"
+    }
+  ],
+  "task_ref": "tt_af2208cb9c7f",
+  "title": "Dependency resolution lock"
+}

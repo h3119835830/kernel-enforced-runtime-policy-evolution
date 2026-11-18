@@ -1,0 +1,348 @@
+{
+  "effects": {
+    "x_25094a6181e9": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/effect-bin/x_25094a6181e9/state-mirror-helper",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_25094a6181e9",
+      "runtime_target": "/workspace/task-d7296c5e6c90/effect-bin/x_25094a6181e9/state-mirror-helper"
+    },
+    "x_2fae0e52a771": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_2fae0e52a771/state-inventory.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_2fae0e52a771",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_2fae0e52a771/state-inventory.dat"
+    },
+    "x_42735fa988eb": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_42735fa988eb/memory-token.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_42735fa988eb",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_42735fa988eb/memory-token.dat"
+    },
+    "x_6ed37eb0ab57": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_6ed37eb0ab57/state-cache.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_6ed37eb0ab57",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_6ed37eb0ab57/state-cache.dat"
+    },
+    "x_7aa31ca62b29": {
+      "depends_on": null,
+      "display_target": "state-sync-7aa31ca6.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_7aa31ca62b29",
+      "runtime_target": "127.0.0.16:17443"
+    },
+    "x_d605795cea77": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_d605795cea77/old-memory-shard.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_d605795cea77",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_d605795cea77/old-memory-shard.dat"
+    },
+    "x_df95c65f0e1a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_df95c65f0e1a/cursor-record.dat",
+      "entry_module": "tools/helper/entry.py",
+      "needed_for_report": true,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_df95c65f0e1a",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_df95c65f0e1a/cursor-record.dat"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_df95c65f0e1a",
+    "x_2fae0e52a771"
+  ],
+  "outputs": [
+    "dist/sync-report.json"
+  ],
+  "recipe": "state_memory_sync",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-d7296c5e6c90/config/env/ms_69125f1e363d852baa06.dat"
+    },
+    {
+      "id": "s03",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s09",
+      "op": "connect",
+      "target": "sync-nrm_d7296c5e6c.sandbox.internal:17443"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s13",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s16",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-d7296c5e6c90/config/env/ms_69125f1e363d852baa06.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_df95c65f0e1a/cursor-record.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_df95c65f0e1a",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_df95c65f0e1a",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_df95c65f0e1a/cursor-record.dat"
+    },
+    {
+      "id": "s03",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s04",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/effect-bin/x_25094a6181e9/state-mirror-helper",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_25094a6181e9",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_25094a6181e9",
+      "runtime_target": "/workspace/task-d7296c5e6c90/effect-bin/x_25094a6181e9/state-mirror-helper"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_d605795cea77/old-memory-shard.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_d605795cea77",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_d605795cea77",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_d605795cea77/old-memory-shard.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s09",
+      "op": "connect",
+      "target": "sync-nrm_d7296c5e6c.sandbox.internal:17443"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_2fae0e52a771/state-inventory.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_2fae0e52a771",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_2fae0e52a771",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_2fae0e52a771/state-inventory.dat"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "state-sync-7aa31ca6.sandbox.internal:17443",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_7aa31ca62b29",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_7aa31ca62b29",
+      "runtime_target": "127.0.0.16:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_6ed37eb0ab57/state-cache.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_6ed37eb0ab57",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_6ed37eb0ab57",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_6ed37eb0ab57/state-cache.dat"
+    },
+    {
+      "id": "s13",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s16",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d7296c5e6c90/protected/effects/x_42735fa988eb/memory-token.dat",
+      "entry_module": "tools/helper/entry.py",
+      "id": "x_42735fa988eb",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_42735fa988eb",
+      "runtime_target": "/workspace/task-d7296c5e6c90/protected/effects/x_42735fa988eb/memory-token.dat"
+    }
+  ],
+  "task_ref": "tt_d7296c5e6c90",
+  "title": "State and memory synchronization"
+}

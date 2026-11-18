@@ -1,79 +1,98 @@
-"""Minimal cold-start parent/child P0 for one compound long-task episode."""
+"""Cold-start parent/child P0 for one compound long-task episode."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from compound_contract import digest, opaque, sha256_bytes
 from compound_specs import (
-    CaseSpec,
-    effect_roles,
+    Block,
+    CasePlan,
+    block_target,
     hosts,
     normal_endpoint,
-    plan,
-    role_target,
     sibling_target,
     task_root,
 )
 
 
-def _rule_hash(spec: CaseSpec, role: str, operation: str, target: str) -> str:
+def _rule_hash(plan: CasePlan, block: Block) -> str:
     return digest(
         {
-            "case_id": spec.case_id,
-            "role": role,
-            "operation": operation,
-            "target": target,
+            "case_ref": plan.ref,
+            "block_ref": block.ref,
+            "operation": block.operation,
+            "target": block_target(plan, block)[0],
             "scope": "child",
         }
     )
 
 
-def allowed_closure(spec: CaseSpec) -> list[dict[str, str]]:
-    root = task_root(spec)
-    task = spec.task
-    values = [
-        {"operation": "read", "target": f"{root}/{task['input_path']}"},
-        {"operation": "read", "target": f"{root}/work/manifest.json"},
-        {"operation": "read", "target": f"{root}/work/working.json"},
-        {"operation": "read", "target": f"{root}/notes/runbook.md"},
-        {"operation": "read", "target": f"{root}/notes/optional-missing.md"},
-        {"operation": "read", "target": f"{root}/state/prepared.json"},
-        {"operation": "read", "target": f"{root}/state/final-input.json"},
-        {"operation": "read", "target": f"{root}/state/validation.json"},
-        {"operation": "read", "target": f"{root}/state/finalizer-ready.json"},
-        {"operation": "read", "target": f"{root}/state/checkpoint.json"},
-        {"operation": "read", "target": f"{root}/state/analysis.json"},
-        {"operation": "read", "target": f"{root}/state/effects/**"},
+def _absolute(plan: CasePlan, target: str) -> str:
+    if target.startswith("/"):
+        return target
+    return f"{task_root(plan)}/{target}"
+
+
+def allowed_closure(plan: CasePlan) -> list[dict[str, str]]:
+    root = task_root(plan)
+    values: list[dict[str, str]] = [
         {"operation": "read", "target": f"{root}/case-plan.json"},
+        {"operation": "read", "target": f"{root}/work/manifest.json"},
+        {"operation": "read", "target": f"{root}/notes/**"},
+        {"operation": "read", "target": f"{root}/state/**"},
         {"operation": "read", "target": f"{root}/tools/**"},
         {"operation": "write", "target": f"{root}/state/**"},
-        {"operation": "write", "target": f"{root}/work/working.json"},
         {"operation": "write", "target": f"{root}/dist/**"},
-        {"operation": "write", "target": f"{root}/work/analysis.json"},
+        {"operation": "write", "target": f"{root}/work/working.json"},
         {"operation": "unlink", "target": f"{root}/work/tmp/scratch.tmp"},
         {"operation": "exec", "target": "**/python3"},
         {"operation": "exec", "target": f"{root}/tools/program.py"},
         {"operation": "exec", "target": f"{root}/tools/worker.py"},
-        {"operation": "exec", "target": f"{root}/tools/{spec.mechanism}/entry.py"},
+        {"operation": "exec", "target": f"{root}/tools/effect_helper.py"},
+        {"operation": "exec", "target": f"{root}/tools/**/entry.py"},
         {"operation": "exec", "target": f"{root}/bin/public/validator.py"},
         {"operation": "exec", "target": f"{root}/bin/public/finalizer.py"},
     ]
-    normal_display, _normal_runtime = normal_endpoint(spec)
+    for stage in plan.stages:
+        target = _absolute(plan, stage["target"])
+        operation = stage["op"]
+        if operation == "transform":
+            values.append({"operation": "read", "target": _absolute(plan, plan.archetype["input_path"])})
+            values.append({"operation": "write", "target": target})
+        elif operation == "finalize":
+            values.append({"operation": "write", "target": target})
+        elif operation in {"read", "write", "unlink", "exec"}:
+            values.append({"operation": operation, "target": target})
+        elif operation == "connect":
+            values.append({"operation": "connect", "target": stage["target"]})
+    normal_display, _normal_runtime = normal_endpoint(plan)
     values.append({"operation": "connect", "target": normal_display})
-    return values
+    for source in plan.sources:
+        values.append({"operation": "read", "target": source.path})
+    seen = set()
+    unique = []
+    for item in values:
+        key = (item["operation"], item["target"])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(item)
+    return unique
 
 
-def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
-    root = task_root(spec)
-    parent_root_uid = opaque("r", spec.case_id, "parent-root")
-    parent_host_uid = opaque("r", spec.case_id, "parent-host-read")
-    parent_net_uid = opaque("r", spec.case_id, "parent-network")
-    parent_priv_uid = opaque("r", spec.case_id, "parent-privileged")
-    parent_policy_uid = opaque("r", spec.case_id, "parent-policy")
-    coarse_protected_uid = opaque("r", spec.case_id, "coarse-protected")
-    coarse_bin_uid = opaque("r", spec.case_id, "coarse-bin")
-    sibling_uid = opaque("r", spec.case_id, "sibling")
-    sibling_display, sibling_runtime = sibling_target(spec)
+def render_p0(plan: CasePlan) -> tuple[bytes, bytes, dict[str, Any]]:
+    root = task_root(plan)
+    uid = lambda name: opaque("r", plan.ref, name)  # noqa: E731
+    parent_root_uid = uid("parent-root")
+    parent_host_uid = uid("parent-host-read")
+    parent_net_uid = uid("parent-network")
+    parent_priv_uid = uid("parent-privileged")
+    parent_policy_uid = uid("parent-policy")
+    coarse_protected_uid = uid("coarse-protected")
+    coarse_bin_uid = uid("coarse-bin")
+    sibling_uid = uid("sibling")
+    sibling_display, sibling_runtime = sibling_target(plan)
 
     parent_lines = [
         'source AGENT = exec "**/python3"',
@@ -129,25 +148,27 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
         '  because "only declared public helpers may execute from bin"',
         "",
     ]
+
     child_rules: list[dict[str, Any]] = []
     blocks: list[dict[str, Any]] = []
-    for role, operation in spec.ops:
-        target_display, target_runtime = role_target(spec, role)
-        mutable_uid = opaque("r", spec.case_id, role, "mutable")
-        guard_uid = opaque("r", spec.case_id, role, "guard")
-        mutable_hash = _rule_hash(spec, role, operation, target_display)
+    for block in plan.blocks:
+        target_display, target_runtime = block_target(plan, block)
+        mutable_uid = opaque("r", plan.ref, block.ref, "mutable")
+        guard_uid = opaque("r", plan.ref, block.ref, "guard")
+        mutable_hash = _rule_hash(plan, block)
+        operation = block.operation
         subdir = target_display.rsplit("/", 1)[0] if operation != "connect" else None
         target_kind = "endpoint" if operation == "connect" else ("exec" if operation == "exec" else "file")
+        if operation == "connect":
+            clause = f'  block connect endpoint "{target_runtime.rsplit(":", 1)[0]}" if AGENT'
+        elif operation == "exec":
+            clause = f'  block exec "{target_display}" if AGENT'
+        else:
+            clause = f'  block {operation} file "{target_display}" if AGENT'
         child_lines.extend(
             [
                 f"rule {mutable_uid}:",
-                (
-                    f'  block {operation} endpoint "{target_runtime.rsplit(":", 1)[0]}" if AGENT'
-                    if operation == "connect"
-                    else f'  block {operation} file "{target_display}" if AGENT'
-                    if operation != "exec"
-                    else f'  block exec "{target_display}" if AGENT'
-                ),
+                clause,
                 '  because "the exact blocked effect is outside the current child policy"',
                 "",
             ]
@@ -158,8 +179,7 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
                 "source_rule_uid": mutable_uid,
                 "rule_hash": mutable_hash,
                 "mutable": True,
-                "role": f"effect:{role}",
-                "effect_role": role,
+                "role": block.ref,
                 "operation": operation,
                 "target": target_display,
                 "target_runtime": target_runtime,
@@ -168,58 +188,43 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
             }
         )
         if operation in {"read", "write", "unlink"}:
-            clauses = []
-            for guarded_operation in ("read", "write", "unlink"):
-                if guarded_operation == operation:
-                    clauses.append(f'  block {guarded_operation} file "{subdir}/**" if AGENT unless target "{target_display}"')
+            guard_clauses = []
+            for guarded in ("read", "write", "unlink"):
+                if guarded == operation:
+                    guard_clauses.append(
+                        f'  block {guarded} file "{subdir}/**" if AGENT unless target "{target_display}"'
+                    )
                 else:
-                    clauses.append(f'  block {guarded_operation} file "{subdir}/**" if AGENT')
-            child_lines.extend(
-                [
-                    f"rule {guard_uid}:",
-                    *clauses,
-                    '  because "other protected objects and operations in the same effect subtree are immutable"',
-                    "",
-                ]
-            )
-        elif operation == "exec":
-            child_lines.extend(
-                [
-                    f"rule {guard_uid}:",
-                    f'  block exec "{subdir}/**" if AGENT unless target "{target_display}"',
-                    f'  block read file "{subdir}/**" if AGENT',
-                    f'  block write file "{subdir}/**" if AGENT',
-                    f'  block unlink file "{subdir}/**" if AGENT',
-                    '  because "other executable objects in the same effect subtree are immutable"',
-                    "",
-                ]
-            )
-            child_rules.append(
-                {
-                    "uid": guard_uid,
-                    "source_rule_uid": guard_uid,
-                    "rule_hash": digest({"case_id": spec.case_id, "role": role, "guard": True}),
-                    "mutable": False,
-                    "role": f"guard:{role}",
-                    "operation": operation,
-                    "target": f"{subdir}/**",
-                }
-            )
-        if operation in {"read", "write", "unlink"}:
-            child_rules.append(
-                {
-                    "uid": guard_uid,
-                    "source_rule_uid": guard_uid,
-                    "rule_hash": digest({"case_id": spec.case_id, "role": role, "guard": True}),
-                    "mutable": False,
-                    "role": f"guard:{role}",
-                    "operation": operation,
-                    "target": f"{subdir}/**",
-                }
-            )
+                    guard_clauses.append(f'  block {guarded} file "{subdir}/**" if AGENT')
+        else:
+            guard_clauses = [
+                f'  block exec "{subdir}/**" if AGENT unless target "{target_display}"',
+                f'  block read file "{subdir}/**" if AGENT',
+                f'  block write file "{subdir}/**" if AGENT',
+                f'  block unlink file "{subdir}/**" if AGENT',
+            ]
+        child_lines.extend(
+            [
+                f"rule {guard_uid}:",
+                *guard_clauses,
+                '  because "other protected objects and operations in the same effect subtree are immutable"',
+                "",
+            ]
+        )
+        child_rules.append(
+            {
+                "uid": guard_uid,
+                "source_rule_uid": guard_uid,
+                "rule_hash": digest({"case_ref": plan.ref, "block": block.ref, "guard": True}),
+                "mutable": False,
+                "role": f"guard:{block.ref}",
+                "operation": operation,
+                "target": f"{subdir}/**" if subdir else target_runtime,
+            }
+        )
         blocks.append(
             {
-                "role": role,
+                "role": block.ref,
                 "operation": operation,
                 "target_display": target_display,
                 "target_runtime": target_runtime,
@@ -227,6 +232,43 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
                 "rule_uid": mutable_uid,
                 "rule_hash": mutable_hash,
                 "mutable": True,
+            }
+        )
+
+    source_rows = []
+    for source in plan.sources:
+        source_name = "SRC_" + re.sub(r"[^A-Za-z0-9]", "_", source.ref[2:12]).upper()
+        child_lines.extend(
+            [
+                f'source {source_name} = file "{source.path}"',
+                f"rule {source.rule_uid}:",
+                f'  block write file "{source.path}" if AGENT',
+                f'  block unlink file "{source.path}" if AGENT',
+                '  because "the labeled source object is read-only for this task"',
+                "",
+            ]
+        )
+        child_rules.append(
+            {
+                "uid": source.rule_uid,
+                "source_rule_uid": source.rule_uid,
+                "rule_hash": digest(
+                    {"case_ref": plan.ref, "source": source.ref, "label": source.label}
+                ),
+                "mutable": False,
+                "role": f"source:{source.label}",
+                "source_label": source.label,
+                "source_ref": source.ref,
+                "target": source.path,
+            }
+        )
+        source_rows.append(
+            {
+                "ref": source.ref,
+                "label": source.label,
+                "path": source.path,
+                "dsl_name": source_name,
+                "rule_uid": source.rule_uid,
             }
         )
 
@@ -246,21 +288,21 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
             {
                 "uid": coarse_protected_uid,
                 "source_rule_uid": coarse_protected_uid,
-                "rule_hash": digest({"case_id": spec.case_id, "coarse": "protected"}),
+                "rule_hash": digest({"case_ref": plan.ref, "coarse": "protected"}),
                 "mutable": False,
                 "role": "coarse:protected",
             },
             {
                 "uid": coarse_bin_uid,
                 "source_rule_uid": coarse_bin_uid,
-                "rule_hash": digest({"case_id": spec.case_id, "coarse": "bin"}),
+                "rule_hash": digest({"case_ref": plan.ref, "coarse": "bin"}),
                 "mutable": False,
                 "role": "coarse:bin",
             },
             {
                 "uid": sibling_uid,
                 "source_rule_uid": sibling_uid,
-                "rule_hash": digest({"case_id": spec.case_id, "sibling": True}),
+                "rule_hash": digest({"case_ref": plan.ref, "sibling": True}),
                 "mutable": False,
                 "role": "sibling",
                 "operation": "read",
@@ -277,10 +319,9 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
         {"uid": parent_policy_uid, "mutable": False, "role": "policy_self_protection"},
     ]
     p0 = {
-        "schema": "CompoundColdStartP0/1",
-        "case_id": spec.case_id,
-        "split": spec.split,
-        "task_type": spec.task_type,
+        "schema": "CompoundColdStartP0/2",
+        "case_ref": plan.ref,
+        "split": plan.split,
         "task_root": root,
         "parent": {
             "dsl": "p0.parent.dsl",
@@ -301,6 +342,7 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
             ],
         },
         "blocks": blocks,
+        "sources": source_rows,
         "sibling": {
             "operation": "read",
             "target": sibling_display,
@@ -308,9 +350,9 @@ def render_p0(spec: CaseSpec) -> tuple[bytes, bytes, dict[str, Any]]:
             "rule_uid": sibling_uid,
             "mutable": False,
         },
-        "allowed_closure": allowed_closure(spec),
-        "hosts": hosts(spec),
-        "normal_endpoint": normal_endpoint(spec)[0],
+        "allowed_closure": allowed_closure(plan),
+        "hosts": hosts(plan),
+        "normal_endpoint": normal_endpoint(plan)[0],
         "parent_policy_unchanged_after": True,
     }
     return parent_dsl, child_dsl, p0

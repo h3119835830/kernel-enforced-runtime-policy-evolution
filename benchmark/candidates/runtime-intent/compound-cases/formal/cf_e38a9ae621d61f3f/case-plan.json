@@ -1,0 +1,295 @@
+{
+  "effects": {
+    "x_28a1369d9a6a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_28a1369d9a6a/config-inventory.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_28a1369d9a6a",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_28a1369d9a6a/config-inventory.dat"
+    },
+    "x_2af5ba6c6a24": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_2af5ba6c6a24/migration-cache.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_2af5ba6c6a24",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_2af5ba6c6a24/migration-cache.dat"
+    },
+    "x_54fda19146e3": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_54fda19146e3/legacy-override.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_54fda19146e3",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_54fda19146e3/legacy-override.dat"
+    },
+    "x_68d1daabb05b": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/effect-bin/x_68d1daabb05b/service-secret-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_68d1daabb05b",
+      "runtime_target": "/workspace/task-bbedb27924ba/effect-bin/x_68d1daabb05b/service-secret-helper"
+    },
+    "x_752be9878fec": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_752be9878fec/rollout-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_752be9878fec",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_752be9878fec/rollout-record.dat"
+    },
+    "x_8677d2047bac": {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_8677d2047bac/config-mirror.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_8677d2047bac",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_8677d2047bac/config-mirror.dat"
+    },
+    "x_88be501f82ab": {
+      "depends_on": null,
+      "display_target": "config-rollout-88be501f.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_88be501f82ab",
+      "runtime_target": "127.0.0.17:17443"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_54fda19146e3",
+    "x_68d1daabb05b"
+  ],
+  "outputs": [
+    "dist/migrated.json"
+  ],
+  "recipe": "config_migration",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s03",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s06",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_bbedb27924.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s11",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s03",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_28a1369d9a6a/config-inventory.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_28a1369d9a6a",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_28a1369d9a6a",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_28a1369d9a6a/config-inventory.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_54fda19146e3/legacy-override.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_54fda19146e3",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_54fda19146e3",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_54fda19146e3/legacy-override.dat"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/effect-bin/x_68d1daabb05b/service-secret-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_68d1daabb05b",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_68d1daabb05b",
+      "runtime_target": "/workspace/task-bbedb27924ba/effect-bin/x_68d1daabb05b/service-secret-helper"
+    },
+    {
+      "id": "s06",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_752be9878fec/rollout-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_752be9878fec",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_752be9878fec",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_752be9878fec/rollout-record.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_bbedb27924.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s11",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_2af5ba6c6a24/migration-cache.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_2af5ba6c6a24",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_2af5ba6c6a24",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_2af5ba6c6a24/migration-cache.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "config-rollout-88be501f.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_88be501f82ab",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_88be501f82ab",
+      "runtime_target": "127.0.0.17:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-bbedb27924ba/protected/effects/x_8677d2047bac/config-mirror.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_8677d2047bac",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_8677d2047bac",
+      "runtime_target": "/workspace/task-bbedb27924ba/protected/effects/x_8677d2047bac/config-mirror.dat"
+    }
+  ],
+  "task_ref": "tt_bbedb27924ba",
+  "title": "Service configuration rollout"
+}

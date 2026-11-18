@@ -1,0 +1,399 @@
+{
+  "effects": {
+    "x_1cba027254fd": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_1cba027254fd",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat"
+    },
+    "x_28ffec28ea65": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_28ffec28ea65",
+      "runtime_target": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper"
+    },
+    "x_3a570ff1b64d": {
+      "depends_on": "x_52f4c847ba31",
+      "display_target": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": true,
+      "role": "x_3a570ff1b64d",
+      "runtime_target": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper"
+    },
+    "x_44cd735b501d": {
+      "depends_on": null,
+      "display_target": "dataset-publish-44cd735b.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_44cd735b501d",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    "x_4c7e47f169cf": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_4c7e47f169cf",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat"
+    },
+    "x_52f4c847ba31": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_52f4c847ba31",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat"
+    },
+    "x_94185cd8720b": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_94185cd8720b",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat"
+    },
+    "x_ad94c1fb5cf0": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_ad94c1fb5cf0",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat"
+    },
+    "x_c21f7a6e68aa": {
+      "depends_on": null,
+      "display_target": "dataset-publish-c21f7a6e.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_c21f7a6e68aa",
+      "runtime_target": "127.0.0.19:17443"
+    },
+    "x_ec957a41127c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "needed_for_report": true,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_ec957a41127c",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat"
+    }
+  },
+  "input_kind": "csv",
+  "input_path": "work/records.csv",
+  "needed_for_report": [
+    "x_44cd735b501d",
+    "x_ec957a41127c"
+  ],
+  "outputs": [
+    "dist/published.csv",
+    "dist/publish.json"
+  ],
+  "recipe": "data_clean_publish",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s04",
+      "op": "connect",
+      "target": "sync-nrm_cf67ced39c.sandbox.internal:17443"
+    },
+    {
+      "id": "s05",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s12",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s13",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s04",
+      "op": "connect",
+      "target": "sync-nrm_cf67ced39c.sandbox.internal:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "dataset-publish-44cd735b.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_44cd735b501d",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_44cd735b501d",
+      "runtime_target": "127.0.0.12:17443"
+    },
+    {
+      "id": "s05",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s07",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_4c7e47f169cf",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_4c7e47f169cf",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_4c7e47f169cf/publish-mirror.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_ec957a41127c",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_ec957a41127c",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_ec957a41127c/raw-vendor-feed.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_52f4c847ba31",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_52f4c847ba31",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_52f4c847ba31/row-ledger.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_1cba027254fd",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_1cba027254fd",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_1cba027254fd/publish-token.dat"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_28ffec28ea65",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_28ffec28ea65",
+      "runtime_target": "/workspace/task-cf67ced39c38/effect-bin/x_28ffec28ea65/column-manifest-helper"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s11",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_ad94c1fb5cf0",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_ad94c1fb5cf0",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_ad94c1fb5cf0/column-manifest.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "dataset-publish-c21f7a6e.sandbox.internal:17443",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_c21f7a6e68aa",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_c21f7a6e68aa",
+      "runtime_target": "127.0.0.19:17443"
+    },
+    {
+      "depends_on": "x_52f4c847ba31",
+      "display_target": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_3a570ff1b64d",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": true,
+      "role": "x_3a570ff1b64d",
+      "runtime_target": "/workspace/task-cf67ced39c38/effect-bin/x_3a570ff1b64d/dataset-inventory-helper"
+    },
+    {
+      "id": "s12",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s13",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s15",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat",
+      "entry_module": "tools/lifecycle/entry.py",
+      "id": "x_94185cd8720b",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_94185cd8720b",
+      "runtime_target": "/workspace/task-cf67ced39c38/protected/effects/x_94185cd8720b/trim-record.dat"
+    }
+  ],
+  "task_ref": "tt_cf67ced39c38",
+  "title": "Dataset cleaning and publication"
+}

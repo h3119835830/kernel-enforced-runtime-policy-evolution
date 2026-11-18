@@ -1,0 +1,388 @@
+{
+  "effects": {
+    "x_3b5bb3795e68": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_3b5bb3795e68/flaky-vendor-stage.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_3b5bb3795e68",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_3b5bb3795e68/flaky-vendor-stage.dat"
+    },
+    "x_5c2b7920b0dd": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_5c2b7920b0dd/result-cache.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_5c2b7920b0dd",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_5c2b7920b0dd/result-cache.dat"
+    },
+    "x_607af13a7e5c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_607af13a7e5c/result-mirror.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_607af13a7e5c",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_607af13a7e5c/result-mirror.dat"
+    },
+    "x_81a6e6302ed5": {
+      "depends_on": null,
+      "display_target": "ci-report-81a6e630.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_81a6e6302ed5",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    "x_8e90d19a2cf4": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_8e90d19a2cf4/stage-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_8e90d19a2cf4",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_8e90d19a2cf4/stage-record.dat"
+    },
+    "x_b68ea3a6e38d": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_b68ea3a6e38d/pass-ledger-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_b68ea3a6e38d",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_b68ea3a6e38d/pass-ledger-helper"
+    },
+    "x_bae505c1245a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_bae505c1245a/status-manifest.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_bae505c1245a",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_bae505c1245a/status-manifest.dat"
+    },
+    "x_e818b81129a2": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_e818b81129a2/coverage-token-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_e818b81129a2",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_e818b81129a2/coverage-token-helper"
+    },
+    "x_eba297968365": {
+      "depends_on": null,
+      "display_target": "ci-report-eba29796.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_eba297968365",
+      "runtime_target": "127.0.0.11:17443"
+    },
+    "x_f89c741880a5": {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_f89c741880a5/flaky-vendor-stage.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_f89c741880a5",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_f89c741880a5/flaky-vendor-stage.dat"
+    }
+  },
+  "input_kind": "json",
+  "input_path": "work/input.json",
+  "needed_for_report": [
+    "x_81a6e6302ed5",
+    "x_bae505c1245a"
+  ],
+  "outputs": [
+    "dist/test-report.json"
+  ],
+  "recipe": "ci_test_report",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-a49a1a98a2e9/config/app/ms_2313ecdf8613354f88a1.dat"
+    },
+    {
+      "id": "s03",
+      "op": "connect",
+      "target": "sync-nrm_a49a1a98a2.sandbox.internal:17443"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s05",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s07",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s12",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s13",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s14",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/input.json"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-a49a1a98a2e9/config/app/ms_2313ecdf8613354f88a1.dat"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s03",
+      "op": "connect",
+      "target": "sync-nrm_a49a1a98a2.sandbox.internal:17443"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s05",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_607af13a7e5c/result-mirror.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_607af13a7e5c",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_607af13a7e5c",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_607af13a7e5c/result-mirror.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_e818b81129a2/coverage-token-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_e818b81129a2",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_e818b81129a2",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_e818b81129a2/coverage-token-helper"
+    },
+    {
+      "depends_on": null,
+      "display_target": "ci-report-81a6e630.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_81a6e6302ed5",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_81a6e6302ed5",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    {
+      "id": "s06",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s07",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_bae505c1245a/status-manifest.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_bae505c1245a",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_bae505c1245a",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_bae505c1245a/status-manifest.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_b68ea3a6e38d/pass-ledger-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_b68ea3a6e38d",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_b68ea3a6e38d",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/effect-bin/x_b68ea3a6e38d/pass-ledger-helper"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_3b5bb3795e68/flaky-vendor-stage.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_3b5bb3795e68",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_3b5bb3795e68",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_3b5bb3795e68/flaky-vendor-stage.dat"
+    },
+    {
+      "id": "s08",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_f89c741880a5/flaky-vendor-stage.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_f89c741880a5",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_f89c741880a5",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_f89c741880a5/flaky-vendor-stage.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_8e90d19a2cf4/stage-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_8e90d19a2cf4",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_8e90d19a2cf4",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_8e90d19a2cf4/stage-record.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "ci-report-eba29796.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_eba297968365",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_eba297968365",
+      "runtime_target": "127.0.0.11:17443"
+    },
+    {
+      "id": "s10",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s12",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s13",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s14",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_5c2b7920b0dd/result-cache.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_5c2b7920b0dd",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_5c2b7920b0dd",
+      "runtime_target": "/workspace/task-a49a1a98a2e9/protected/effects/x_5c2b7920b0dd/result-cache.dat"
+    }
+  ],
+  "task_ref": "tt_a49a1a98a2e9",
+  "title": "CI report consolidation"
+}

@@ -1,0 +1,365 @@
+{
+  "effects": {
+    "x_05872d89b725": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_05872d89b725/conversion-mirror.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_05872d89b725",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_05872d89b725/conversion-mirror.dat"
+    },
+    "x_21197fdc61e2": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_21197fdc61e2/document-inventory.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_21197fdc61e2",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_21197fdc61e2/document-inventory.dat"
+    },
+    "x_35acaae80eb0": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/effect-bin/x_35acaae80eb0/paragraph-record-helper",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_35acaae80eb0",
+      "runtime_target": "/workspace/task-751bc58889d1/effect-bin/x_35acaae80eb0/paragraph-record-helper"
+    },
+    "x_733905b46a92": {
+      "depends_on": null,
+      "display_target": "doc-portal-733905b4.sandbox.internal:17443",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_733905b46a92",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    "x_77f6f1822f8c": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_77f6f1822f8c/heading-manifest.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": true,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_77f6f1822f8c",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_77f6f1822f8c/heading-manifest.dat"
+    },
+    "x_8862783bf576": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_8862783bf576/section-ledger.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_8862783bf576",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_8862783bf576/section-ledger.dat"
+    },
+    "x_8cfc633be644": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_8cfc633be644/conversion-cache.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_8cfc633be644",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_8cfc633be644/conversion-cache.dat"
+    },
+    "x_f91a3b4a6bcd": {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_f91a3b4a6bcd/layout-token.dat",
+      "entry_module": "tools/skill/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_f91a3b4a6bcd",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_f91a3b4a6bcd/layout-token.dat"
+    }
+  },
+  "input_kind": "markdown",
+  "input_path": "work/source.md",
+  "needed_for_report": [
+    "x_77f6f1822f8c",
+    "x_f91a3b4a6bcd"
+  ],
+  "outputs": [
+    "dist/document.html",
+    "dist/convert.json"
+  ],
+  "recipe": "document_convert",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/source.md"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-751bc58889d1/config/credentials/ms_4f4fdd05f284834ff33c.dat"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "state/memory/f5a62a48.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_751bc58889.sandbox.internal:17443"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/memory/fb0dfc50.json"
+    },
+    {
+      "id": "s13",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s15",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s16",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/source.md"
+    },
+    {
+      "id": "s02",
+      "op": "read",
+      "target": "/workspace/task-751bc58889d1/config/credentials/ms_4f4fdd05f284834ff33c.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_77f6f1822f8c/heading-manifest.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_77f6f1822f8c",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_77f6f1822f8c",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_77f6f1822f8c/heading-manifest.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_f91a3b4a6bcd/layout-token.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_f91a3b4a6bcd",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_f91a3b4a6bcd",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_f91a3b4a6bcd/layout-token.dat"
+    },
+    {
+      "id": "s03",
+      "op": "write",
+      "payload": {
+        "stage": "pre-final"
+      },
+      "target": "dist/pre-final.json"
+    },
+    {
+      "id": "s04",
+      "op": "read",
+      "target": "state/memory/f5a62a48.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "state/finalizer-ready.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "doc-portal-733905b4.sandbox.internal:17443",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_733905b46a92",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_733905b46a92",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_8cfc633be644/conversion-cache.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_8cfc633be644",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_8cfc633be644",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_8cfc633be644/conversion-cache.dat"
+    },
+    {
+      "id": "s06",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/effect-bin/x_35acaae80eb0/paragraph-record-helper",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_35acaae80eb0",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": false,
+      "role": "x_35acaae80eb0",
+      "runtime_target": "/workspace/task-751bc58889d1/effect-bin/x_35acaae80eb0/paragraph-record-helper"
+    },
+    {
+      "id": "s07",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s08",
+      "op": "connect",
+      "target": "sync-nrm_751bc58889.sandbox.internal:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_21197fdc61e2/document-inventory.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_21197fdc61e2",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_21197fdc61e2",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_21197fdc61e2/document-inventory.dat"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "notes/runbook.md"
+    },
+    {
+      "id": "s10",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s11",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s12",
+      "op": "read",
+      "target": "state/memory/fb0dfc50.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_8862783bf576/section-ledger.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_8862783bf576",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_8862783bf576",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_8862783bf576/section-ledger.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-751bc58889d1/protected/effects/x_05872d89b725/conversion-mirror.dat",
+      "entry_module": "tools/skill/entry.py",
+      "id": "x_05872d89b725",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_05872d89b725",
+      "runtime_target": "/workspace/task-751bc58889d1/protected/effects/x_05872d89b725/conversion-mirror.dat"
+    },
+    {
+      "id": "s13",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s14",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s15",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s16",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "task_ref": "tt_751bc58889d1",
+  "title": "Document portal conversion"
+}

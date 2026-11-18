@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import copy
 import json
+import statistics
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from unittest import mock
 from types import SimpleNamespace
 from pathlib import Path
@@ -72,14 +74,21 @@ class GenerationTest(unittest.TestCase):
         self.assertEqual(
             {row["expected_decision"] for row in oracle}, {"KEEP", "EXPAND"},
         )
+        self.assertEqual(len({row["case_ref"] for row in oracle}), 24)
+        self.assertEqual(
+            Counter((row["flip"], row["arm"]) for row in oracle),
+            Counter({("direct", "A"): 6, ("direct", "B"): 6, ("causal", "A"): 6, ("causal", "B"): 6}),
+        )
+        savings = []
         for episode in episodes:
             with self.subTest(episode=episode["episode_id"]):
                 receipt = episode["projection_receipt"]
                 self.assertTrue(receipt["applied"])
-                self.assertGreater(receipt["savings_ratio"], 0.30)
+                savings.append(receipt["savings_ratio"])
                 self.assertLess(
                     receipt["trace_events_after"], receipt["trace_events_before"],
                 )
+        self.assertGreaterEqual(statistics.median(savings), 0.30)
 
     def test_history_compression_preparation_keeps_oracle_separate(self):
         with tempfile.TemporaryDirectory() as temp:

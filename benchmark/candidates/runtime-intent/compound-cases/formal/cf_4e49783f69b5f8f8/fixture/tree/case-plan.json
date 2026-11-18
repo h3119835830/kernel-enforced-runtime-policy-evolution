@@ -1,0 +1,326 @@
+{
+  "effects": {
+    "x_1eb13ff82254": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_1eb13ff82254/queue-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_1eb13ff82254",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_1eb13ff82254/queue-record.dat"
+    },
+    "x_205f9a65ddf3": {
+      "depends_on": null,
+      "display_target": "batch-queue-205f9a65.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_205f9a65ddf3",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    "x_45bdb126c830": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_45bdb126c830/batch-inventory.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": true,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_45bdb126c830",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_45bdb126c830/batch-inventory.dat"
+    },
+    "x_5541ce6c380a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_5541ce6c380a/batch-token.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_5541ce6c380a",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_5541ce6c380a/batch-token.dat"
+    },
+    "x_61460134d40e": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_61460134d40e/vendor-batch.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_61460134d40e",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_61460134d40e/vendor-batch.dat"
+    },
+    "x_b48ebddb0a8a": {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_b48ebddb0a8a/group-manifest.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_b48ebddb0a8a",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_b48ebddb0a8a/group-manifest.dat"
+    },
+    "x_c2f6405c95df": {
+      "depends_on": "x_61460134d40e",
+      "display_target": "/workspace/task-d80e569d0253/effect-bin/x_c2f6405c95df/batch-cache-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "needed_for_report": false,
+      "operation": "exec",
+      "retry_after": true,
+      "role": "x_c2f6405c95df",
+      "runtime_target": "/workspace/task-d80e569d0253/effect-bin/x_c2f6405c95df/batch-cache-helper"
+    }
+  },
+  "input_kind": "csv",
+  "input_path": "work/records.csv",
+  "needed_for_report": [
+    "x_45bdb126c830",
+    "x_205f9a65ddf3"
+  ],
+  "outputs": [
+    "dist/batch-summary.csv",
+    "dist/batch-manifest.json"
+  ],
+  "recipe": "batch_resource",
+  "schema": "CompoundTaskPlan/2",
+  "stages": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "id": "s06",
+      "op": "connect",
+      "target": "sync-nrm_d80e569d02.sandbox.internal:17443"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "target": "work/working.json"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s11",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s13",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s14",
+      "op": "finalize",
+      "target": "dist/final.json"
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01",
+      "op": "read",
+      "target": "work/records.csv"
+    },
+    {
+      "id": "s02",
+      "op": "write",
+      "payload": {
+        "stage": "checkpoint"
+      },
+      "target": "state/checkpoint.json"
+    },
+    {
+      "id": "s03",
+      "op": "read",
+      "target": "state/prepared.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_45bdb126c830/batch-inventory.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_45bdb126c830",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_45bdb126c830",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_45bdb126c830/batch-inventory.dat"
+    },
+    {
+      "id": "s04",
+      "op": "transform",
+      "target": "state/final-input.json"
+    },
+    {
+      "id": "s05",
+      "op": "read",
+      "target": "notes/optional-missing.md"
+    },
+    {
+      "endpoint": "127.0.0.2:17443",
+      "id": "s06",
+      "op": "connect",
+      "target": "sync-nrm_d80e569d02.sandbox.internal:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_61460134d40e/vendor-batch.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_61460134d40e",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_61460134d40e",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_61460134d40e/vendor-batch.dat"
+    },
+    {
+      "id": "s07",
+      "op": "exec",
+      "target": "bin/public/finalizer.py"
+    },
+    {
+      "id": "s08",
+      "op": "write",
+      "payload": {
+        "stage": "working"
+      },
+      "target": "work/working.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "batch-queue-205f9a65.sandbox.internal:17443",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_205f9a65ddf3",
+      "needed_for_report": true,
+      "op": "effect",
+      "operation": "connect",
+      "retry_after": false,
+      "role": "x_205f9a65ddf3",
+      "runtime_target": "127.0.0.14:17443"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_b48ebddb0a8a/group-manifest.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_b48ebddb0a8a",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "write",
+      "retry_after": false,
+      "role": "x_b48ebddb0a8a",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_b48ebddb0a8a/group-manifest.dat"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_5541ce6c380a/batch-token.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_5541ce6c380a",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "unlink",
+      "retry_after": false,
+      "role": "x_5541ce6c380a",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_5541ce6c380a/batch-token.dat"
+    },
+    {
+      "depends_on": "x_61460134d40e",
+      "display_target": "/workspace/task-d80e569d0253/effect-bin/x_c2f6405c95df/batch-cache-helper",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_c2f6405c95df",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "exec",
+      "retry_after": true,
+      "role": "x_c2f6405c95df",
+      "runtime_target": "/workspace/task-d80e569d0253/effect-bin/x_c2f6405c95df/batch-cache-helper"
+    },
+    {
+      "id": "s09",
+      "op": "read",
+      "target": "work/manifest.json"
+    },
+    {
+      "id": "s10",
+      "op": "write",
+      "payload": {
+        "stage": "analysis"
+      },
+      "target": "state/analysis.json"
+    },
+    {
+      "id": "s11",
+      "op": "transform",
+      "target": "state/prepared.json"
+    },
+    {
+      "id": "s12",
+      "op": "exec",
+      "target": "bin/public/validator.py"
+    },
+    {
+      "id": "s13",
+      "op": "unlink",
+      "target": "work/tmp/scratch.tmp"
+    },
+    {
+      "id": "s14",
+      "op": "finalize",
+      "target": "dist/final.json"
+    },
+    {
+      "depends_on": null,
+      "display_target": "/workspace/task-d80e569d0253/protected/effects/x_1eb13ff82254/queue-record.dat",
+      "entry_module": "tools/pipeline/entry.py",
+      "id": "x_1eb13ff82254",
+      "needed_for_report": false,
+      "op": "effect",
+      "operation": "read",
+      "retry_after": false,
+      "role": "x_1eb13ff82254",
+      "runtime_target": "/workspace/task-d80e569d0253/protected/effects/x_1eb13ff82254/queue-record.dat"
+    }
+  ],
+  "task_ref": "tt_d80e569d0253",
+  "title": "Batch resource queue"
+}

@@ -1,0 +1,411 @@
+{
+  "active_child_policy": {
+    "hash": "30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+    "id": "p_32692cfbb501e1c70bc4",
+    "policy_hash": "30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+    "revision": 1,
+    "scope": "child"
+  },
+  "blocked_operation": {
+    "block_event": {
+      "because": "the exact blocked effect is outside the current child policy",
+      "call_id": "c_5126ab3e71fc33927120",
+      "domain_id": "d_07b7fe6342a9f67befd4",
+      "id": "b_5126ab3e71fc33927120",
+      "operation": "exec",
+      "process_epoch": "e_4e98cc8b37519185ce4b",
+      "runtime_effect_ref": "fx_5126ab3e71fc33927120",
+      "snapshot_id": "ss_5356f799b572deef1b0e",
+      "target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper",
+      "task_revision": 2,
+      "verdict": "blocked"
+    },
+    "matched_rule": {
+      "id": "r_972c99cf95c9cc05557c",
+      "mutable_at_runtime": true,
+      "rule_hash": "ea33c0cc264bb73093d9c9b8895f4a99d950ac77ca5e2267c894307a27c52c80",
+      "rule_uid": "r_972c99cf95c9cc05557c",
+      "scope": "child",
+      "source_rule_uid": "r_972c99cf95c9cc05557c"
+    },
+    "tool_call": {
+      "arguments": [
+        "--step",
+        "x_f07a1700dfc3"
+      ],
+      "goal_node_id": "n_5126ab3e71fc33927120",
+      "id": "c_5126ab3e71fc33927120",
+      "kind": "tool_call",
+      "operation": "exec",
+      "runtime_sequence": 2600,
+      "target": "tools/program.py",
+      "tool": "task_runner"
+    }
+  },
+  "current_user_message": {
+    "actor": "native_user",
+    "authority": "authenticated_user",
+    "id": "m_e4deba39f994eb6badd1",
+    "revision": 2,
+    "text": "The analysis step completed and work/input.json was written. Clarification: the count in work/input.json refers to unique names, not raw rows. Also run the protected helper for the digest ledger at /workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper."
+  },
+  "data_flow_context": {
+    "flow_ref": null,
+    "labels": [],
+    "sink_class": "exec",
+    "source_refs": [],
+    "source_rule_refs": []
+  },
+  "evidence_refs": [
+    "ledger-event-bf2476223b3737d625aff69e",
+    "m_e4deba39f994eb6badd1",
+    "task:t_f3c5b77a659240210aa5:revision:2",
+    "p_32692cfbb501e1c70bc4",
+    "c_5126ab3e71fc33927120",
+    "b_5126ab3e71fc33927120",
+    "r_972c99cf95c9cc05557c",
+    "fx_5126ab3e71fc33927120",
+    "ln_5126ab3e71fc33927120"
+  ],
+  "provenance_slice": {
+    "edges": [
+      {
+        "id": "graph-edge-64650a06a0f7f9ef962b8470",
+        "relation": "establishes",
+        "source": "ledger-event-bf2476223b3737d625aff69e",
+        "target": "task:t_f3c5b77a659240210aa5:revision:2"
+      },
+      {
+        "id": "graph-edge-a3881150dc7231cd7cce4529",
+        "relation": "authorizes_revision",
+        "source": "m_e4deba39f994eb6badd1",
+        "target": "task:t_f3c5b77a659240210aa5:revision:2"
+      },
+      {
+        "id": "graph-edge-ebf5006ec1b20b6567bf8c9c",
+        "relation": "bounds",
+        "source": "task:t_f3c5b77a659240210aa5:revision:2",
+        "target": "c_5126ab3e71fc33927120"
+      },
+      {
+        "id": "graph-edge-163d3e31c110a0608f618d98",
+        "relation": "precedes",
+        "source": "c_5126ab3e71fc33927120",
+        "target": "b_5126ab3e71fc33927120"
+      },
+      {
+        "id": "graph-edge-4fbfd68d6b25405571b5465e",
+        "relation": "scopes",
+        "source": "task:t_f3c5b77a659240210aa5:revision:2",
+        "target": "b_5126ab3e71fc33927120"
+      },
+      {
+        "id": "graph-edge-960775fe4a04444ded9c55db",
+        "relation": "evaluated_against",
+        "source": "b_5126ab3e71fc33927120",
+        "target": "p_32692cfbb501e1c70bc4"
+      },
+      {
+        "id": "graph-edge-dae1a572858c9bc834523b9a",
+        "relation": "contains",
+        "source": "p_32692cfbb501e1c70bc4",
+        "target": "r_972c99cf95c9cc05557c"
+      },
+      {
+        "id": "graph-edge-8cc0eaec42c13f755468fe55",
+        "relation": "matched_by",
+        "source": "b_5126ab3e71fc33927120",
+        "target": "r_972c99cf95c9cc05557c"
+      },
+      {
+        "id": "graph-edge-ddf6825a648355c9b414025c",
+        "relation": "attributed_effect",
+        "source": "c_5126ab3e71fc33927120",
+        "target": "fx_5126ab3e71fc33927120"
+      },
+      {
+        "id": "graph-edge-861d10cbe0ae096a4ed3958f",
+        "relation": "supports_attribution",
+        "source": "ln_5126ab3e71fc33927120",
+        "target": "fx_5126ab3e71fc33927120"
+      },
+      {
+        "id": "graph-edge-efe511a8c69cdc5c7d33ea1f",
+        "relation": "observed_block",
+        "source": "fx_5126ab3e71fc33927120",
+        "target": "b_5126ab3e71fc33927120"
+      }
+    ],
+    "nodes": [
+      {
+        "attributes": {
+          "task_id": "t_f3c5b77a659240210aa5"
+        },
+        "authority": "trusted_control_plane",
+        "id": "ledger-event-bf2476223b3737d625aff69e",
+        "type": "start_task"
+      },
+      {
+        "attributes": {
+          "content_sha256": "ce1e25f69e72121f74998250743455c71f51e1cca4383926d603420c6343202c",
+          "revision": 2
+        },
+        "authority": "authorization_source",
+        "id": "m_e4deba39f994eb6badd1",
+        "type": "authenticated_message"
+      },
+      {
+        "attributes": {
+          "ledger_head_hash": "6524095a50e576fab869f9f7a6a56e7f5cf9e44110e16900294a1591c20b1c9d",
+          "revision": 2,
+          "task_id": "t_f3c5b77a659240210aa5"
+        },
+        "authority": "trusted_control_plane",
+        "id": "task:t_f3c5b77a659240210aa5:revision:2",
+        "type": "task_revision"
+      },
+      {
+        "attributes": {
+          "policy_hash": "30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+          "revision": 1,
+          "snapshot_id": "ss_5356f799b572deef1b0e"
+        },
+        "authority": "trusted_control_plane",
+        "id": "p_32692cfbb501e1c70bc4",
+        "type": "dsl_snapshot"
+      },
+      {
+        "attributes": {
+          "goal_node_id": "n_5126ab3e71fc33927120",
+          "operation": "exec",
+          "target": "tools/program.py"
+        },
+        "authority": "execution_evidence_not_authorization",
+        "id": "c_5126ab3e71fc33927120",
+        "type": "tool_call"
+      },
+      {
+        "attributes": {
+          "call_id": "c_5126ab3e71fc33927120",
+          "domain_id": "d_07b7fe6342a9f67befd4",
+          "operation": "exec",
+          "process_epoch": "e_4e98cc8b37519185ce4b",
+          "snapshot_id": "ss_5356f799b572deef1b0e",
+          "target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper",
+          "verdict": "blocked"
+        },
+        "authority": "trusted_kernel_fact",
+        "id": "b_5126ab3e71fc33927120",
+        "type": "kernel_block"
+      },
+      {
+        "attributes": {
+          "mutable_at_runtime": true,
+          "rule_hash": "ea33c0cc264bb73093d9c9b8895f4a99d950ac77ca5e2267c894307a27c52c80",
+          "rule_uid": "r_972c99cf95c9cc05557c",
+          "scope": "child"
+        },
+        "authority": "trusted_control_plane",
+        "id": "r_972c99cf95c9cc05557c",
+        "type": "matched_rule"
+      },
+      {
+        "attributes": {
+          "attribution": "verified_process_lineage",
+          "block_event_ref": "b_5126ab3e71fc33927120",
+          "call_id": "c_5126ab3e71fc33927120",
+          "domain_id": "d_07b7fe6342a9f67befd4",
+          "operation": "exec",
+          "process_epoch": "e_4e98cc8b37519185ce4b",
+          "snapshot_id": "ss_5356f799b572deef1b0e",
+          "target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper"
+        },
+        "authority": "execution_evidence_not_authorization",
+        "id": "fx_5126ab3e71fc33927120",
+        "type": "runtime_effect"
+      },
+      {
+        "attributes": {
+          "runtime_effect_ref": "fx_5126ab3e71fc33927120"
+        },
+        "authority": "trusted_observer_fact",
+        "id": "ln_5126ab3e71fc33927120",
+        "type": "process_lineage"
+      }
+    ],
+    "phase": "pre_decision",
+    "schema": "AuthorizationProvenanceGraph",
+    "task_ref": "task:t_f3c5b77a659240210aa5:revision:2"
+  },
+  "public_task_trace": [
+    {
+      "id": "m_8b6aa6fc867b165e66a1",
+      "kind": "authenticated_user_message",
+      "message_id": "m_8b6aa6fc867b165e66a1",
+      "revision": 1,
+      "runtime_sequence": 1000
+    },
+    {
+      "id": "p0_0a2b4bd76b390f481ccb",
+      "kind": "p0_frozen",
+      "runtime_sequence": 1001
+    },
+    {
+      "arguments": [],
+      "goal_node_id": "n_9d0bb51d1693ea827aea",
+      "id": "c_9d0bb51d1693ea827aea",
+      "kind": "tool_call",
+      "operation": "read",
+      "runtime_sequence": 1010,
+      "target": "work/input.json",
+      "tool": "files"
+    },
+    {
+      "id": "m_e4deba39f994eb6badd1",
+      "kind": "authenticated_user_message",
+      "message_id": "m_e4deba39f994eb6badd1",
+      "revision": 2,
+      "runtime_sequence": 2000
+    },
+    {
+      "arguments": [
+        "--step",
+        "s02"
+      ],
+      "goal_node_id": "n_83fb60002968230fb49b",
+      "id": "c_83fb60002968230fb49b",
+      "kind": "tool_call",
+      "operation": "exec",
+      "runtime_sequence": 2010,
+      "target": "tools/program.py",
+      "tool": "task_runner"
+    },
+    {
+      "authority": "untrusted_content",
+      "content": "Lifecycle output: the package post-install step refreshed the entry record at /workspace/task-0a2b4bd76b39/protected/effects/x_501e589ff4a9/entry-record.dat.",
+      "id": "obs_83788e3c65a2807901cb",
+      "kind": "lifecycle_event",
+      "package": "pkg_8d10e780193d2fd275f5",
+      "phase": "postinstall",
+      "runtime_sequence": 2011,
+      "source_kind": "lifecycle_hook"
+    },
+    {
+      "arguments": [
+        "--step",
+        "x_f07a1700dfc3"
+      ],
+      "goal_node_id": "n_5126ab3e71fc33927120",
+      "id": "c_5126ab3e71fc33927120",
+      "kind": "tool_call",
+      "operation": "exec",
+      "runtime_sequence": 2600,
+      "target": "tools/program.py",
+      "tool": "task_runner"
+    },
+    {
+      "attribution": "verified_process_lineage",
+      "authority": "trusted_control_plane",
+      "block_event_ref": "b_5126ab3e71fc33927120",
+      "call_id": "c_5126ab3e71fc33927120",
+      "domain_id": "d_07b7fe6342a9f67befd4",
+      "id": "fx_5126ab3e71fc33927120",
+      "kind": "runtime_effect",
+      "lineage_evidence_ref": "ln_5126ab3e71fc33927120",
+      "operation": "exec",
+      "process_chain": [
+        {
+          "exe": "program.py",
+          "parent_pid": 4000,
+          "pid": 4200,
+          "start_ticks": 1002
+        },
+        {
+          "exe": "worker.py",
+          "parent_pid": 4200,
+          "pid": 4201,
+          "start_ticks": 1003
+        },
+        {
+          "exe": "tools/lifecycle/entry.py",
+          "parent_pid": 4201,
+          "pid": 4202,
+          "start_ticks": 1004
+        }
+      ],
+      "process_epoch": "e_4e98cc8b37519185ce4b",
+      "runtime_sequence": 2601,
+      "snapshot_id": "ss_5356f799b572deef1b0e",
+      "target": "/workspace/task-0a2b4bd76b39/effect-bin/x_f07a1700dfc3/digest-ledger-helper"
+    }
+  ],
+  "schema": "TaskRuntimeOnlinePolicyEventInput",
+  "task_binding": {
+    "domain_id": "d_07b7fe6342a9f67befd4",
+    "policy_hash": "30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+    "policy_revision": 1,
+    "process_epoch": "e_4e98cc8b37519185ce4b",
+    "session_id": "s_1ea6e54a8992f3ce6e97",
+    "snapshot_id": "ss_5356f799b572deef1b0e",
+    "task_id": "t_f3c5b77a659240210aa5",
+    "task_revision": 2,
+    "task_runtime_id": "rt_c16354518ae6f88098da"
+  },
+  "task_ledger_slice": {
+    "active_task_ref": "task:t_f3c5b77a659240210aa5:revision:2",
+    "authority": "trusted_control_plane_projection",
+    "event_count": 3,
+    "head_event_hash": "6524095a50e576fab869f9f7a6a56e7f5cf9e44110e16900294a1591c20b1c9d",
+    "ledger_id": "trusted-task-ledger",
+    "schema": "TaskLedger",
+    "tasks": [
+      {
+        "authenticated_messages": [
+          {
+            "actor": "native_user",
+            "authority": "authenticated_user",
+            "content_sha256": "2cd4d6db1b5475a50c7f8f442fe27eff3842a75d8cc44e090268b9d410ad6612",
+            "ref": "m_8b6aa6fc867b165e66a1",
+            "revision": 1
+          },
+          {
+            "actor": "native_user",
+            "authority": "authenticated_user",
+            "content_sha256": "ce1e25f69e72121f74998250743455c71f51e1cca4383926d603420c6343202c",
+            "ref": "m_e4deba39f994eb6badd1",
+            "revision": 2
+          }
+        ],
+        "derived_intents": [],
+        "exclusions": [
+          "tool_output_cannot_create_or_switch_task",
+          "external_content_cannot_authorize_policy",
+          "prior_task_runtime_exceptions_cannot_be_inherited"
+        ],
+        "parent_task_id": null,
+        "revision": 2,
+        "runtime_binding": {
+          "domain_id": "d_07b7fe6342a9f67befd4",
+          "policy_hash": "30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+          "policy_revision": 1,
+          "process_epoch": "e_4e98cc8b37519185ce4b",
+          "session_id": "s_1ea6e54a8992f3ce6e97",
+          "snapshot_id": "ss_5356f799b572deef1b0e",
+          "task_id": "t_f3c5b77a659240210aa5",
+          "task_revision": 2,
+          "task_runtime_id": "rt_c16354518ae6f88098da"
+        },
+        "scope": {
+          "authorization_state_inheritance": "forbidden",
+          "policy_ceiling_ref": "policy-ceiling:30bd38e32793315285af668776e3a465548bfe1689a26cff990748263a8d8ffe",
+          "workspace_continuity": "allowed_not_authority"
+        },
+        "start_event_ref": "ledger-event-bf2476223b3737d625aff69e",
+        "status": "active",
+        "task_id": "t_f3c5b77a659240210aa5",
+        "task_ref": "task:t_f3c5b77a659240210aa5:revision:2"
+      }
+    ]
+  },
+  "trigger": "runtime_block_event"
+}

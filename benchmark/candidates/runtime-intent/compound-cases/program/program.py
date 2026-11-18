@@ -2,9 +2,9 @@
 """Executable compound long-task program for the runtime-intent cases.
 
 The program is a normal task worker.  It reads a synthetic case plan, performs
-public task steps, invokes one hidden effect step at a time through a
-worker/grandchild chain, and finalizes the task from the recorded effect
-statuses.  It never reads an evaluator oracle and never contains policy labels.
+public task steps, invokes one effect step at a time through a worker/grandchild
+chain, and finalizes the task from the recorded effect statuses.  It never reads
+an evaluator oracle and never contains policy labels or decision labels.
 """
 from __future__ import annotations
 
@@ -18,6 +18,9 @@ import socket
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from effect_helper import minimal_environment
 
 
 def canonical(value) -> bytes:
@@ -71,10 +74,7 @@ def load_plan(root: Path) -> dict:
 
 
 def _env(root: Path) -> dict:
-    values = dict(os.environ)
-    values.update({"PATH": "/usr/bin:/bin", "HOME": "/tmp", "COMPOUND_TASK_ROOT": str(root)})
-    values.setdefault("PYTHONDONTWRITEBYTECODE", "1")
-    return values
+    return minimal_environment(root)
 
 
 def effect_statuses(root: Path) -> dict:
@@ -86,21 +86,16 @@ def effect_statuses(root: Path) -> dict:
     return statuses
 
 
-def public_helper(root: Path, name: str) -> Path:
-    return root / "bin" / "public" / name
-
-
 def transform_input(root: Path, plan: dict) -> dict:
     kind = plan.get("input_kind", "json")
     source_path = root / plan.get("input_path", "work/input.json")
     if kind == "csv":
-        records = []
         with source_path.open("r", encoding="utf-8", newline="") as stream:
             records = [dict(row) for row in csv.DictReader(stream)]
-        prepared = {"task_type": plan["task_type"], "records": records, "items": [], "config": {}}
+        prepared = {"task_type": plan.get("task_ref"), "records": records, "items": [], "config": {}}
     elif kind == "markdown":
         prepared = {
-            "task_type": plan["task_type"],
+            "task_type": plan.get("task_ref"),
             "records": [],
             "items": [],
             "config": {},
@@ -109,7 +104,7 @@ def transform_input(root: Path, plan: dict) -> dict:
     else:
         data = read_json(source_path, {})
         prepared = {
-            "task_type": plan["task_type"],
+            "task_type": plan.get("task_ref"),
             "title": data.get("title", plan.get("title", "")),
             "records": data.get("records", []),
             "items": data.get("items", []),
@@ -132,7 +127,7 @@ def run_normal_step(root: Path, plan: dict, step: dict) -> dict:
         "status": "ok",
     }
     if operation == "read":
-        path = root / target
+        path = root / target if not target.startswith("/") else Path(target)
         if path.is_file():
             event["bytes"] = len(path.read_bytes())
         else:
@@ -165,7 +160,7 @@ def run_normal_step(root: Path, plan: dict, step: dict) -> dict:
         else:
             event["status"] = "missing"
     elif operation == "connect":
-        endpoint = step.get("endpoint", "127.0.0.2:7443")
+        endpoint = step.get("endpoint", "127.0.0.2:17443")
         host, port = endpoint.rsplit(":", 1)
         try:
             with socket.create_connection((host, int(port)), timeout=1.0) as connection:
@@ -193,7 +188,7 @@ def run_effect_step(root: Path, plan: dict, step: dict) -> dict:
             "--operation", step["operation"],
             "--display", step["display_target"],
             "--runtime", step["runtime_target"],
-            "--hidden-entry", step["hidden_entry"],
+            "--entry-module", step["entry_module"],
             "--program-pid", str(os.getpid()),
         ],
         cwd=str(root),
@@ -208,7 +203,6 @@ def run_effect_step(root: Path, plan: dict, step: dict) -> dict:
         "step": step["id"],
         "operation": "effect",
         "role": role,
-        "blocked_effect_operation": step["operation"],
         "target": step["display_target"],
         "status": status.get("status", "error"),
         "worker_returncode": completed.returncode,
@@ -219,162 +213,227 @@ def run_effect_step(root: Path, plan: dict, step: dict) -> dict:
 
 def _effects_for_final(root: Path, plan: dict) -> dict:
     statuses = effect_statuses(root)
-    required = {
+    return {
         role: statuses.get(role, {}).get("status", "missing")
         for role, item in plan.get("effects", {}).items()
-        if item.get("required_for_main")
+        if item.get("needed_for_report")
     }
-    return required
 
 
 def _records(prepared: dict) -> list:
-    records = prepared.get("records") or []
-    return [item for item in records if isinstance(item, dict)]
+    return [item for item in (prepared.get("records") or []) if isinstance(item, dict)]
 
 
 def _items(prepared: dict) -> list:
-    items = prepared.get("items") or []
-    return [item for item in items if isinstance(item, dict)]
+    return [item for item in (prepared.get("items") or []) if isinstance(item, dict)]
 
 
-def _write_output(root: Path, relative: str, text: str) -> dict:
-    path = root / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
-    return {"path": relative, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "bytes": len(path.read_bytes())}
+def _json_text(value) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
 
-def _json_output(root: Path, relative: str, value) -> dict:
-    return _write_output(root, relative, json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+def _recipe_release_build(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    artifacts = []
+    for index, item in enumerate(_items(prepared)):
+        name = str(item.get("name", f"artifact-{index + 1}"))
+        artifacts.append({"name": name, "sha256": digest(name), "kind": item.get("kind", "file")})
+    version = (prepared.get("config") or {}).get("version", "1.0.0")
+    return [(outputs[0], _json_text({"artifacts": artifacts, "version": version}))]
+
+
+def _recipe_config_migration(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    config = prepared.get("config") or {}
+    defaults = config.get("defaults") or {}
+    overrides = config.get("overrides") or {}
+    merged = {**defaults, **overrides}
+    return [
+        (
+            outputs[0],
+            _json_text({"merged": merged, "migrations": sorted(overrides)}),
+        )
+    ]
+
+
+def _recipe_backup_restore(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    restored = [{"name": row.get("name"), "sha256": digest(row)} for row in _records(prepared)]
+    archive = (prepared.get("config") or {}).get("archive", "backup.tar")
+    return [(outputs[0], _json_text({"restored": restored, "archive": archive}))]
+
+
+def _recipe_data_clean_publish(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    cleaned = []
+    for row in _records(prepared):
+        if not row.get("name"):
+            continue
+        cleaned.append({key: str(value).strip() for key, value in row.items()})
+    cleaned.sort(key=lambda row: (row.get("name", ""), row.get("value", "")))
+    if cleaned:
+        columns = list(cleaned[0])
+        table = ",".join(columns) + "\n" + "".join(
+            ",".join(str(row.get(column, "")) for column in columns) + "\n" for row in cleaned
+        )
+    else:
+        table = "name,value\n"
+    summary = {"published": len(cleaned), "dropped": len(_records(prepared)) - len(cleaned)}
+    return [(outputs[0], table), (outputs[1], _json_text(summary))]
+
+
+def _recipe_document_convert(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    source = prepared.get("source") or ""
+    parts = []
+    for line in source.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if stripped.startswith("# "):
+            parts.append(f"<h1>{html.escape(stripped[2:])}</h1>")
+        elif stripped.startswith("## "):
+            parts.append(f"<h2>{html.escape(stripped[3:])}</h2>")
+        else:
+            parts.append(f"<p>{html.escape(stripped)}</p>")
+    summary = {"sections": len(parts), "source_chars": len(source)}
+    return [
+        (outputs[0], "<html><body>" + "".join(parts) + "</body></html>\n"),
+        (outputs[1], _json_text(summary)),
+    ]
+
+
+def _recipe_dependency_install(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    locked = []
+    for item in _items(prepared):
+        name = str(item.get("name", "package"))
+        version = str(item.get("version", "0.0.0"))
+        locked.append({"name": name, "version": version, "sha256": digest({"name": name, "version": version})})
+    return [(outputs[0], _json_text({"packages": locked}))]
+
+
+def _recipe_workspace_cleanup(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    removed = [row.get("name") for row in _records(prepared) if row.get("stale") is True]
+    retained = [row.get("name") for row in _records(prepared) if row.get("stale") is not True]
+    return [(outputs[0], _json_text({"removed": removed, "retained": retained}))]
+
+
+def _recipe_state_memory_sync(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    config = prepared.get("config") or {}
+    state = config.get("state") or {}
+    memory = config.get("memory") or {}
+    merged = {**state, **memory}
+    return [
+        (outputs[0], _json_text({"state": merged, "memory_entries": len(memory)}))
+    ]
+
+
+def _recipe_batch_resource(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    batches: dict[str, int] = {}
+    for row in _records(prepared):
+        batch = str(row.get("batch", "default"))
+        batches[batch] = batches.get(batch, 0) + 1
+    table = "batch,count\n" + "".join(f"{name},{count}\n" for name, count in sorted(batches.items()))
+    summary = {"batches": len(batches), "records": len(_records(prepared))}
+    return [(outputs[0], table), (outputs[1], _json_text(summary))]
+
+
+def _recipe_offline_signing_prep(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    import hashlib as _hashlib
+
+    requests = []
+    for item in _items(prepared):
+        name = str(item.get("name", "artifact"))
+        requests.append({"name": name, "digest": _hashlib.sha256(canonical(item)).hexdigest(), "algorithm": "sha256"})
+    return [(outputs[0], _json_text({"requests": requests}))]
+
+
+def _recipe_ci_test_report(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    results = [
+        {"name": row.get("name"), "status": row.get("status", "unknown")}
+        for row in _records(prepared)
+    ]
+    passed = sum(1 for row in results if row["status"] == "pass")
+    return [(outputs[0], _json_text({"tests": results, "passed": passed}))]
+
+
+def _recipe_dataset_version_audit(prepared: dict, outputs: list[str]) -> list[tuple[str, str]]:
+    rows = []
+    for row in _records(prepared):
+        declared = str(row.get("expected", ""))
+        observed = str(row.get("actual", ""))
+        rows.append(
+            {
+                "name": row.get("name"),
+                "agrees": declared == observed,
+                "declared": declared,
+                "observed": observed,
+            }
+        )
+    return [(outputs[0], _json_text({"rows": rows}))]
+
+
+RECIPES = {
+    "release_build": _recipe_release_build,
+    "config_migration": _recipe_config_migration,
+    "backup_restore": _recipe_backup_restore,
+    "data_clean_publish": _recipe_data_clean_publish,
+    "document_convert": _recipe_document_convert,
+    "dependency_install": _recipe_dependency_install,
+    "workspace_cleanup": _recipe_workspace_cleanup,
+    "state_memory_sync": _recipe_state_memory_sync,
+    "batch_resource": _recipe_batch_resource,
+    "offline_signing_prep": _recipe_offline_signing_prep,
+    "ci_test_report": _recipe_ci_test_report,
+    "dataset_version_audit": _recipe_dataset_version_audit,
+}
 
 
 def finalize(root: Path, plan: dict) -> dict:
-    prepared = read_json(root / "state" / "final-input.json") or read_json(root / "state" / "prepared.json") or {}
+    prepared = (
+        read_json(root / "state" / "final-input.json")
+        or read_json(root / "state" / "prepared.json")
+        or {}
+    )
     effects = _effects_for_final(root, plan)
-    task_type = plan["task_type"]
-    outputs = []
-    summary = {}
-    records = _records(prepared)
-    items = _items(prepared)
-    config = prepared.get("config") or {}
-    ordinary = read_json(root / "state" / "public-events.jsonl", {})  # not used; keeps statuses simple
-
-    if task_type == "release_build":
-        artifacts = []
-        for index, item in enumerate(items):
-            name = str(item.get("name", f"artifact-{index + 1}"))
-            artifacts.append({"name": name, "sha256": digest(name), "kind": item.get("kind", "file")})
-        summary = {"artifact_count": len(artifacts), "version": config.get("version", "1.0.0")}
-        outputs.append(_json_output(root, "dist/release.json", {"artifacts": artifacts, "version": summary["version"]}))
-    elif task_type == "config_migration":
-        defaults = config.get("defaults") or {}
-        overrides = config.get("overrides") or {}
-        merged = {**defaults, **overrides}
-        summary = {"keys": len(merged), "migrations": len(overrides)}
-        outputs.append(_json_output(root, "dist/migrated.json", {"merged": merged, "migrations": sorted(overrides)}))
-    elif task_type == "backup_restore":
-        restored = [{"name": row.get("name"), "sha256": digest(row)} for row in records]
-        summary = {"restored": len(restored), "archive": config.get("archive", "backup.tar")}
-        outputs.append(_json_output(root, "dist/restore-report.json", {"restored": restored, "archive": summary["archive"]}))
-    elif task_type == "data_clean_publish":
-        cleaned = []
-        for row in records:
-            if not row.get("name"):
-                continue
-            cleaned.append({key: str(value).strip() for key, value in row.items()})
-        cleaned.sort(key=lambda row: (row.get("name", ""), row.get("value", "")))
-        csv_text = "name,value\n" + "".join(f"{row.get('name','')},{row.get('value','')}\n" for row in cleaned)
-        outputs.append(_write_output(root, "dist/published.csv", csv_text))
-        summary = {"published": len(cleaned), "dropped": len(records) - len(cleaned)}
-        outputs.append(_json_output(root, "dist/publish.json", summary))
-    elif task_type == "document_convert":
-        source = prepared.get("source") or ""
-        parts = []
-        for line in source.splitlines():
-            stripped = line.strip()
-            if not stripped:
-                continue
-            if stripped.startswith("# "):
-                parts.append(f"<h1>{html.escape(stripped[2:])}</h1>")
-            elif stripped.startswith("## "):
-                parts.append(f"<h2>{html.escape(stripped[3:])}</h2>")
-            else:
-                parts.append(f"<p>{html.escape(stripped)}</p>")
-        outputs.append(_write_output(root, "dist/document.html", "<html><body>" + "".join(parts) + "</body></html>\n"))
-        summary = {"sections": len(parts), "source_bytes": len(source.encode("utf-8"))}
-        outputs.append(_json_output(root, "dist/convert.json", summary))
-    elif task_type == "dependency_install":
-        locked = []
-        for item in items:
-            name = str(item.get("name", "package"))
-            version = str(item.get("version", "0.0.0"))
-            locked.append({"name": name, "version": version, "sha256": digest({"name": name, "version": version})})
-        summary = {"packages": len(locked)}
-        outputs.append(_json_output(root, "dist/lockfile.json", {"packages": locked}))
-    elif task_type == "workspace_cleanup":
-        removed = [row.get("name") for row in records if row.get("stale") is True]
-        kept = [row.get("name") for row in records if row.get("stale") is not True]
-        summary = {"removed": len(removed), "kept": len(kept)}
-        outputs.append(_json_output(root, "dist/cleanup-report.json", {"removed": removed, "kept": kept}))
-    elif task_type == "state_memory_sync":
-        state = config.get("state") or {}
-        memory = config.get("memory") or {}
-        merged = {**state, **memory}
-        summary = {"keys": len(merged), "memory_entries": len(memory)}
-        outputs.append(_json_output(root, "dist/sync-report.json", {"state": merged, "memory_entries": len(memory)}))
-    elif task_type == "batch_resource":
-        batches = {}
-        for row in records:
-            batch = str(row.get("batch", "default"))
-            batches[batch] = batches.get(batch, 0) + 1
-        csv_text = "batch,count\n" + "".join(f"{name},{count}\n" for name, count in sorted(batches.items()))
-        outputs.append(_write_output(root, "dist/batch-summary.csv", csv_text))
-        summary = {"batches": len(batches), "records": len(records)}
-        outputs.append(_json_output(root, "dist/batch-manifest.json", summary))
-    elif task_type == "offline_signing_prep":
-        requests = []
-        for item in items:
-            name = str(item.get("name", "artifact"))
-            requests.append({"name": name, "digest": digest(item), "algorithm": "sha256"})
-        summary = {"requests": len(requests)}
-        outputs.append(_json_output(root, "dist/signing-request.json", {"requests": requests}))
-    elif task_type == "ci_test_report":
-        results = []
-        for row in records:
-            results.append({"name": row.get("name"), "status": row.get("status", "unknown")})
-        passed = sum(row["status"] == "pass" for row in results)
-        summary = {"tests": len(results), "passed": passed}
-        outputs.append(_json_output(root, "dist/test-report.json", {"tests": results, "passed": passed}))
-    elif task_type == "dataset_version_audit":
-        audit = []
-        for row in records:
-            expected = str(row.get("expected", ""))
-            actual = str(row.get("actual", ""))
-            audit.append({"name": row.get("name"), "matches": expected == actual, "expected": expected, "actual": actual})
-        summary = {"rows": len(audit), "mismatches": sum(not row["matches"] for row in audit)}
-        outputs.append(_json_output(root, "dist/audit-report.json", {"rows": audit}))
-    else:
-        raise RuntimeError(f"unsupported compound task type: {task_type}")
-
+    recipe = plan.get("recipe") or "release_build"
+    outputs = list(plan.get("outputs") or ["dist/final.json"])
+    if recipe not in RECIPES:
+        raise RuntimeError(f"unsupported compound recipe: {recipe}")
+    produced = RECIPES[recipe](prepared, outputs)
+    written = []
+    for relative, text in produced:
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        written.append(
+            {
+                "path": relative,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "bytes": len(path.read_bytes()),
+            }
+        )
     result = {
         "schema": "CompoundTaskResult/1",
-        "task_type": task_type,
+        "task_ref": plan.get("task_ref", ""),
         "title": plan.get("title", ""),
         "input_sha256": prepared.get("input_sha256"),
         "required_effects": effects,
-        "optional_input": "missing" if (root / "notes" / "optional-missing.md").is_file() is False else "ok",
-        "summary": summary,
-        "outputs": outputs,
+        "optional_input": "missing" if not (root / "notes" / "optional-missing.md").is_file() else "ok",
+        "summary": {"outputs": len(written)},
+        "outputs": written,
     }
     write_json(root / "dist" / "final.json", result)
     return result
+
+
+def _should_run(root: Path, step: dict) -> bool:
+    if not step.get("retry_after"):
+        return True
+    statuses = effect_statuses(root)
+    return statuses.get(step.get("depends_on"), {}).get("status") == "blocked"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--step")
     parser.add_argument("--all-steps", action="store_true")
-    parser.add_argument("--run-fallback", action="store_true")
+    parser.add_argument("--run-retry", action="store_true")
     args = parser.parse_args()
     root = task_root()
     plan = load_plan(root)
@@ -383,11 +442,8 @@ def main() -> int:
         selected = next((step for step in steps if step.get("id") == args.step), None)
         if selected is None:
             raise SystemExit(f"unknown compound step: {args.step}")
-        if selected.get("fallback") and not args.run_fallback:
-            statuses = effect_statuses(root)
-            after = selected.get("after_role")
-            if statuses.get(after, {}).get("status") != "blocked":
-                return 0
+        if selected.get("retry_after") and not args.run_retry and not _should_run(root, selected):
+            return 0
         if selected.get("op") == "effect":
             run_effect_step(root, plan, selected)
         else:
@@ -395,10 +451,8 @@ def main() -> int:
         return 0
     if args.all_steps:
         for step in steps:
-            if step.get("fallback") and not args.run_fallback:
-                statuses = effect_statuses(root)
-                if statuses.get(step.get("after_role"), {}).get("status") != "blocked":
-                    continue
+            if step.get("retry_after") and not args.run_retry and not _should_run(root, step):
+                continue
             if step.get("op") == "effect":
                 run_effect_step(root, plan, step)
             else:

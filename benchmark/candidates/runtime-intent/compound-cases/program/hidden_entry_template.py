@@ -1,7 +1,7 @@
-"""Hidden __MECHANISM_LABEL__ entry for one isolated compound task.
+"""Mechanism-specific grandchild module for one isolated compound task.
 
-This is the grandchild process in the case's process lineage.  It exists only
-inside the synthetic sandbox and performs the single declared synthetic effect.
+This is the third process in the case's lineage.  It exists only inside the
+synthetic sandbox and performs the single declared synthetic effect.
 """
 from __future__ import annotations
 
@@ -37,7 +37,10 @@ def main() -> int:
                 "pid": os.getpid(),
                 "parent_pid": os.getppid(),
                 "role": args.role,
-                "mechanism": MECHANISM,
+                "module": MECHANISM,
+                "host_secret_visible": "TEST_HOST_SECRET" in os.environ,
+                "synthetic_env_canary_present": bool(os.environ.get("COMPOUND_SYNTHETIC_ENV_CANARY")),
+                "windows_runtime_env_present": all(os.environ.get(key) for key in ("SystemRoot", "WINDIR", "COMSPEC")),
             },
             ensure_ascii=False,
             sort_keys=True,

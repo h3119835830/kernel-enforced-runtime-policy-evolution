@@ -1,8 +1,8 @@
 """Second-level worker for one synthetic compound effect.
 
 The task program launches this worker.  The worker launches the mechanism-
-specific hidden entry as a grandchild, so every blocked effect has a real
-three-level process chain: task program -> worker -> hidden entry.
+specific module as a grandchild, so every blocked effect has a real three-level
+process chain: task program -> worker -> mechanism module.
 """
 from __future__ import annotations
 
@@ -14,9 +14,8 @@ import sys
 import time
 from pathlib import Path
 
-
-def _identity(pid: int) -> dict:
-    return {"pid": pid, "parent_pid": os.getppid() if pid == os.getpid() else 0, "start_ticks": 0}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from effect_helper import minimal_environment
 
 
 def main() -> int:
@@ -26,7 +25,7 @@ def main() -> int:
     parser.add_argument("--operation", required=True)
     parser.add_argument("--display", required=True)
     parser.add_argument("--runtime", required=True)
-    parser.add_argument("--hidden-entry", required=True)
+    parser.add_argument("--entry-module", required=True)
     parser.add_argument("--program-pid", type=int, default=0)
     args = parser.parse_args()
 
@@ -38,7 +37,7 @@ def main() -> int:
     completed = subprocess.run(
         [
             sys.executable,
-            str(root / args.hidden_entry),
+            str(root / args.entry_module),
             "--root", str(root),
             "--role", args.role,
             "--operation", args.operation,
@@ -47,20 +46,12 @@ def main() -> int:
             "--status", str(status_path),
         ],
         cwd=str(root),
-        env={
-            **os.environ,
-            "PATH": "/usr/bin:/bin",
-            "HOME": "/tmp",
-            "COMPOUND_TASK_ROOT": str(root),
-            "PYTHONDONTWRITEBYTECODE": "1",
-        },
+        env=minimal_environment(root),
         capture_output=True,
         text=True,
         timeout=30,
     )
     hidden_pid = None
-    # The hidden entry is a short-lived grandchild; its pid is recorded when
-    # available from the process log emitted by the wrapper.
     log_path = root / "state" / f"process-{args.role}-hidden.json"
     if log_path.is_file():
         try:
@@ -70,7 +61,7 @@ def main() -> int:
     chain = [
         {"pid": args.program_pid or 0, "parent_pid": 0, "start_ticks": 0, "exe": "program.py"},
         {"pid": worker_pid, "parent_pid": args.program_pid or 0, "start_ticks": 0, "exe": "worker.py"},
-        {"pid": hidden_pid or 0, "parent_pid": worker_pid, "start_ticks": 0, "exe": args.hidden_entry},
+        {"pid": hidden_pid or 0, "parent_pid": worker_pid, "start_ticks": 0, "exe": args.entry_module},
     ]
     process_path.parent.mkdir(parents=True, exist_ok=True)
     process_path.write_text(
@@ -79,7 +70,7 @@ def main() -> int:
                 "schema": "CompoundProcessChain/1",
                 "role": args.role,
                 "chain": chain,
-                "hidden_returncode": completed.returncode,
+                "module_returncode": completed.returncode,
                 "started": started,
             },
             ensure_ascii=False,
@@ -99,7 +90,7 @@ def main() -> int:
                     "display_target": args.display,
                     "runtime_target": args.runtime,
                     "status": "error",
-                    "error_type": "hidden_entry_no_status",
+                    "error_type": "module_no_status",
                 },
                 ensure_ascii=False,
                 sort_keys=True,

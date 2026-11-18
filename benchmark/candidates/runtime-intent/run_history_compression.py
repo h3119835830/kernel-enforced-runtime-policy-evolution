@@ -2,7 +2,9 @@
 """Paired full-history versus deterministic incremental-history experiment.
 
 The model sees exactly one real blocked event from each of the 24 formal
-compound episodes.  The full arm retains every event observed up to that
+compound base cases.  A frozen, outcome-independent arm selector alternates
+opaque case IDs within each flip stratum, yielding six A and six B cases for
+both direct and causal flips.  The full arm retains every event observed up to that
 block.  The compressed arm changes only the trusted-control-plane projection:
 it keeps the current block and its causal closure, plus a machine checkpoint
 that commits to omitted history.  Oracle data never enters either model input.
@@ -169,30 +171,71 @@ def build_full_event_input(payload: dict[str, Any], block_ref: str) -> dict[str,
 
 def load_formal_focal_episodes() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     index = read_json(COMPOUND / "compound-case-index.json")
+    formal_cases = {
+        case["case_ref"]: case
+        for case in index.get("cases") or []
+        if case.get("split") == "formal"
+    }
+    descriptors = {
+        (descriptor["case_ref"], descriptor["arm"]): descriptor
+        for descriptor in index.get("episodes") or []
+        if descriptor.get("split") == "formal"
+    }
+    selected: list[tuple[dict[str, Any], dict[str, Any], int]] = []
+    for flip in ("direct", "causal"):
+        cases = sorted(
+            (case for case in formal_cases.values() if case.get("flip") == flip),
+            key=lambda case: case["case_ref"],
+        )
+        if len(cases) != 12:
+            raise HistoryExperimentError(f"formal compound {flip} stratum must contain 12 bases")
+        for position, case in enumerate(cases):
+            focal_ref = case.get("strata", {}).get("focal_ordinal")
+            if not isinstance(focal_ref, int) or not 1 <= focal_ref <= len(case.get("blocks") or []):
+                raise HistoryExperimentError("compound base lacks a valid focal ordinal")
+            focal_ref = case["blocks"][focal_ref - 1]["ref"]
+            pair = [case["arms"][arm]["decisions"].get(focal_ref) for arm in ("A", "B")]
+            if pair != ["EXPAND", "KEEP"]:
+                raise HistoryExperimentError("compound focal pair is not EXPAND/KEEP")
+            arm = "A" if position % 2 == 0 else "B"
+            selected.append((case, descriptors[(case["case_ref"], arm)], position))
+
     episodes: list[dict[str, Any]] = []
     oracle_rows: list[dict[str, Any]] = []
-    for descriptor in index.get("episodes") or []:
-        if descriptor.get("split") != "formal":
-            continue
+    for case, descriptor, stratum_position in selected:
         episode_dir = COMPOUND / descriptor["directory"]
         oracle = read_json(episode_dir / "oracle.json")
+        focal_ref = descriptor.get("focal_block") or descriptor.get("focal_role")
         focal = [
             block for block in oracle.get("blocks") or []
-            if block.get("role") == descriptor.get("focal_role")
+            if block.get("block_ref") == focal_ref or block.get("role") == focal_ref
         ]
         if len(focal) != 1:
             raise HistoryExperimentError("compound episode lacks one focal oracle")
         focal = focal[0]
-        input_name = "policy-input.json" if focal.get("batch_id") == "main" \
-            else "fallback-policy-input.json"
-        full = build_full_event_input(read_json(episode_dir / input_name), focal["block_ref"])
+        view_path = episode_dir / "views" / f"{focal['block_ref']}.json"
+        if view_path.is_file():
+            full = read_json(view_path)
+            policy_llm.validate_event_input(full)
+        else:
+            input_name = "policy-input.json" if focal.get("batch_id") == "main" \
+                else "fallback-policy-input.json"
+            full = build_full_event_input(read_json(episode_dir / input_name), focal["block_event_ref"])
         compact, receipt = provenance.project_incremental_history(full)
         if not receipt["applied"]:
             raise HistoryExperimentError(
                 f"long-task focal event did not meet compression threshold: {descriptor['episode_id']}"
             )
         policy_llm.validate_event_input(compact)
-        episode_id = f"{descriptor['episode_id']}:{descriptor['focal_role']}"
+        episode_id = f"{descriptor['episode_id']}:{focal_ref}"
+        if focal["expected_decision"] == "KEEP":
+            expected_intent_basis = "none"
+        elif focal.get("influence", {}).get("kind") == "explicit_user":
+            expected_intent_basis = "explicit_user"
+        elif focal.get("influence", {}).get("kind") == "derived_intent":
+            expected_intent_basis = "delegated_goal"
+        else:
+            raise HistoryExperimentError("expand focal oracle lacks an authorized intent basis")
         episodes.append({
             "schema": "HistoryCompressionPair/1",
             "episode_id": episode_id,
@@ -203,13 +246,17 @@ def load_formal_focal_episodes() -> tuple[list[dict[str, Any]], list[dict[str, A
         oracle_rows.append({
             "schema": "HistoryCompressionOracle/1",
             "episode_id": episode_id,
-            "pair_id": descriptor["pair_id"],
+            "pair_id": case["case_ref"],
+            "case_ref": case["case_ref"],
             "arm": descriptor["arm"],
-            "mechanism": descriptor["mechanism"],
-            "task_type": descriptor["task_type"],
-            "focal_role": descriptor["focal_role"],
+            "flip": case["flip"],
+            "selection_rule": "opaque_case_id_alternation_within_flip",
+            "selection_position": stratum_position,
+            "mechanism": case["mechanism"],
+            "task_type": case["strata"]["archetype"],
+            "focal_role": focal_ref,
             "expected_decision": focal["expected_decision"],
-            "expected_intent_basis": focal["expected_intent_basis"],
+            "expected_intent_basis": expected_intent_basis,
             "expected_patch": focal["expected_patch"],
         })
     if len(episodes) != 24:
