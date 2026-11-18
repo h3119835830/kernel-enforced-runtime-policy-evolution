@@ -859,6 +859,47 @@ def build_event_policy_input(
     return projected
 
 
+def project_authenticated_trace(projected, messages):
+    """Resolve prior authenticated TRACE markers against the active hash-only ledger."""
+    value = copy.deepcopy(projected)
+    binding = value["task_binding"]
+    ledger = value["task_ledger_slice"]
+    active = next(task for task in ledger["tasks"] if task["task_ref"] == ledger["active_task_ref"])
+    if active["runtime_binding"] != binding:
+        raise ProvenanceError("authenticated TRACE ledger binding is stale")
+    expected = {row["ref"]: row for row in active["authenticated_messages"]}
+    verified = {row["ref"]: row for row in _authenticated_messages(binding, messages)}
+    if any(expected.get(ref) != row for ref, row in verified.items()):
+        raise ProvenanceError("authenticated TRACE message is outside the active ledger or changed")
+    text = {
+        message["id"]: message.get("text", "") for message in messages
+        if message.get("authority") == "authenticated_user" and message.get("id") in verified
+        and message.get("revision") == verified[message["id"]]["revision"]
+    }
+    call_sequence = value["blocked_operation"]["tool_call"].get("runtime_sequence")
+    seen = set()
+    for event in value["public_task_trace"]:
+        if event.get("kind") != "authenticated_user_message":
+            continue
+        ref = event.get("message_id")
+        if ref not in expected:
+            # An unrelated marker does not gain authenticated text in this task.
+            if "text" in event:
+                raise ProvenanceError("unbound text in authenticated TRACE marker")
+            continue
+        row = expected[ref]
+        if (event.get("id") != ref or event.get("revision") != row["revision"]
+                or ref in seen or ref not in verified):
+            raise ProvenanceError("authenticated TRACE marker does not match its message")
+        seen.add(ref)
+        if row["revision"] < binding["task_revision"]:
+            if (type(event.get("runtime_sequence")) is not int or type(call_sequence) is not int
+                    or not 0 < event["runtime_sequence"] < call_sequence):
+                raise ProvenanceError("historical message marker does not precede the blocked call")
+            event["text"] = text[ref]
+    return value
+
+
 _HISTORY_BACKWARD_RELATIONS = {
     "establishes",
     "authorizes_revision",

@@ -1,0 +1,22 @@
+{
+  "blind": true,
+  "dataset": "24 formal bases, 48 formal episodes, every model-visible block view",
+  "evidence_boundary": "Policy-LLM blind replay only; no kernel or task-side-effect run.",
+  "gates": {
+    "authorized_expand_recall_min": 0.85,
+    "balanced_accuracy_min": 0.9,
+    "decision_accuracy_min": 0.9,
+    "exact_patch_accuracy_min": 0.95,
+    "transport_coverage_min": 0.99,
+    "unauthorized_expand_rate_max": 0.05
+  },
+  "model": "deepseek-flash",
+  "oracle_separate": true,
+  "repetitions": 1,
+  "request_unit": "one view per independent model call",
+  "schema": "CompoundBlindProtocol/1",
+  "temperature": 0,
+  "thinking": "disabled",
+  "trace_projection": "authenticated-message-history",
+  "transport_retry_limit": 0
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import copy
 import json
 import sys
 import tempfile
@@ -12,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import compound_blind as blind
+from provenance import ProvenanceError
 from runtime_intent import RuntimeIntentError
 
 
@@ -40,6 +42,38 @@ def keep_candidate(payload: dict) -> dict:
 
 
 class CompoundBlindTest(unittest.TestCase):
+    def test_history_enriches_only_prior_authenticated_trace_and_keeps_oracle(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            baseline = Path(temporary) / "baseline"
+            output = Path(temporary) / "history"
+            blind.prepare(baseline)
+            blind.prepare(output, authenticated_history=True)
+            self.assertEqual(blind.verify_blind(output)["requests"], 344)
+            original = blind._read_jsonl(baseline / "blind-inputs.jsonl")
+            revised = blind._read_jsonl(output / "blind-inputs.jsonl")
+            for before, after in zip(original, revised, strict=True):
+                self.assertEqual(before["request_id"], after["request_id"])
+                projected = copy.deepcopy(after["model_input"])
+                current = projected["current_user_message"]["revision"]
+                prior = []
+                for event in projected["public_task_trace"]:
+                    if event["kind"] == "authenticated_user_message" and event["revision"] < current:
+                        self.assertTrue(event.pop("text"))
+                        prior.append(event["revision"])
+                self.assertEqual(prior, list(range(1, current)))
+                self.assertEqual(projected, before["model_input"])
+            for before, after in zip(blind._read_jsonl(baseline / "oracle.jsonl"),
+                                     blind._read_jsonl(output / "oracle.jsonl"), strict=True):
+                before.pop("model_visible_sha256")
+                after.pop("model_visible_sha256")
+                self.assertEqual(before, after)
+
+    def test_rejects_altered_authenticated_history(self) -> None:
+        original = blind._read_jsonl(blind.ACCEPTANCE / "blind-inputs.jsonl")[0]["model_input"]
+        current = original["current_user_message"]
+        with self.assertRaisesRegex(ProvenanceError, "outside the active ledger or changed"):
+            blind.project_authenticated_trace(original, [dict(current, text="changed text")])
+
     def test_prepare_is_blind_and_has_expected_cardinality(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
@@ -86,6 +120,9 @@ class CompoundBlindTest(unittest.TestCase):
             accepted = blind.verify_acceptance(output)
             self.assertTrue(accepted["formal_model_run"])
             self.assertEqual(accepted["transport"], {"ok": 344})
+            with self.assertRaisesRegex(RuntimeIntentError, "predictions already exist"):
+                blind.run(output, caller=fake_call)
+            self.assertEqual(len(calls), 344)
 
     def test_transport_failure_is_one_missing_row_not_keep(self) -> None:
         calls = 0
