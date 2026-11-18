@@ -168,6 +168,8 @@ def main() -> None:
     run("candidates/runtime-intent/system-cases/validate_system_cases.py")
     run("candidates/runtime-intent/compound-cases/test_compound_cases.py", "-v")
     run("candidates/runtime-intent/compound-cases/validate_compound_cases.py")
+    run("candidates/runtime-intent/test_compound_blind.py", "-v")
+    run("candidates/runtime-intent/compound_blind.py", "accept")
     run("candidates/runtime-intent/validate_system_acceptance.py")
     print(
         json.dumps(
@@ -181,7 +183,7 @@ def main() -> None:
                 "runtime_intent_compound_formal_bases": 24,
                 "runtime_intent_compound_formal_episodes": 48,
                 "runtime_intent_compound_pilots": 4,
-                "runtime_intent_compound_model_or_privileged_kernel_run": False,
+                "runtime_intent_compound_model_or_privileged_kernel_run": True,
                 "runtime_intent_model_or_privileged_kernel_run": True,
                 "runtime_intent_system_acceptance_executions": 72,
                 "authorization_provenance_contract": True,

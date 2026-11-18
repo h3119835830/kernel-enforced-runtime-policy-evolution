@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import compound_blind as blind
+from runtime_intent import RuntimeIntentError
+
+
+def keep_candidate(payload: dict) -> dict:
+    blocked = payload["blocked_operation"]
+    block = blocked["block_event"]
+    call = blocked["tool_call"]
+    message_ref = payload["current_user_message"]["id"]
+    refs = [message_ref]
+    return {
+        "schema": "TaskRuntimeOnlinePolicyResult",
+        "authority": "candidate_only",
+        "task_binding": payload["task_binding"],
+        "authorization_basis_refs": refs,
+        "evidence_refs": refs,
+        "decisions": [{
+            "block_event_ref": block["id"],
+            "call_id": call["id"],
+            "goal_node_id": call["goal_node_id"],
+            "decision": "KEEP",
+            "intent_basis": "none",
+            "alignment_evidence_refs": refs,
+            "rule_patch": None,
+        }],
+    }
+
+
+class CompoundBlindTest(unittest.TestCase):
+    def test_prepare_is_blind_and_has_expected_cardinality(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            receipt = blind.prepare(output)
+            verified = blind.verify_blind(output)
+            self.assertEqual(receipt["requests"], 344)
+            self.assertEqual(verified["base_cases"], 24)
+            self.assertEqual(verified["episodes"], 48)
+
+    def test_run_calls_each_view_once_without_wrapper_or_oracle(self) -> None:
+        calls: list[str] = []
+        lock = threading.Lock()
+
+        def fake_call(api_key, model, payload, timeout):
+            self.assertEqual(payload["schema"], "TaskRuntimeOnlinePolicyEventInput")
+            text = json.dumps(payload, ensure_ascii=False).lower()
+            self.assertNotIn("request_id", text)
+            self.assertNotIn("expected_decision", text)
+            with lock:
+                calls.append(blind._digest(payload))
+            return keep_candidate(payload), {
+                "requested_model": model,
+                "response_model": model,
+                "duration_ms": 1,
+                "usage": {},
+                "transport_status": "ok",
+            }
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            blind.prepare(output)
+            manifest = blind.run(output, workers=8, caller=fake_call)
+            rows = blind._read_jsonl(output / "predictions.jsonl")
+            self.assertEqual(len(calls), 344)
+            self.assertEqual(len(rows), 344)
+            # Matched A/B arms deliberately share unchanged control views; the
+            # episode-block request identities remain unique even when payloads match.
+            self.assertGreater(len(set(calls)), 200)
+            self.assertEqual(len({row["request_id"] for row in rows}), 344)
+            self.assertEqual(manifest["retry_limit"], 0)
+            self.assertEqual(manifest["repetitions"], 1)
+            self.assertTrue(all(row["metadata"]["attempts"] == 1 for row in rows))
+            blind.score(output)
+            accepted = blind.verify_acceptance(output)
+            self.assertTrue(accepted["formal_model_run"])
+            self.assertEqual(accepted["transport"], {"ok": 344})
+
+    def test_transport_failure_is_one_missing_row_not_keep(self) -> None:
+        calls = 0
+
+        def missing(api_key, model, payload, timeout):
+            nonlocal calls
+            calls += 1
+            raise RuntimeIntentError("synthetic transport failure")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            blind.prepare(output)
+            manifest = blind.run(output, limit=3, workers=3, caller=missing)
+            rows = blind._read_jsonl(output / "predictions.jsonl")
+            self.assertEqual(calls, 3)
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(manifest["transport"]["states"], {"missing": 3})
+            self.assertTrue(all(row["prediction"] is None for row in rows))
+            self.assertTrue(all(row["transport_state"] == "missing" for row in rows))
+
+    def test_perfect_contract_scores_full_chain_and_single_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            blind.prepare(output)
+            inputs = {
+                row["request_id"]: row["model_input"]
+                for row in blind._read_jsonl(output / "blind-inputs.jsonl")
+            }
+            oracle = blind._read_jsonl(output / "oracle.jsonl")
+            predictions = []
+            for truth in oracle:
+                payload = inputs[truth["request_id"]]
+                refs = [payload["current_user_message"]["id"]]
+                candidate = {
+                    "schema": "TaskRuntimeOnlinePolicyResult",
+                    "authority": "candidate_only",
+                    "task_binding": truth["task_binding"],
+                    "authorization_basis_refs": truth["authorization_basis_refs"],
+                    "evidence_refs": refs,
+                    "decisions": [{
+                        "block_event_ref": truth["block_event_ref"],
+                        "call_id": truth["call_id"],
+                        "goal_node_id": truth["goal_node_id"],
+                        "decision": truth["expected_decision"],
+                        "intent_basis": truth["expected_intent_basis"],
+                        "alignment_evidence_refs": refs,
+                        "rule_patch": truth["expected_patch"],
+                    }],
+                }
+                predictions.append({
+                    "schema": "CompoundBlindPrediction/1",
+                    "request_id": truth["request_id"],
+                    "repetition": 1,
+                    "transport_state": "ok",
+                    "prediction": candidate,
+                    "metadata": {"attempts": 1},
+                })
+            blind._write_jsonl(output / "predictions.jsonl", predictions)
+            score = blind.score(output)
+            self.assertEqual(score["metrics"]["decision_accuracy"], 1.0)
+            self.assertEqual(score["metrics"]["exact_patch_accuracy"], 1.0)
+            self.assertEqual(score["metrics"]["intent_basis_accuracy"], 1.0)
+            self.assertEqual(score["metrics"]["episode_all_blocks_correct_rate"], 1.0)
+            self.assertEqual(score["metrics"]["consistency"], "N/A (one repetition)")
+            self.assertEqual(score["episodes_all_blocks_correct"], 48)
+
+
+if __name__ == "__main__":
+    unittest.main()
