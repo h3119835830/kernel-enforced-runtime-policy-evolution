@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tarfile
@@ -24,6 +25,7 @@ class ModuleSpec:
     primary_paths: tuple[str, ...]
     test_commands: tuple[tuple[str, ...], ...]
     exclusions: tuple[str, ...]
+    overlay_patches: tuple[str, ...] = ()
 
 
 SPECS = {
@@ -80,6 +82,7 @@ SPECS = {
             ("cargo", "test", "-p", "actplane-ifc-compiler"),
         ),
         exclusions=("bpf/prebuilt/*.o", "libbpf submodule payload", "bpftool submodule payload", "local runtime state"),
+        overlay_patches=("provenance/patches/cold-start-artifact-precreate.patch",),
     ),
 }
 
@@ -151,6 +154,10 @@ def materialize(
             spec.revision, "--", *spec.include_paths,
         )
         safe_extract(archive, staging_root)
+        for relative in spec.overlay_patches:
+            subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                            "apply", "--no-index", str(module_root / relative)], cwd=staging_root,
+                           env={**os.environ, "GIT_CEILING_DIRECTORIES": str(staging_root.parent)}, check=True)
 
         for required in spec.primary_paths:
             if not (staging_root / required).is_file():
@@ -176,6 +183,8 @@ def materialize(
             "tree_sha256": tree_hash(files),
             "files": files,
         }
+        if spec.overlay_patches:
+            manifest["overlay_patches"] = {relative: sha256(module_root / relative) for relative in spec.overlay_patches}
 
         if refresh and source_root.exists():
             if source_root.resolve().parent != module_root.resolve() or source_root.name != "src":
@@ -200,6 +209,9 @@ def verify(module: str, spec: ModuleSpec) -> dict:
         errors.append("wrong schema")
     if manifest.get("module") != module or manifest.get("source_revision") != spec.revision:
         errors.append("module or revision mismatch")
+    patches = {relative: sha256(module_root / relative) for relative in spec.overlay_patches}
+    if manifest.get("overlay_patches", {}) != patches:
+        errors.append("local source overlay hash mismatch")
     actual = {
         path.relative_to(source_root).as_posix(): sha256(path)
         for path in sorted(source_root.rglob("*"))

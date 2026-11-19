@@ -1,0 +1,178 @@
+diff --git a/bpf/process.bpf.c b/bpf/process.bpf.c
+index 8faaf65..ace7409 100644
+--- a/bpf/process.bpf.c
++++ b/bpf/process.bpf.c
+@@ -150,7 +150,7 @@ __attribute__((noinline)) void __bpf_trap(void)
+ #define TE_ACCESS_CONNECT (1U << 3)
+ #define TE_ACCESS_RECV    (1U << 4)
+ #define TE_ACCESS_UNLINK  (1U << 5)
+-#define TE_ACCESS_RENAME  (1U << 6)
++#define TE_ACCESS_PATH_MUTATION  (1U << 6)
+ 
+ #define TE_OBJ_EXEC     1
+ #define TE_OBJ_FILE     2
+@@ -2023,9 +2023,9 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 		eval->fid = *fid;
+ 		eval->has_fid = 1;
+ 	}
+-	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_RENAME))
++	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))
+ 		te_capture_remove_identity(eval, dir, dentry);
+-	eval->use_path_anchor = (access & TE_ACCESS_RENAME) ? 1 : 0;
++	eval->use_path_anchor = (access & TE_ACCESS_PATH_MUTATION) ? 1 : 0;
+ 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
+ 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
+ 		eval->op = TOP_OPEN;
+@@ -2186,7 +2186,7 @@ static __always_inline int te_handle_file(__u32 ref_kind, const void *a,
+ 		return 0;
+ 	__builtin_memset(scratch, 0, sizeof(*scratch));
+ 	if (ref_kind == TE_REF_PATH_DENTRY &&
+-	    (access & (TE_ACCESS_UNLINK | TE_ACCESS_RENAME))) {
++	    (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))) {
+ 		const unsigned char *name = BPF_CORE_READ((struct dentry *)b,
+ 							      d_name.name);
+ 		if (!name || bpf_probe_read_kernel_str(scratch->path,
+@@ -2779,15 +2779,62 @@ int BPF_PROG(enforce_path_rename, const struct path *old_dir,
+ {
+ 	(void)flags;
+ 	int rc = te_handle_file(TE_REF_PATH_DENTRY, old_dir, old_dentry,
+-				TE_ACCESS_UNLINK | TE_ACCESS_RENAME,
++				TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION,
+ 				TE_MODE_BLOCK);
+ 	if (rc)
+ 		return rc;
+ 	return te_handle_file(TE_REF_PATH_DENTRY, new_dir, new_dentry,
+-			      TE_ACCESS_WRITE | TE_ACCESS_RENAME,
++			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION,
+ 			      TE_MODE_BLOCK);
+ }
+ 
++/* A regular O_CREAT reaches path_mknod before creation, unlike file_open.
++ * Resolve the destination by the pinned parent identity and leaf name. */
++SEC("lsm/path_mknod")
++int BPF_PROG(enforce_path_mknod, const struct path *dir, struct dentry *dentry,
++	     umode_t mode, unsigned int dev, int ret)
++{
++	(void)mode;
++	(void)dev;
++	if (ret)
++		return ret;
++	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
++			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
++}
++
++SEC("lsm/path_mkdir")
++int BPF_PROG(enforce_path_mkdir, const struct path *dir, struct dentry *dentry,
++	     umode_t mode, int ret)
++{
++	(void)mode;
++	if (ret)
++		return ret;
++	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
++			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
++}
++
++SEC("lsm/path_symlink")
++int BPF_PROG(enforce_path_symlink, const struct path *dir, struct dentry *dentry,
++	     const char *old_name, int ret)
++{
++	(void)old_name;
++	if (ret)
++		return ret;
++	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
++			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
++}
++
++SEC("lsm/path_link")
++int BPF_PROG(enforce_path_link, struct dentry *old_dentry, const struct path *dir,
++	     struct dentry *dentry, int ret)
++{
++	(void)old_dentry;
++	if (ret)
++		return ret;
++	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
++			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
++}
++
+ SEC("lsm/socket_connect")
+ int BPF_PROG(enforce_socket_connect, struct socket *sock, struct sockaddr *address,
+ 	     int addrlen)
+diff --git a/bpf/process.c b/bpf/process.c
+index 5c541a7..f0897f3 100644
+--- a/bpf/process.c
++++ b/bpf/process.c
+@@ -666,6 +666,10 @@ int main(int argc, char **argv)
+ 		bpf_program__set_autoload(skel->progs.enforce_path_truncate, false);
+ 		bpf_program__set_autoload(skel->progs.enforce_path_unlink, false);
+ 		bpf_program__set_autoload(skel->progs.enforce_path_rename, false);
++		bpf_program__set_autoload(skel->progs.enforce_path_mknod, false);
++		bpf_program__set_autoload(skel->progs.enforce_path_mkdir, false);
++		bpf_program__set_autoload(skel->progs.enforce_path_symlink, false);
++		bpf_program__set_autoload(skel->progs.enforce_path_link, false);
+ 	}
+ 	if (!enforce || !block_connect)
+ 		bpf_program__set_autoload(skel->progs.enforce_socket_connect, false);
+diff --git a/bpf/src/lib.rs b/bpf/src/lib.rs
+index 1f8d80a..2325ea8 100644
+--- a/bpf/src/lib.rs
++++ b/bpf/src/lib.rs
+@@ -1369,6 +1369,10 @@ const LSM_PROGS: &[(&str, &str)] = &[
+     ("enforce_path_unlink", "path_unlink"),
+     ("enforce_path_rmdir", "path_rmdir"),
+     ("enforce_path_rename", "path_rename"),
++    ("enforce_path_mknod", "path_mknod"),
++    ("enforce_path_mkdir", "path_mkdir"),
++    ("enforce_path_symlink", "path_symlink"),
++    ("enforce_path_link", "path_link"),
+     ("enforce_socket_connect", "socket_connect"),
+     ("enforce_socket_recvmsg", "socket_recvmsg"),
+     ("enforce_task_kill", "task_kill"),
+@@ -1553,7 +1557,11 @@ fn lsm_needed(
+         | "enforce_path_truncate"
+         | "enforce_path_unlink"
+         | "enforce_path_rmdir"
+-        | "enforce_path_rename" => block_file,
++        | "enforce_path_rename"
++        | "enforce_path_mknod"
++        | "enforce_path_mkdir"
++        | "enforce_path_symlink"
++        | "enforce_path_link" => block_file,
+         _ => false,
+     }
+ }
+diff --git a/docs/rule-language.md b/docs/rule-language.md
+index 14f09d4..e7e4373 100644
+--- a/docs/rule-language.md
++++ b/docs/rule-language.md
+@@ -214,11 +214,13 @@ redundant re-run but avoids accepting stale evidence.
+ Policy matching for path mutation uses a separate trusted identity anchor.
+ For absolute exact targets the control plane stores the parent directory
+ `(dev,inode)` plus the final-component hash; for prefixes it stores the root
+-directory `(dev,inode)` and the rename hook walks a bounded ancestor chain
+-starting at the LSM-provided source or destination directory (not the
+-possibly negative rename dentry).
+-This lets one `write file PAT` rule cover rename-to and atomic replace without
+-confusing the replacement inode with the protected pathname. The anchor is
++directory `(dev,inode)` and the path-mutation hook walks a bounded ancestor
++chain starting at the LSM-provided directory. The destination dentry may have
++no inode yet. The `path_mknod` hook checks ordinary `O_CREAT` before a directory
++entry is created. `path_mkdir`, `path_symlink`, `path_link`, and rename-to check
++their destinations with the same `write file PAT` rule. These hooks report
++the operation as `write` and carry the destination leaf name in the event.
++Ordinary writable opens and writes keep their file hook checks. The anchor is
+ materialized again for every snapshot stage or single-rule EDIT. On Linux its
+ device component is normalized from libc `st_dev` into the kernel `s_dev`
+ encoding before comparison; raw userspace and kernel device-number encodings
+diff --git a/docs/support-matrix.md b/docs/support-matrix.md
+index 123c147..76c54dc 100644
+--- a/docs/support-matrix.md
++++ b/docs/support-matrix.md
+@@ -38,7 +38,7 @@ kill > block > notify
+ | `exec "git" "push"` | Not pre-op today | Yes | Not accepted for V1 hard-block claims | Argv-token predicates are observed after exec; use `kill` outside the snapshot claim. |
+ | `open file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | V1 treats open/read as one pre-read sink operation; suffix/contains are rejected. |
+ | `read file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | A descriptor opened after engine attachment remains mediated after snapshot replacement. File-source propagation is still outside the V1 snapshot claim. |
+-| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes, creates, truncating opens, rename-to, and atomic replace, including nested targets below a prefix root. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
++| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes and truncating opens. `path_mknod` checks regular `O_CREAT` before a directory entry exists. `path_mkdir`, `path_link`, `path_symlink` and rename-to check destination mutations with the same path anchor. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
+ | `unlink file PAT` | Yes, with BPF-LSM | Yes | absolute exact/directory-prefix supported and live-tested | Covers `path_unlink`, `path_rmdir`, and rename-away of a protected source. |
+ | `connect endpoint PAT` | Yes for supported endpoint forms, with BPF-LSM | Yes | Numeric IPv4 supported and live-tested | Hostname and IPv6 forms are not part of the snapshot acceptance. |
+ | `recv endpoint PAT` | Yes for connected IPv4 recv, with BPF-LSM | Yes | Not accepted | Endpoint-source ingress requires a broader hook profile. |

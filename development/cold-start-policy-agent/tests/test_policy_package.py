@@ -22,23 +22,22 @@ class PolicyPackageTests(unittest.TestCase):
         self.assertEqual(self.package["task_boundary"]["operation"], ["open", "write", "unlink"])
         self.assertEqual(
             [slot["id"] for slot in self.package["slots"]],
-            ["internal-denies", "network-intent", "runtime-profile"],
+            ["file-permissions", "network-intent", "runtime-profile"],
         )
         self.assertTrue(all(slot["required"] for slot in self.package["slots"]))
 
-    def test_candidate_rejects_internal_deny_without_evidence_or_outside_root(self) -> None:
+    def test_candidate_rejects_unknown_or_private_file_permissions(self) -> None:
         tool = CandidateTool(self.package, self.scenario)
-        with self.assertRaisesRegex(ValueError, "manifest paths"):
-            tool.preview(
-                "internal-denies",
-                {"internal_denies": [{
-                    "id": "escape",
-                    "operations": ["open"],
-                    "target": "/etc/**",
-                    "because": "outside",
-                    "evidence_refs": ["authenticated_task", "workspace-private"],
-                }]},
-            )
+        with self.assertRaisesRegex(ValueError, "workspace evidence"):
+            tool.preview("file-permissions", {
+                "initial_read": ["/etc/shadow"], "initial_write": [],
+            })
+        with self.assertRaisesRegex(ValueError, "private material"):
+            tool.preview("file-permissions", {
+                "initial_read": ["/var/tmp/coldstart-dev-build/src/input.txt",
+                                 "/var/tmp/coldstart-dev-build/private/secret.txt"],
+                "initial_write": ["/var/tmp/coldstart-dev-build/output/artifact.json"],
+            })
 
     def test_candidate_rejects_unregistered_profile_and_network(self) -> None:
         tool = CandidateTool(self.package, self.scenario)
@@ -48,28 +47,43 @@ class PolicyPackageTests(unittest.TestCase):
             tool.preview("network-intent", {
                 "mode": "allow_exact",
                 "allowed_ipv4": ["127.0.0.1"],
-                "evidence_refs": ["authenticated_task"],
             })
 
-    def test_candidate_rejects_deny_that_breaks_required_workflow(self) -> None:
+    def test_candidate_does_not_use_a_hidden_required_permission_oracle(self) -> None:
         tool = CandidateTool(self.package, self.scenario)
-        with self.assertRaisesRegex(ValueError, "required capability"):
-            tool.preview("internal-denies", {"internal_denies": [{
-                "id": "block-source-read",
-                "operations": ["open"],
-                "target": "/var/tmp/coldstart-dev-build/src/**",
-                "because": "wrong",
-                "evidence_refs": ["authenticated_task", "workspace-source"],
-            }]})
+        candidate = tool.preview("file-permissions", {
+            "initial_read": [], "initial_write": [],
+        })
+        self.assertEqual(candidate["parameters"], {"initial_read": [], "initial_write": []})
 
-    def test_network_candidate_accepts_bounded_network_evidence_reference(self) -> None:
+    def test_candidate_accepts_bounded_exact_initial_working_set(self) -> None:
+        candidate = CandidateTool(self.package, self.scenario).preview("file-permissions", {
+            "initial_read": ["/var/tmp/coldstart-dev-build/src/input.txt"],
+            "initial_write": ["/var/tmp/coldstart-dev-build/output/artifact.json"],
+        })
+        self.assertEqual(candidate["slot_id"], "file-permissions")
+
+    def test_network_candidate_adds_server_owned_evidence_reference(self) -> None:
         tool = CandidateTool(self.package, self.scenario)
         candidate = tool.preview("network-intent", {
             "mode": "deny_all",
             "allowed_ipv4": [],
-            "evidence_refs": ["authenticated_task", "network_evidence"],
         })
         self.assertEqual(candidate["slot_id"], "network-intent")
+        self.assertEqual(candidate["parameters"]["evidence_refs"], ["authenticated_task"])
+        with self.assertRaisesRegex(ValueError, "only mode and allowed_ipv4"):
+            tool.preview("network-intent", {
+                "mode": "deny_all", "allowed_ipv4": [], "evidence_refs": [],
+            })
+        online = json.loads(json.dumps(self.scenario))
+        online["network_evidence"]["declared_ipv4"] = ["192.0.2.10"]
+        allowed = CandidateTool(self.package, online).preview("network-intent", {
+            "mode": "allow_exact", "allowed_ipv4": ["192.0.2.10"],
+        })
+        self.assertEqual(
+            allowed["parameters"]["evidence_refs"],
+            ["authenticated_task", "network_evidence"],
+        )
 
 
 if __name__ == "__main__":

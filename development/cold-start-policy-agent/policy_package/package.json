@@ -3,7 +3,7 @@
   "package": {
     "id": "linux-task-coldstart",
     "name": "Linux task-root cold-start package",
-    "description": "Confine the Agent to one self-contained task root, retain Linux safety floors, and materialize evidence-derived internal denies."
+    "description": "Confine the Agent to one self-contained task root, retain Linux safety floors, and materialize a bounded exact-file P0 allowlist."
   },
   "target": {
     "os": "linux",
@@ -43,10 +43,13 @@
   ],
   "slots": [
     {
-      "id": "internal-denies",
-      "kind": "derived-internal-denies",
+      "id": "file-permissions",
+      "kind": "derived-exact-file-p0",
       "required": true,
-      "fields": [{"key": "internal_denies", "source": "derive from authenticated_task and workspace_manifest"}]
+      "fields": [
+        {"key": "initial_read", "source": "derive exact paths from authenticated_task and workspace_manifest"},
+        {"key": "initial_write", "source": "derive exact paths from authenticated_task and workspace_manifest"}
+      ]
     },
     {
       "id": "network-intent",

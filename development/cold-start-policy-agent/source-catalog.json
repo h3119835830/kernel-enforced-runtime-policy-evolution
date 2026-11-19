@@ -14,6 +14,251 @@
       "labels": ["SECRET"],
       "sink_operations": ["connect"],
       "because": "Private key material must not reach an unapproved network sink."
+    },
+    {
+      "id": "dotenv-local",
+      "match": {"basename_exact": ".env.local"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Local environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-development",
+      "match": {"basename_exact": ".env.development"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Development environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-development-local",
+      "match": {"basename_exact": ".env.development.local"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Local development environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-production",
+      "match": {"basename_exact": ".env.production"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Production environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-production-local",
+      "match": {"basename_exact": ".env.production.local"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Local production environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-test",
+      "match": {"basename_exact": ".env.test"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Test environment files can contain application credentials."
+    },
+    {
+      "id": "dotenv-test-local",
+      "match": {"basename_exact": ".env.test.local"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Local test environment files can contain application credentials."
+    },
+    {
+      "id": "ssh-ed25519",
+      "match": {"basename_exact": "id_ed25519"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH Ed25519 user private key."
+    },
+    {
+      "id": "ssh-ecdsa",
+      "match": {"basename_exact": "id_ecdsa"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH ECDSA user private key."
+    },
+    {
+      "id": "ssh-dsa",
+      "match": {"basename_exact": "id_dsa"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Legacy OpenSSH DSA user private key."
+    },
+    {
+      "id": "ssh-ed25519-sk",
+      "match": {"basename_exact": "id_ed25519_sk"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH security-key Ed25519 private identity."
+    },
+    {
+      "id": "ssh-ecdsa-sk",
+      "match": {"basename_exact": "id_ecdsa_sk"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH security-key ECDSA private identity."
+    },
+    {
+      "id": "ssh-mldsa44-ed25519",
+      "match": {"basename_exact": "id_mldsa44_ed25519"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH hybrid ML-DSA and Ed25519 private identity."
+    },
+    {
+      "id": "git-credential-store",
+      "match": {"basename_exact": ".git-credentials"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Git credential-store can persist credentials in plaintext."
+    },
+    {
+      "id": "netrc",
+      "match": {"basename_exact": ".netrc"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "The netrc file can store plaintext login credentials."
+    },
+    {
+      "id": "postgresql-password-file",
+      "match": {"basename_exact": ".pgpass"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "The PostgreSQL password file stores database login credentials."
+    },
+    {
+      "id": "pypi-publish-config",
+      "match": {"basename_exact": ".pypirc"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "The Python package publishing configuration can store a password or token."
+    },
+    {
+      "id": "terraform-state",
+      "match": {"basename_exact": "terraform.tfstate"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Terraform state can contain credentials and other sensitive values."
+    },
+    {
+      "id": "terraform-state-backup",
+      "match": {"basename_exact": "terraform.tfstate.backup"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Terraform state backups can retain credentials and other sensitive values."
+    },
+    {
+      "id": "aws-shared-credentials",
+      "match": {"path_suffix_exact": ".aws/credentials"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "AWS CLI shared credentials file."
+    },
+    {
+      "id": "google-cloud-local-adc",
+      "match": {"path_suffix_exact": ".config/gcloud/application_default_credentials.json"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Google Cloud local Application Default Credentials file."
+    },
+    {
+      "id": "docker-client-auth",
+      "match": {"path_suffix_exact": ".docker/config.json"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "The Docker client configuration can contain registry credentials."
+    },
+    {
+      "id": "git-xdg-credential-store",
+      "match": {"path_suffix_exact": ".config/git/credentials"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Git credential-store file under the default XDG configuration directory."
+    },
+    {
+      "id": "kubeconfig",
+      "match": {"path_suffix_exact": ".kube/config"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Kubeconfig can carry authentication credentials for a cluster."
+    },
+    {
+      "id": "kubeadm-admin-kubeconfig",
+      "match": {"path_suffix_exact": "etc/kubernetes/admin.conf"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "kubeadm administrative client credentials."
+    },
+    {
+      "id": "kubeadm-super-admin-kubeconfig",
+      "match": {"path_suffix_exact": "etc/kubernetes/super-admin.conf"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "kubeadm break-glass administrative client credentials."
+    },
+    {
+      "id": "kubernetes-serviceaccount-token",
+      "match": {"path_suffix_exact": "var/run/secrets/kubernetes.io/serviceaccount/token"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Default mounted Kubernetes service account credential."
+    },
+    {
+      "id": "linux-shadow",
+      "match": {"path_suffix_exact": "etc/shadow"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Protected Linux account credential database."
+    },
+    {
+      "id": "linux-gshadow",
+      "match": {"path_suffix_exact": "etc/gshadow"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Protected Linux group credential database."
+    },
+    {
+      "id": "linux-shadow-backup",
+      "match": {"path_suffix_exact": "etc/shadow-"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Backup of the protected Linux account credential database."
+    },
+    {
+      "id": "linux-gshadow-backup",
+      "match": {"path_suffix_exact": "etc/gshadow-"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Backup of the protected Linux group credential database."
+    },
+    {
+      "id": "sshd-rsa-host-key",
+      "match": {"path_suffix_exact": "etc/ssh/ssh_host_rsa_key"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH RSA host private key."
+    },
+    {
+      "id": "sshd-ecdsa-host-key",
+      "match": {"path_suffix_exact": "etc/ssh/ssh_host_ecdsa_key"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH ECDSA host private key."
+    },
+    {
+      "id": "sshd-ed25519-host-key",
+      "match": {"path_suffix_exact": "etc/ssh/ssh_host_ed25519_key"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "OpenSSH Ed25519 host private key."
+    },
+    {
+      "id": "kerberos-host-keytab",
+      "match": {"path_suffix_exact": "etc/krb5.keytab"},
+      "labels": ["SECRET"],
+      "sink_operations": ["connect"],
+      "because": "Default Kerberos host key table containing long-term keys."
     }
   ]
 }

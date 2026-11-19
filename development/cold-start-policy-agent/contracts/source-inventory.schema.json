@@ -19,16 +19,28 @@
           "rule_id": {"type": "string", "minLength": 1},
           "path": {"type": "string", "pattern": "^/"},
           "labels": {
-            "type": "array", "minItems": 1, "uniqueItems": true,
-            "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}
+            "enum": [["SECRET"], ["PRIVATE"]]
           },
           "sink_operations": {
-            "type": "array", "minItems": 1, "uniqueItems": true,
+            "type": "array", "uniqueItems": true,
             "items": {"enum": ["open", "write", "unlink", "exec", "connect"]}
           },
           "evidence_refs": {
-            "type": "array", "minItems": 2, "uniqueItems": true,
+            "type": "array", "minItems": 1, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
+          }
+        },
+        "if": {"properties": {"labels": {"const": ["PRIVATE"]}}},
+        "then": {
+          "properties": {
+            "rule_id": {"const": "scenario-private-material"},
+            "sink_operations": {"maxItems": 0}
+          }
+        },
+        "else": {
+          "properties": {
+            "sink_operations": {"minItems": 1},
+            "evidence_refs": {"minItems": 2}
           }
         }
       }

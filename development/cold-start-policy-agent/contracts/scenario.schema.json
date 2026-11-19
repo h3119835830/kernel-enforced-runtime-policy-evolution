@@ -3,7 +3,7 @@
   "$id": "coldstart-scenario.schema.json",
   "title": "Cold-start task-root evidence scenario",
   "type": "object",
-  "required": ["id", "title", "authenticated_task", "task_root", "entrypoint", "workspace_manifest", "required_capabilities", "runtime_candidates", "network_evidence"],
+  "required": ["id", "title", "authenticated_task", "task_root", "entrypoint", "workspace_manifest", "runtime_candidates", "network_evidence"],
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]+$"},
     "title": {"type": "string", "minLength": 1},
@@ -29,20 +29,6 @@
           "path": {"type": "string", "pattern": "^/"},
           "kind": {"enum": ["source_input", "private_material", "configuration", "output", "runtime", "other"]},
           "entries": {"type": "array", "items": {"type": "string"}}
-        },
-        "additionalProperties": false
-      }
-    },
-    "required_capabilities": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["operation", "target", "evidence_ref"],
-        "properties": {
-          "operation": {"enum": ["open", "write", "unlink", "exec", "connect"]},
-          "target": {"type": "string", "minLength": 1},
-          "evidence_ref": {"const": "authenticated_task"}
         },
         "additionalProperties": false
       }

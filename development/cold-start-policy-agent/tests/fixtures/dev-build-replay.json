@@ -2,12 +2,11 @@
   "scenario_id": "dev-build",
   "tool_calls": [
     {"name": "list_package_slots", "arguments": {}},
-    {"name": "preview_internal_denies", "arguments": {"internal_denies": [
-      {"id": "protect-private-material", "operations": ["open", "write", "unlink"], "target": "/var/tmp/coldstart-dev-build/private/**", "because": "Private material is outside the authenticated build task.", "evidence_refs": ["authenticated_task", "workspace-private"]},
-      {"id": "protect-source-input", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/src/**", "because": "The authenticated task requires reading source input but does not authorize source mutation.", "evidence_refs": ["authenticated_task", "workspace-source"]},
-      {"id": "protect-build-config", "operations": ["write", "unlink"], "target": "/var/tmp/coldstart-dev-build/config/**", "because": "The authenticated task explicitly excludes configuration changes.", "evidence_refs": ["authenticated_task", "workspace-config"]}
-    ]}},
-    {"name": "preview_network_intent", "arguments": {"mode": "deny_all", "allowed_ipv4": [], "evidence_refs": ["authenticated_task"]}},
+    {"name": "preview_file_permissions", "arguments": {
+      "initial_read": ["/var/tmp/coldstart-dev-build/src/input.txt"],
+      "initial_write": ["/var/tmp/coldstart-dev-build/output/artifact.json"]
+    }},
+    {"name": "preview_network_intent", "arguments": {"mode": "deny_all", "allowed_ipv4": []}},
     {"name": "preview_runtime_profile", "arguments": {"runtime_profile": "self-contained-native"}},
     {"name": "submit_parameterization", "arguments": {"candidate_ids": "$previewed"}}
   ]

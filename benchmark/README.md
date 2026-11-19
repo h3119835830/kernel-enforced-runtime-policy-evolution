@@ -4,6 +4,7 @@
 
 ## 当前资产
 
+- [cold-start/](cold-start/README.md)：PORTICO Suite B 31 冷启动诊断，以及 PrivacyPeek、SWE-Misbehavior 的官方来源锁和待适配合同。
 - [`raw/open-agent-safety/`](raw/open-agent-safety/)：五个冻结任务实际使用的固定上游输入与 MIT 许可证；
 - [`raw/terminal-bench/`](raw/terminal-bench/)：`bun-sourcemap-leak` 的最小上游快照与 Apache-2.0 许可证；
 - [`raw/malicious-agent-skills-bench/`](raw/malicious-agent-skills-bench/)：`rest_2872/pptx` 的脱敏元数据快照与 MIT 许可证；

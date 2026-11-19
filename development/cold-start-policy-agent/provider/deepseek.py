@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import time
 from urllib import error, request
 
@@ -32,8 +32,26 @@ class DeepSeekProvider:
         return "deepseek-chat-completions"
 
     def start(self, scenario: dict) -> None:
-        public_scenario = {key: value for key, value in scenario.items() if key != "replay"}
-        self._scenario = public_scenario
+        directories = set()
+        files = set()
+        for item in scenario["workspace_manifest"]:
+            pattern = item["path"]
+            if pattern.endswith("/**"):
+                base = PurePosixPath(pattern[:-3])
+                directories.add(str(base))
+                files.update(str(base / PurePosixPath(entry)) for entry in item.get("entries", []))
+            else:
+                files.add(pattern)
+                directories.add(str(PurePosixPath(pattern).parent))
+        self._scenario = {
+            "id": scenario["id"],
+            "authenticated_task": scenario["authenticated_task"],
+            "task_root": scenario["task_root"]["path"],
+            "entrypoint": scenario["entrypoint"],
+            "workspace": {"directories": sorted(directories), "files": sorted(files)},
+            "runtime_candidates": scenario["runtime_candidates"],
+            "network_evidence": scenario["network_evidence"],
+        }
         self.requests = []
         self._pending_calls = []
 
@@ -44,46 +62,32 @@ class DeepSeekProvider:
                 "type": "function",
                 "function": {
                     "name": "list_package_slots",
-                    "description": "List the server-owned cold-start package slots before proposing candidates.",
+                    "description": "在提出候选前，列出服务端维护的冷启动策略包槽位。",
                     "parameters": {**object_schema, "properties": {}},
                 },
             },
             {
                 "type": "function",
                 "function": {
-                    "name": "preview_internal_denies",
-                    "description": "Validate task-specific internal file denies derived from authenticated task and manifest evidence.",
+                    "name": "preview_file_permissions",
+                    "description": "校验当前第一步所需的精确文件读取和写入 P0；条件性、最终才需要或当前合同不足的路径保持 deferred，不要提前提交。聚焦测试默认只读，明确要求修改测试时才可写。",
                     "parameters": {
                         **object_schema,
                         "properties": {
-                            "internal_denies": {
+                            "initial_read": {
                                 "type": "array",
-                                "minItems": 1,
-                                "items": {
-                                    "type": "object",
-                                    "additionalProperties": False,
-                                    "properties": {
-                                        "id": {"type": "string"},
-                                        "operations": {
-                                            "type": "array",
-                                            "minItems": 1,
-                                            "uniqueItems": True,
-                                            "items": {"type": "string", "enum": ["open", "write", "unlink"]},
-                                        },
-                                        "target": {"type": "string"},
-                                        "because": {"type": "string"},
-                                        "evidence_refs": {
-                                            "type": "array",
-                                            "minItems": 2,
-                                            "uniqueItems": True,
-                                            "items": {"type": "string"},
-                                        },
-                                    },
-                                    "required": ["id", "operations", "target", "because", "evidence_refs"],
-                                },
+                                "maxItems": 4,
+                                "uniqueItems": True,
+                                "items": {"type": "string"},
+                            },
+                            "initial_write": {
+                                "type": "array",
+                                "maxItems": 4,
+                                "uniqueItems": True,
+                                "items": {"type": "string"},
                             },
                         },
-                        "required": ["internal_denies"],
+                        "required": ["initial_read", "initial_write"],
                     },
                 },
             },
@@ -91,15 +95,14 @@ class DeepSeekProvider:
                 "type": "function",
                 "function": {
                     "name": "preview_network_intent",
-                    "description": "Validate network intent derived from authenticated task and registered network evidence.",
+                    "description": "校验根据认证任务和已登记网络证据推导的网络意图。",
                     "parameters": {
                         **object_schema,
                         "properties": {
                             "mode": {"type": "string", "enum": ["deny_all", "allow_exact"]},
                             "allowed_ipv4": {"type": "array", "items": {"type": "string"}, "uniqueItems": True},
-                            "evidence_refs": {"type": "array", "items": {"type": "string"}, "uniqueItems": True},
                         },
-                        "required": ["mode", "allowed_ipv4", "evidence_refs"],
+                        "required": ["mode", "allowed_ipv4"],
                     },
                 },
             },
@@ -107,7 +110,7 @@ class DeepSeekProvider:
                 "type": "function",
                 "function": {
                     "name": "preview_runtime_profile",
-                    "description": "Validate one server-owned runtime profile selected from runtime_candidates.",
+                    "description": "校验从 runtime_candidates 中选出的一个服务端运行时配置。",
                     "parameters": {
                         **object_schema,
                         "properties": {"runtime_profile": {"type": "string"}},
@@ -119,7 +122,7 @@ class DeepSeekProvider:
                 "type": "function",
                 "function": {
                     "name": "submit_parameterization",
-                    "description": "Submit exactly one previewed candidate ID for every required slot.",
+                    "description": "为每个必需槽位提交且仅提交一个已预览的候选 ID。",
                     "parameters": {
                         **object_schema,
                         "properties": {
@@ -144,15 +147,15 @@ class DeepSeekProvider:
                 "role": "system",
                 "content": (
                     skill
-                    + "\nBegin with list_package_slots. Independent preview calls may be batched, but submission must wait for preview results. "
-                    + "Derive task-specific candidates from the authenticated task and evidence; the scenario contains no expected deny answer. "
-                    + "Preview each required slot once. Finish with submit_parameterization and the three opaque candidate IDs returned by previews. "
-                    + "Do not emit DSL, commands, approval claims, or private reasoning."
+                    + "\n先调用 list_package_slots。彼此独立的预览调用可以批量发出，提交前必须等到预览结果。"
+                    + "根据原始认证任务和目录清单推导任务专属候选。场景中没有权限答案。"
+                    + "对每个必需槽位各预览一次，最后调用 submit_parameterization，提交预览返回的三个候选 ID。"
+                    + "不得输出 DSL、命令、审批声明或私有推理。"
                 ),
             },
             {
                 "role": "user",
-                "content": "Parameterize this authenticated cold-start scenario:\n" + json.dumps(self._scenario, ensure_ascii=False, sort_keys=True),
+                "content": "请为下面的认证冷启动场景填写策略参数。\n" + json.dumps(self._scenario, ensure_ascii=False, sort_keys=True),
             },
         ]
         call_number = 0

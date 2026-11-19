@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from policy_package.materialize import materialize
+from policy_package.materialize import materialize_with_registry
 from tools.candidate import CandidateTool
 from tools.submit import submit_parameterization
 
@@ -37,14 +37,14 @@ class ColdStartPolicyAgent:
                 result = tool.list_slots()
                 listed = True
             elif name in {
-                "preview_internal_denies",
+                "preview_file_permissions",
                 "preview_network_intent",
                 "preview_runtime_profile",
             }:
                 if not listed:
                     raise ValueError("list_package_slots must run before preview")
                 slot_id = {
-                    "preview_internal_denies": "internal-denies",
+                    "preview_file_permissions": "file-permissions",
                     "preview_network_intent": "network-intent",
                     "preview_runtime_profile": "runtime-profile",
                 }[name]
@@ -62,6 +62,6 @@ class ColdStartPolicyAgent:
             index += 1
         if submitted is None:
             raise ValueError("provider did not submit a parameterization")
-        dsl = materialize(self.package, scenario, submitted, source_inventory)
+        dsl, registry = materialize_with_registry(self.package, scenario, submitted, source_inventory)
         self.trace.append("run_completed", {"scenario_id": scenario["id"], "submitted_slots": sorted(submitted)})
-        return {"submitted": submitted, "dsl": dsl}
+        return {"submitted": submitted, "dsl": dsl, "rule_registry": registry}

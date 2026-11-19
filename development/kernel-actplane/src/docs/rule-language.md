@@ -214,11 +214,13 @@ redundant re-run but avoids accepting stale evidence.
 Policy matching for path mutation uses a separate trusted identity anchor.
 For absolute exact targets the control plane stores the parent directory
 `(dev,inode)` plus the final-component hash; for prefixes it stores the root
-directory `(dev,inode)` and the rename hook walks a bounded ancestor chain
-starting at the LSM-provided source or destination directory (not the
-possibly negative rename dentry).
-This lets one `write file PAT` rule cover rename-to and atomic replace without
-confusing the replacement inode with the protected pathname. The anchor is
+directory `(dev,inode)` and the path-mutation hook walks a bounded ancestor
+chain starting at the LSM-provided directory. The destination dentry may have
+no inode yet. The `path_mknod` hook checks ordinary `O_CREAT` before a directory
+entry is created. `path_mkdir`, `path_symlink`, `path_link`, and rename-to check
+their destinations with the same `write file PAT` rule. These hooks report
+the operation as `write` and carry the destination leaf name in the event.
+Ordinary writable opens and writes keep their file hook checks. The anchor is
 materialized again for every snapshot stage or single-rule EDIT. On Linux its
 device component is normalized from libc `st_dev` into the kernel `s_dev`
 encoding before comparison; raw userspace and kernel device-number encodings

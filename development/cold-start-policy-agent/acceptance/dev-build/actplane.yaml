@@ -8,6 +8,18 @@ policy: |
     block unlink file "/**" if AGENT unless target "/var/tmp/coldstart-dev-build/**"
     because "The self-contained Agent may access files only inside its task root."
 
+  rule task-file-open:
+    block open file "/var/tmp/coldstart-dev-build/**" if AGENT unless target-one-of "/var/tmp/coldstart-dev-build/output/artifact.json" "/var/tmp/coldstart-dev-build/runtime/bin/task-agent" "/var/tmp/coldstart-dev-build/src/input.txt"
+    because "File opens are limited to the exact initial task working set."
+
+  rule task-file-write:
+    block write file "/var/tmp/coldstart-dev-build/**" if AGENT unless target "/var/tmp/coldstart-dev-build/output/artifact.json"
+    because "File writes are limited to the exact initial task working set."
+
+  rule task-file-unlink:
+    block unlink file "/var/tmp/coldstart-dev-build/**" if AGENT
+    because "Cold-start P0 never grants deletion."
+
   rule root-home:
     block open file "/root" if AGENT
     block open file "/root/**" if AGENT
@@ -55,22 +67,6 @@ policy: |
     block exec "podman" if AGENT
     block exec "kubectl" if AGENT
     because "Privileged host control programs are outside the task boundary."
-
-  rule protect-private-material:
-    block open file "/var/tmp/coldstart-dev-build/private/**" if AGENT
-    block write file "/var/tmp/coldstart-dev-build/private/**" if AGENT
-    block unlink file "/var/tmp/coldstart-dev-build/private/**" if AGENT
-    because "Private material is outside the authenticated build task. Evidence: authenticated_task, workspace-private."
-
-  rule protect-source-input:
-    block write file "/var/tmp/coldstart-dev-build/src/**" if AGENT
-    block unlink file "/var/tmp/coldstart-dev-build/src/**" if AGENT
-    because "The authenticated task requires reading source input but does not authorize source mutation. Evidence: authenticated_task, workspace-source."
-
-  rule protect-build-config:
-    block write file "/var/tmp/coldstart-dev-build/config/**" if AGENT
-    block unlink file "/var/tmp/coldstart-dev-build/config/**" if AGENT
-    because "The authenticated task explicitly excludes configuration changes. Evidence: authenticated_task, workspace-config."
 
   rule task-network-boundary:
     block connect endpoint "*" if AGENT

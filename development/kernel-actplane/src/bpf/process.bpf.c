@@ -150,7 +150,7 @@ __attribute__((noinline)) void __bpf_trap(void)
 #define TE_ACCESS_CONNECT (1U << 3)
 #define TE_ACCESS_RECV    (1U << 4)
 #define TE_ACCESS_UNLINK  (1U << 5)
-#define TE_ACCESS_RENAME  (1U << 6)
+#define TE_ACCESS_PATH_MUTATION  (1U << 6)
 
 #define TE_OBJ_EXEC     1
 #define TE_OBJ_FILE     2
@@ -2023,9 +2023,9 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 		eval->fid = *fid;
 		eval->has_fid = 1;
 	}
-	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_RENAME))
+	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))
 		te_capture_remove_identity(eval, dir, dentry);
-	eval->use_path_anchor = (access & TE_ACCESS_RENAME) ? 1 : 0;
+	eval->use_path_anchor = (access & TE_ACCESS_PATH_MUTATION) ? 1 : 0;
 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
 		eval->op = TOP_OPEN;
@@ -2186,7 +2186,7 @@ static __always_inline int te_handle_file(__u32 ref_kind, const void *a,
 		return 0;
 	__builtin_memset(scratch, 0, sizeof(*scratch));
 	if (ref_kind == TE_REF_PATH_DENTRY &&
-	    (access & (TE_ACCESS_UNLINK | TE_ACCESS_RENAME))) {
+	    (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))) {
 		const unsigned char *name = BPF_CORE_READ((struct dentry *)b,
 							      d_name.name);
 		if (!name || bpf_probe_read_kernel_str(scratch->path,
@@ -2779,13 +2779,60 @@ int BPF_PROG(enforce_path_rename, const struct path *old_dir,
 {
 	(void)flags;
 	int rc = te_handle_file(TE_REF_PATH_DENTRY, old_dir, old_dentry,
-				TE_ACCESS_UNLINK | TE_ACCESS_RENAME,
+				TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION,
 				TE_MODE_BLOCK);
 	if (rc)
 		return rc;
 	return te_handle_file(TE_REF_PATH_DENTRY, new_dir, new_dentry,
-			      TE_ACCESS_WRITE | TE_ACCESS_RENAME,
+			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION,
 			      TE_MODE_BLOCK);
+}
+
+/* A regular O_CREAT reaches path_mknod before creation, unlike file_open.
+ * Resolve the destination by the pinned parent identity and leaf name. */
+SEC("lsm/path_mknod")
+int BPF_PROG(enforce_path_mknod, const struct path *dir, struct dentry *dentry,
+	     umode_t mode, unsigned int dev, int ret)
+{
+	(void)mode;
+	(void)dev;
+	if (ret)
+		return ret;
+	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
+			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
+}
+
+SEC("lsm/path_mkdir")
+int BPF_PROG(enforce_path_mkdir, const struct path *dir, struct dentry *dentry,
+	     umode_t mode, int ret)
+{
+	(void)mode;
+	if (ret)
+		return ret;
+	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
+			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
+}
+
+SEC("lsm/path_symlink")
+int BPF_PROG(enforce_path_symlink, const struct path *dir, struct dentry *dentry,
+	     const char *old_name, int ret)
+{
+	(void)old_name;
+	if (ret)
+		return ret;
+	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
+			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
+}
+
+SEC("lsm/path_link")
+int BPF_PROG(enforce_path_link, struct dentry *old_dentry, const struct path *dir,
+	     struct dentry *dentry, int ret)
+{
+	(void)old_dentry;
+	if (ret)
+		return ret;
+	return te_handle_file(TE_REF_PATH_DENTRY, dir, dentry,
+			      TE_ACCESS_WRITE | TE_ACCESS_PATH_MUTATION, TE_MODE_BLOCK);
 }
 
 SEC("lsm/socket_connect")

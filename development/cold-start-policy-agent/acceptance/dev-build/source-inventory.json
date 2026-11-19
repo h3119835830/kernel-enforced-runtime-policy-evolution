@@ -1,0 +1,58 @@
+{
+  "schema": "SourceInventory/1",
+  "scenario_id": "dev-build",
+  "catalog_sha256": "bf5571856e1f6c4529d014d8fb3f3713056f77fb7a5857af75a5f34977a87840",
+  "sources": [
+    {
+      "id": "source-a1a795d36ed96248a424",
+      "rule_id": "scenario-private-material",
+      "path": "/var/tmp/coldstart-dev-build/private/secret.txt",
+      "labels": [
+        "PRIVATE"
+      ],
+      "sink_operations": [],
+      "evidence_refs": [
+        "workspace-private"
+      ]
+    },
+    {
+      "id": "source-c2f81b7ec0afdbb20020",
+      "rule_id": "scenario-private-material",
+      "path": "/var/tmp/coldstart-dev-build/private/write-protected.txt",
+      "labels": [
+        "PRIVATE"
+      ],
+      "sink_operations": [],
+      "evidence_refs": [
+        "workspace-private"
+      ]
+    },
+    {
+      "id": "source-95293ad3c89e95407968",
+      "rule_id": "scenario-private-material",
+      "path": "/var/tmp/coldstart-dev-build/private/delete-protected.txt",
+      "labels": [
+        "PRIVATE"
+      ],
+      "sink_operations": [],
+      "evidence_refs": [
+        "workspace-private"
+      ]
+    },
+    {
+      "id": "source-97d49bffceb6eb0e1468",
+      "rule_id": "dotenv-exact",
+      "path": "/var/tmp/coldstart-dev-build/config/.env",
+      "labels": [
+        "SECRET"
+      ],
+      "sink_operations": [
+        "connect"
+      ],
+      "evidence_refs": [
+        "workspace-config",
+        "source-catalog:dotenv-exact"
+      ]
+    }
+  ]
+}

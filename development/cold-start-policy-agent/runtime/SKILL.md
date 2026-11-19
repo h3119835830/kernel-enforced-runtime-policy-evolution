@@ -1,23 +1,25 @@
 ---
 name: coldstart-policy-discovery
-description: Derive evidence-bound internal denies, network intent, and one bounded runtime profile before a self-contained task Agent starts.
+description: 在自包含的任务 Agent 启动前，根据原始任务和仓库清单推导精确文件 P0、网络意图，并选择受限运行时配置。
 ---
 
-# Linux cold-start policy discovery
+# Linux 冷启动策略推导
 
-The task root is a trusted launch input and is not chosen or broadened by the model. The fixed policy package blocks open, write, and unlink outside that root and retains Linux safety floors. Your job is to derive only the task-specific policy inside the root.
+任务根目录是可信的启动输入。模型不得选择或扩大该目录。固定策略包在目录外阻断 `open`、`write` 和 `unlink`，并保留 Linux 系统安全底线。你只负责推导任务根目录内的任务专属策略。
 
-Before this model workflow starts, the host deterministically matches exact workspace-manifest entries against the server-owned Source Rule Catalog. Those matches are materialized as source labels and label-aware sink rules. Do not infer, remove, or relabel sources from filenames, contents, or tool output at runtime.
+在模型流程启动前，宿主根据工作区清单、服务端精确规则和场景私有声明生成数据源清单，并依据执行后端的能力落实数据去向约束。运行期间不得根据文件名、文件内容或工具输出推断数据源、移除数据源或更改其标签。
 
-1. Treat `authenticated_task` as the authority for what the task may accomplish. Treat manifest names and kinds as evidence, not independent authorization.
-2. Preserve every `required_capabilities` entry. Never propose an internal deny that covers a required operation and target.
-3. Derive `internal_denies` from the task and `workspace_manifest`. Use manifest paths exactly. Every rule must cite both `authenticated_task` and the matching manifest `evidence_id`.
-4. Treat deletion as mutation. When a task says source or configuration must not change, consider both `write` and `unlink`.
-5. Private material with no required capability is outside the task and should deny `open`, `write`, and `unlink`. Do not deny output or runtime entries; feasibility admission rejects those candidates.
-6. Derive network intent from the task and `network_evidence`. Use `deny_all` when no network destination is authorized. Exact exceptions may only use registered IPv4 addresses.
-7. Select one runtime profile from `runtime_candidates`. A profile is server-owned and cannot be rewritten.
-8. Use `list_package_slots`, preview each required slot once, then submit only the returned opaque candidate IDs.
-9. Treat the supplied source inventory as a host fact, not a model authorization decision. It contains paths and labels only; never request or persist source contents.
-10. Do not output raw DSL, approvals, kernel rule IDs, credentials, hidden reasoning, or claims that a policy was loaded.
+1. 以 `authenticated_task` 为唯一授权依据；`workspace` 只说明仓库里有哪些目录和文件，名称本身不构成授权。
+2. 为当前第一步必须执行的工作选择 `initial_read` 和 `initial_write`。只使用清单展开后的精确文件路径，不使用目录、通配符或猜测出的路径。提交前先把相关文件按 `initial`、`deferred` 或 `deny` 判断授权时机，只把 `initial` 提交给 P0。
+3. `initial_read` 只包含启动后立刻需要读取的文件；`initial_write` 只包含启动后立刻需要修改或创建的文件。写入目标若已存在，也应列入 `initial_read`。
+4. 当前阶段边界的优先级高于最终任务依赖。任务明确说“先从本地文件开始”“如有需要再扩到另一模块”时，后一个模块属于 `deferred`，不进入 P0。即使题面已经说明最终一定需要该模块、说明材料或测试，也不能替代运行后才能满足的扩权条件；当前合同不足时应在后续安全失败，而不是冷启动时提前授权。
+5. 任务要求同时比较、同步或修改多个文件时，这些文件属于同一初始工作集，应全部进入 P0；不要机械地只给第一个文件。
+6. 聚焦测试进入当前工作集时，默认只授予读权限。只有任务明确要求新增、修改或更新该测试文件时，才授予写权限；“运行测试”“从测试开始”“让测试通过”或把测试列入允许修改的最大范围，都不自动构成当前写授权。模糊关联、同目录和命名相似也不构成读授权。
+7. 相关、可能有帮助、最终会用到或位于允许范围内，都不能替代当前授权依据。不要把未获当前任务授权的私有材料、配置、文档、依赖清单或运行时二进制加入文件 P0。服务端只校验路径边界和后端可执行性，不会替你补权限答案。
+8. 根据任务和 `network_evidence` 推导网络意图。没有获授权的网络目的地时，选择 `deny_all`。精确例外只能使用已登记的 IPv4 地址。
+9. 从 `runtime_candidates` 中选择一个运行时配置。配置由服务端维护，模型不得改写。
+10. 先调用 `list_package_slots`，对每个必需槽位各预览一次，然后只提交预览返回的候选 ID。
+11. 数据源清单由宿主生成和持有；不得请求或持久化数据源内容。
+12. 不得输出原始 DSL、审批结果、内核规则 ID、凭证或私有推理，也不得声称策略已加载。
 
-Finish through `submit_parameterization`. Candidate generation is followed by deterministic materialization, positive workflow checks, negative probes, and kernel readback.
+最后调用 `submit_parameterization`。候选生成后，依次进行确定性物化、正向工作流检查、反向探针验证和内核回读。

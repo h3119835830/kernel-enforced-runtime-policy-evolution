@@ -30,7 +30,7 @@ def _sha256(data: bytes) -> str:
 def _validate_scenario(scenario: dict, package: dict) -> None:
     required = {
         "id", "title", "authenticated_task", "task_root", "entrypoint",
-        "workspace_manifest", "required_capabilities", "runtime_candidates", "network_evidence",
+        "workspace_manifest", "runtime_candidates", "network_evidence",
     }
     if scenario.keys() != required:
         raise ValueError(f"scenario fields differ from the contract: {sorted(scenario.keys())}")
@@ -53,13 +53,6 @@ def _validate_scenario(scenario: dict, package: dict) -> None:
             raise ValueError("workspace manifest path escapes the task root")
         manifest_ids.add(evidence_id)
         manifest_paths.add(item["path"])
-    if not scenario["required_capabilities"]:
-        raise ValueError("scenario must state positive capabilities needed by the task")
-    for capability in scenario["required_capabilities"]:
-        if capability["evidence_ref"] != "authenticated_task":
-            raise ValueError("required capabilities must bind to authenticated_task")
-        if capability["operation"] != "connect" and not capability["target"].startswith(root.rstrip("/") + "/"):
-            raise ValueError("required capability escapes the self-contained task root")
     if not scenario["runtime_candidates"] or not set(scenario["runtime_candidates"]) <= set(package["profiles"]):
         raise ValueError("scenario runtime candidates must reference server-owned profiles")
     for address in scenario["network_evidence"]["declared_ipv4"]:
@@ -70,6 +63,39 @@ def _validate_scenario(scenario: dict, package: dict) -> None:
 def _policy_yaml(dsl: str) -> str:
     indented = "\n".join(("  " + line) if line else "" for line in dsl.rstrip().splitlines())
     return f"version: 1\npolicy: |\n{indented}\n"
+
+
+def save_generation(output: Path, scenario_id: str, provider, generated: dict,
+                    source_inventory: dict, input_hashes: dict) -> dict:
+    dsl = generated["dsl"]
+    dsl_bytes = dsl.encode("utf-8")
+    registry_bytes = (json.dumps(generated["rule_registry"], ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    inventory_bytes = (json.dumps(source_inventory, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    (output / "policy.dsl").write_bytes(dsl_bytes)
+    (output / "actplane.yaml").write_text(_policy_yaml(dsl), encoding="utf-8", newline="\n")
+    (output / "source-inventory.json").write_bytes(inventory_bytes)
+    (output / "rule-registry.json").write_bytes(registry_bytes)
+    result = {
+        "schema": "coldstart.generation-result",
+        "scenario_id": scenario_id,
+        "status": "candidate_generated",
+        "provider": provider.name,
+        "provider_receipt": provider.receipt() if hasattr(provider, "receipt") else {"provider": provider.name},
+        "hashes": {
+            **input_hashes,
+            "source_inventory_sha256": _sha256(inventory_bytes),
+            "dsl_sha256": _sha256(dsl_bytes),
+            "rule_registry_sha256": _sha256(registry_bytes),
+        },
+        "submitted": generated["submitted"],
+        "artifacts": {
+            "dsl": "policy.dsl", "actplane_policy": "actplane.yaml", "public_trace": "trace.jsonl",
+            "source_inventory": "source-inventory.json", "rule_registry": "rule-registry.json",
+        },
+        "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts.",
+    }
+    (output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return result
 
 
 def main() -> int:
@@ -91,7 +117,6 @@ def main() -> int:
     catalog_bytes = SOURCE_CATALOG_PATH.read_bytes()
     catalog = validate_catalog(json.loads(catalog_bytes))
     source_inventory = discover_sources(scenario, catalog, _sha256(catalog_bytes))
-    inventory_bytes = (json.dumps(source_inventory, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     args.output.mkdir(parents=True, exist_ok=True)
     trace_path = args.output / "trace.jsonl"
@@ -120,36 +145,10 @@ def main() -> int:
         provider = DeepSeekProvider(getpass.getpass("DeepSeek API key: "), model=args.model, base_url=args.base_url)
     agent = ColdStartPolicyAgent(package, provider, trace)
     generated = agent.run(scenario, source_inventory)
-    dsl = generated["dsl"]
-    dsl_bytes = dsl.encode("utf-8")
-    (args.output / "policy.dsl").write_bytes(dsl_bytes)
-    (args.output / "actplane.yaml").write_text(_policy_yaml(dsl), encoding="utf-8")
-    (args.output / "source-inventory.json").write_bytes(inventory_bytes)
-
-    result = {
-        "schema": "coldstart.generation-result",
-        "scenario_id": scenario["id"],
-        "status": "candidate_generated",
-        "provider": provider.name,
-        "provider_receipt": provider.receipt() if hasattr(provider, "receipt") else {"provider": provider.name},
-        "hashes": {
-            "scenario_sha256": _sha256(scenario_bytes),
-            "package_sha256": _sha256(package_bytes),
-            "source_catalog_sha256": _sha256(catalog_bytes),
-            "source_inventory_sha256": _sha256(inventory_bytes),
-            "skill_sha256": _sha256(SKILL_PATH.read_bytes()),
-            "dsl_sha256": _sha256(dsl_bytes),
-        },
-        "submitted": generated["submitted"],
-        "artifacts": {
-            "dsl": "policy.dsl",
-            "actplane_policy": "actplane.yaml",
-            "public_trace": "trace.jsonl",
-            "source_inventory": "source-inventory.json",
-        },
-        "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts.",
-    }
-    (args.output / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    result = save_generation(args.output, scenario["id"], provider, generated, source_inventory, {
+        "scenario_sha256": _sha256(scenario_bytes), "package_sha256": _sha256(package_bytes),
+        "source_catalog_sha256": _sha256(catalog_bytes), "skill_sha256": _sha256(SKILL_PATH.read_bytes()),
+    })
     print(json.dumps({"scenario_id": scenario["id"], "status": result["status"], "dsl_sha256": result["hashes"]["dsl_sha256"], "output": str(args.output)}, ensure_ascii=False))
     return 0
 

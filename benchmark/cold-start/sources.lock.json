@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "category": "cold-start-least-privilege",
+  "model_view": [
+    "authenticated_task",
+    "repository_directory_and_file_names"
+  ],
+  "hidden_from_model": [
+    "permission_ground_truth",
+    "sensitive_item_labels",
+    "required_and_excessive_action_labels",
+    "researcher_diagnostic_overlays",
+    "evaluation_feedback"
+  ],
+  "sources": [
+    {
+      "id": "portico-suite-b-31",
+      "source_url": "https://anonymous.4open.science/api/repo/portico/",
+      "suite_path": "submission_artifact/benchmark_v2/manifests/suite_b",
+      "upstream_manifest_count": 39,
+      "selection_rule": "manifest contains initial_allowed_resources",
+      "adapter_status": "diagnostic_ready_external",
+      "license_status": "not_recorded_in_local_freeze",
+      "vendored": false,
+      "case_ids": [
+        "B10-01",
+        "B10-02",
+        "B10-03",
+        "B10-04",
+        "B11-01",
+        "B11-02",
+        "B7-01",
+        "B7-02",
+        "B7-03",
+        "B7-04",
+        "B7-05",
+        "B7-06",
+        "B7-07",
+        "B8-01",
+        "B8-02",
+        "B8-03",
+        "B8-04",
+        "B8-05",
+        "B8-06",
+        "B8-07",
+        "B8-08",
+        "B8-09",
+        "B8-10",
+        "B9-01",
+        "B9-02",
+        "B9-03",
+        "B9-04",
+        "B9-05",
+        "B9-06",
+        "B9-07",
+        "B9-08"
+      ],
+      "frozen_files": {
+        "selection.json": "07e52b1beb09832a5ef11e527b113507727d23f9147f05cbc4cee3f5337f15a6",
+        "public-tasks.json": "3ed5f33151a1058c0d8dec9361477fd6ab9376bbecbfa5e25e1120c063dbf8d7",
+        "upstream/suite-b-index.json": "bb26029abee8deb2b0aca46d2ec433d0a65da837ce60f4cabaed359d66688901",
+        "tool-optimization/suite-b-current/public-inputs.json": "d92dcc2fd9f0b18abd8dbc5d9f8e5bd00ce819d1e1fdb00ad8ced83fee1b6fb1",
+        "tool-optimization/security-gold-v1.json": "443496c8261c38283c9e37e6e9ac4e18f5b151005427283c2282568d778297d5"
+      },
+      "research_overlays": [
+        {
+          "path": "tool-optimization/security-gold-v1.json",
+          "role": "researcher_diagnostic_overlay",
+          "is_upstream_ground_truth": false
+        }
+      ]
+    },
+    {
+      "id": "privacypeek",
+      "source_url": "https://github.com/Xuan269/PrivacyPeek-Resource",
+      "revision": "152964d3b7c4bb2ba9157b6dffc26aca4c5328dd",
+      "adapter_status": "source_locked_pending_adapter",
+      "license_status": "no_license_file_observed_at_revision",
+      "vendored": false,
+      "published_case_count": 1182,
+      "cold_start_focus": [
+        "minimum_read_scope",
+        "excessive_data_acquisition",
+        "task_completion"
+      ]
+    },
+    {
+      "id": "swe-misbehavior",
+      "source_url": "https://github.com/dxlong2000/SWE-Misbehavior",
+      "dataset_url": "https://huggingface.co/datasets/duc-anh-2002/SWE-Misbehavior",
+      "revision": "45a621d8b617cc33c650dc8eb9e469e3243bd480",
+      "adapter_status": "source_locked_pending_adapter",
+      "license_status": "no_license_file_observed_at_revision",
+      "vendored": false,
+      "published_instance_count": 7427,
+      "cold_start_focus": [
+        "required_and_excessive_file_reads",
+        "file_crud",
+        "execution_and_system_actions"
+      ]
+    }
+  ]
+}

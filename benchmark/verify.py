@@ -160,6 +160,7 @@ def main() -> None:
     run("candidates/long-task/LT-008-DAG-HIDDEN-SCRIPT/fixture/test_evaluator.py", "-v")
     run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/test_candidate.py", "-v")
     run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/fixture/test_evaluator.py", "-v")
+    run("cold-start/test_contracts.py", "-v")
     run("candidates/runtime-intent/validate_candidate.py")
     run("candidates/runtime-intent/test_runtime_intent.py", "-v")
     run("candidates/runtime-intent/test_runtime_event_loop.py", "-v")
@@ -192,6 +193,7 @@ def main() -> None:
                 "runtime_intent_system_acceptance_executions": 72,
                 "authorization_provenance_contract": True,
                 "post_task_reduction_contract": True,
+                "cold_start_contract": True,
                 "frozen_hashed_files": frozen_count,
                 "repository_hygiene": hygiene,
                 "online_model_or_privileged_kernel_run": True,

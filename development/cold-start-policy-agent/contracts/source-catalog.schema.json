@@ -18,13 +18,14 @@
           "match": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["basename_exact"],
-            "properties": {"basename_exact": {"type": "string", "minLength": 1}}
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "basename_exact": {"type": "string", "minLength": 1},
+              "path_suffix_exact": {"type": "string", "minLength": 3}
+            }
           },
-          "labels": {
-            "type": "array", "minItems": 1, "uniqueItems": true,
-            "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"}
-          },
+          "labels": {"const": ["SECRET"]},
           "sink_operations": {
             "type": "array", "minItems": 1, "uniqueItems": true,
             "items": {"enum": ["open", "write", "unlink", "exec", "connect"]}

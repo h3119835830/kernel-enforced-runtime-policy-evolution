@@ -1369,6 +1369,10 @@ const LSM_PROGS: &[(&str, &str)] = &[
     ("enforce_path_unlink", "path_unlink"),
     ("enforce_path_rmdir", "path_rmdir"),
     ("enforce_path_rename", "path_rename"),
+    ("enforce_path_mknod", "path_mknod"),
+    ("enforce_path_mkdir", "path_mkdir"),
+    ("enforce_path_symlink", "path_symlink"),
+    ("enforce_path_link", "path_link"),
     ("enforce_socket_connect", "socket_connect"),
     ("enforce_socket_recvmsg", "socket_recvmsg"),
     ("enforce_task_kill", "task_kill"),
@@ -1553,7 +1557,11 @@ fn lsm_needed(
         | "enforce_path_truncate"
         | "enforce_path_unlink"
         | "enforce_path_rmdir"
-        | "enforce_path_rename" => block_file,
+        | "enforce_path_rename"
+        | "enforce_path_mknod"
+        | "enforce_path_mkdir"
+        | "enforce_path_symlink"
+        | "enforce_path_link" => block_file,
         _ => false,
     }
 }

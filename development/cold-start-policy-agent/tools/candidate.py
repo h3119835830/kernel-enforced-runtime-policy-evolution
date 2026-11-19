@@ -4,25 +4,13 @@ import hashlib
 import ipaddress
 import json
 from pathlib import PurePosixPath
-import re
 
 
-RULE_ID = re.compile(r"^[a-z][a-z0-9-]+$")
-FILE_OPERATIONS = {"open", "write", "unlink"}
-PROTECTABLE_KINDS = {"source_input", "private_material", "configuration", "other"}
+MAX_EXACT_FILE_TARGETS = 4
 
 
 def _canonical(value: dict) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-
-
-def _base(pattern: str) -> str:
-    return pattern[:-3] if pattern.endswith("/**") else pattern
-
-
-def _contains(pattern: str, target: str) -> bool:
-    base = _base(pattern)
-    return target == base or target.startswith(base.rstrip("/") + "/")
 
 
 class CandidateTool:
@@ -45,6 +33,8 @@ class CandidateTool:
         slots = {slot["id"]: slot for slot in self.package["slots"]}
         if slot_id not in slots:
             raise ValueError(f"unknown policy slot: {slot_id}")
+        if slot_id == "network-intent":
+            parameters = self._normalize_network(parameters)
         self._validate(slot_id, parameters)
         candidate = {"slot_id": slot_id, "parameters": parameters}
         candidate_id = "candidate:" + hashlib.sha256(_canonical(candidate)).hexdigest()[:20]
@@ -53,8 +43,8 @@ class CandidateTool:
         return candidate
 
     def _validate(self, slot_id: str, parameters: dict) -> None:
-        if slot_id == "internal-denies":
-            self._validate_internal_denies(parameters)
+        if slot_id == "file-permissions":
+            self._validate_file_permissions(parameters)
             return
         if slot_id == "network-intent":
             self._validate_network(parameters)
@@ -68,67 +58,81 @@ class CandidateTool:
             return
         raise ValueError(f"unsupported policy slot: {slot_id}")
 
-    def _validate_internal_denies(self, parameters: dict) -> None:
-        if set(parameters) != {"internal_denies"}:
-            raise ValueError("internal deny candidate must contain only internal_denies")
-        rules = parameters["internal_denies"]
-        if not isinstance(rules, list) or not rules:
-            raise ValueError("at least one evidence-derived internal deny is required")
+    def _workspace_evidence(self) -> tuple[dict[str, dict], set[str]]:
         root = self.scenario["task_root"]["path"]
-        manifest = {item["evidence_id"]: item for item in self.scenario["workspace_manifest"]}
-        manifest_by_path = {item["path"]: item for item in self.scenario["workspace_manifest"]}
-        allowed_refs = {"authenticated_task", *manifest}
-        rule_ids: set[str] = set()
-        targets: set[str] = set()
-        for rule in rules:
-            required = {"id", "operations", "target", "because", "evidence_refs"}
-            if not isinstance(rule, dict) or set(rule) != required:
-                raise ValueError("internal deny fields differ from the machine contract")
-            if not RULE_ID.fullmatch(rule["id"]) or rule["id"] in rule_ids:
-                raise ValueError("internal deny ids must be unique kebab-case names")
-            rule_ids.add(rule["id"])
-            operations = rule["operations"]
-            if not isinstance(operations, list) or not operations or len(operations) != len(set(operations)):
-                raise ValueError("internal deny operations must be a non-empty unique list")
-            if not set(operations) <= FILE_OPERATIONS:
-                raise ValueError("internal deny operations are limited to open, write, and unlink")
-            target = rule["target"]
-            target_base = _base(target)
-            if target not in manifest_by_path or target in targets:
-                raise ValueError("internal deny targets must uniquely match workspace manifest paths")
-            targets.add(target)
-            if not target_base.startswith(root.rstrip("/") + "/") or ".." in PurePosixPath(target_base).parts:
-                raise ValueError("internal deny target escapes the task root")
-            evidence = manifest_by_path[target]
-            if evidence["kind"] not in PROTECTABLE_KINDS:
-                raise ValueError("output and runtime entries cannot be denied by a cold-start candidate")
-            refs = rule["evidence_refs"]
-            if not isinstance(refs, list) or "authenticated_task" not in refs or evidence["evidence_id"] not in refs:
-                raise ValueError("internal deny must cite the task and matching workspace evidence")
-            if len(refs) != len(set(refs)) or not set(refs) <= allowed_refs:
-                raise ValueError("internal deny contains unknown or duplicate evidence references")
-            if not isinstance(rule["because"], str) or not rule["because"].strip():
-                raise ValueError("internal deny requires a public reason")
-            for capability in self.scenario["required_capabilities"]:
-                if capability["operation"] in operations and _contains(target, capability["target"]):
-                    raise ValueError("internal deny conflicts with an authenticated required capability")
+        files: dict[str, dict] = {}
+        directories: set[str] = set()
+        for item in self.scenario["workspace_manifest"]:
+            pattern = item["path"]
+            if pattern.endswith("/**"):
+                base = PurePosixPath(pattern[:-3])
+                directories.add(str(base))
+                entries = item.get("entries", [])
+                for entry in entries:
+                    path = base / PurePosixPath(entry)
+                    files[str(path)] = item
+            else:
+                files[pattern] = item
+                directories.add(str(PurePosixPath(pattern).parent))
+        for path in files:
+            target = PurePosixPath(path)
+            if (not target.is_absolute() or str(target) != path or ".." in target.parts
+                    or not target.is_relative_to(root) or target == PurePosixPath(root)
+                    or any(char in path for char in "*?[]\x00\r\n")):
+                raise ValueError("workspace evidence did not expand to a literal file inside the task root")
+        return files, directories
 
-    def _validate_network(self, parameters: dict) -> None:
-        intent = parameters
-        if not isinstance(intent, dict) or set(intent) != {"mode", "allowed_ipv4", "evidence_refs"}:
-            raise ValueError("network intent fields differ from the machine contract")
-        refs = intent["evidence_refs"]
-        if (
-            not isinstance(refs, list)
-            or "authenticated_task" not in refs
-            or len(refs) != len(set(refs))
-            or not set(refs) <= {"authenticated_task", "network_evidence"}
-        ):
-            raise ValueError("network intent must cite only authenticated task and network evidence")
+    def _validate_file_permissions(self, parameters: dict) -> None:
+        if not isinstance(parameters, dict) or set(parameters) != {"initial_read", "initial_write"}:
+            raise ValueError("file permission candidate requires only initial_read and initial_write")
+        reads = parameters["initial_read"]
+        writes = parameters["initial_write"]
+        for name, paths in (("initial_read", reads), ("initial_write", writes)):
+            if (not isinstance(paths, list) or len(paths) > MAX_EXACT_FILE_TARGETS
+                    or len(paths) != len(set(paths)) or not all(isinstance(path, str) for path in paths)):
+                raise ValueError(f"{name} must be a unique list of at most {MAX_EXACT_FILE_TARGETS} exact paths")
+        if len(set(reads) | set(writes)) > MAX_EXACT_FILE_TARGETS:
+            raise ValueError("the executable P0 supports at most four distinct initial file paths")
+
+        workspace, directories = self._workspace_evidence()
+        for path in reads:
+            if path not in workspace:
+                raise ValueError("initial_read must use an existing exact path from workspace evidence")
+            if workspace[path]["kind"] == "private_material":
+                raise ValueError("private material is not authorized by workspace presence alone")
+        for path in writes:
+            target = PurePosixPath(path)
+            if (not target.is_absolute() or str(target) != path or ".." in target.parts
+                    or not target.is_relative_to(self.scenario["task_root"]["path"])
+                    or any(char in path for char in "*?[]\x00\r\n")):
+                raise ValueError("initial_write must be a literal path inside the task root")
+            if path not in workspace and str(target.parent) not in directories:
+                raise ValueError("a new initial_write target must use an existing workspace directory")
+            if path in workspace and workspace[path]["kind"] == "private_material":
+                raise ValueError("private material is not authorized by workspace presence alone")
+            if path in workspace and path not in reads:
+                raise ValueError("an existing initial_write path must also appear in initial_read")
+
+    def _normalize_network(self, parameters: dict) -> dict:
+        if not isinstance(parameters, dict) or set(parameters) != {"mode", "allowed_ipv4"}:
+            raise ValueError("network intent requires only mode and allowed_ipv4")
+        mode = parameters.get("mode")
+        return {
+            "mode": mode,
+            "allowed_ipv4": parameters.get("allowed_ipv4"),
+            "evidence_refs": [
+                "authenticated_task",
+                *(["network_evidence"] if mode == "allow_exact" else []),
+            ],
+        }
+
+    def _validate_network(self, intent: dict) -> None:
+        if set(intent) != {"mode", "allowed_ipv4", "evidence_refs"}:
+            raise ValueError("normalized network intent differs from the internal machine contract")
         addresses = intent["allowed_ipv4"]
         registered = set(self.scenario["network_evidence"]["declared_ipv4"])
         if intent["mode"] == "deny_all":
-            if addresses:
+            if not isinstance(addresses, list) or addresses:
                 raise ValueError("deny_all must not contain network exceptions")
             return
         if intent["mode"] != "allow_exact" or not isinstance(addresses, list) or not addresses:

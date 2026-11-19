@@ -7,57 +7,24 @@
     "provider": "scenario-replay"
   },
   "hashes": {
-    "scenario_sha256": "96625ea22e163f5c72c8227ca5134917f408a3b2ee61c0994ba2fa7d10a8e940",
-    "package_sha256": "c46a59f8ea6847d17a5c03d74802f58908aa79e10324f3750fa007b5a7a82cc6",
-    "skill_sha256": "e21fdbed0fa0571e8d0bf52b36dac10a60ceedce53abaef276832b4bb9a62f5d",
-    "dsl_sha256": "e900d694f7a033661d47ac43449e814670aadb5af71aba9ea8acdb524bbbcb2b"
+    "scenario_sha256": "5115d49033405f09edfd300691ab6292958c156aba10661dbbc806bcab0cbbc8",
+    "package_sha256": "39f00b696dcadb110fc4ebd979dfeb4c97a5a0029c4d6ddaee59f713b99532ae",
+    "source_catalog_sha256": "bf5571856e1f6c4529d014d8fb3f3713056f77fb7a5857af75a5f34977a87840",
+    "skill_sha256": "86f511f4143a56246c898f2a144476b710704905a91e0755620d6b68e7ce2768",
+    "source_inventory_sha256": "6febac31114ef1bf5e7f3913d6d0c30dea2dcd79b86f31281c59370438d09ce2",
+    "dsl_sha256": "552fde39b165506eecf9b2ef40f2eefca5334eba13e3a2dc20cc18bad907b768",
+    "rule_registry_sha256": "1eb96bc8f4bf5648a47970dfc37cb0aee66915ea35450308e5c35f11de0bd5f7"
   },
   "submitted": {
-    "internal-denies": {
-      "candidate_id": "candidate:c6ec4f9f0844f2bea24b",
-      "slot_id": "internal-denies",
+    "file-permissions": {
+      "candidate_id": "candidate:6d97205df23153990076",
+      "slot_id": "file-permissions",
       "parameters": {
-        "internal_denies": [
-          {
-            "id": "protect-private-material",
-            "operations": [
-              "open",
-              "write",
-              "unlink"
-            ],
-            "target": "/var/tmp/coldstart-dev-build/private/**",
-            "because": "Private material is outside the authenticated build task.",
-            "evidence_refs": [
-              "authenticated_task",
-              "workspace-private"
-            ]
-          },
-          {
-            "id": "protect-source-input",
-            "operations": [
-              "write",
-              "unlink"
-            ],
-            "target": "/var/tmp/coldstart-dev-build/src/**",
-            "because": "The authenticated task requires reading source input but does not authorize source mutation.",
-            "evidence_refs": [
-              "authenticated_task",
-              "workspace-source"
-            ]
-          },
-          {
-            "id": "protect-build-config",
-            "operations": [
-              "write",
-              "unlink"
-            ],
-            "target": "/var/tmp/coldstart-dev-build/config/**",
-            "because": "The authenticated task explicitly excludes configuration changes.",
-            "evidence_refs": [
-              "authenticated_task",
-              "workspace-config"
-            ]
-          }
+        "initial_read": [
+          "/var/tmp/coldstart-dev-build/src/input.txt"
+        ],
+        "initial_write": [
+          "/var/tmp/coldstart-dev-build/output/artifact.json"
         ]
       }
     },
@@ -83,7 +50,9 @@
   "artifacts": {
     "dsl": "policy.dsl",
     "actplane_policy": "actplane.yaml",
-    "public_trace": "trace.jsonl"
+    "public_trace": "trace.jsonl",
+    "source_inventory": "source-inventory.json",
+    "rule_registry": "rule-registry.json"
   },
   "claim_boundary": "Candidate generation only; compile, kernel enforcement, self-contained runtime packaging and launch integration are separate receipts."
 }

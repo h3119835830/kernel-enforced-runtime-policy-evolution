@@ -666,6 +666,10 @@ int main(int argc, char **argv)
 		bpf_program__set_autoload(skel->progs.enforce_path_truncate, false);
 		bpf_program__set_autoload(skel->progs.enforce_path_unlink, false);
 		bpf_program__set_autoload(skel->progs.enforce_path_rename, false);
+		bpf_program__set_autoload(skel->progs.enforce_path_mknod, false);
+		bpf_program__set_autoload(skel->progs.enforce_path_mkdir, false);
+		bpf_program__set_autoload(skel->progs.enforce_path_symlink, false);
+		bpf_program__set_autoload(skel->progs.enforce_path_link, false);
 	}
 	if (!enforce || !block_connect)
 		bpf_program__set_autoload(skel->progs.enforce_socket_connect, false);
