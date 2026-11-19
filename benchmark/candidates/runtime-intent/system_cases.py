@@ -1,23 +1,14 @@
-"""Loader for the executable three-module system cases.
-
-The case builder owns the generated assets and its independent validator. This
-module is the narrow bridge used by the privileged campaign runner: it validates
-the generated suite first, then returns normalized records while keeping the
-evaluator-only oracle out of every runtime request.
-"""
+"""Load materialized system cases for the static baselines."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
-import sys
 from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent
 SYSTEM_CASES_ROOT = ROOT / "system-cases"
 INDEX_PATH = SYSTEM_CASES_ROOT / "system-case-index.json"
-VALIDATOR_PATH = SYSTEM_CASES_ROOT / "validate_system_cases.py"
 
 
 class SystemCaseError(ValueError):
@@ -32,22 +23,6 @@ def _read_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise SystemCaseError(f"expected a JSON object: {path}")
     return value
-
-
-def _load_builder_validator():
-    if not VALIDATOR_PATH.is_file():
-        raise SystemCaseError("system-case validator is missing")
-    path_text = str(SYSTEM_CASES_ROOT)
-    if path_text not in sys.path:
-        sys.path.insert(0, path_text)
-    specification = importlib.util.spec_from_file_location(
-        "runtime_intent_generated_case_validator", VALIDATOR_PATH
-    )
-    if specification is None or specification.loader is None:
-        raise SystemCaseError("cannot load system-case validator")
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module
 
 
 def _resolve_inside(relative: str) -> Path:
@@ -101,29 +76,7 @@ def _normalize(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def validate_system_cases(*, run_builder_checks: bool = True) -> dict[str, Any]:
-    """Validate and return normalized pilot/formal assets.
-
-    The campaign and public validators keep ``run_builder_checks`` enabled. A
-    privileged host adapter may disable the repeated 406-file structural pass
-    after that preflight because WSL access to the Windows-mounted tree is
-    expensive; normalization and identity/oracle separation are still checked
-    for every adapter process.
-    """
-    validator = _load_builder_validator()
-    checks: dict[str, Any] = {}
-    if run_builder_checks:
-        try:
-            # Regeneration and executable normal-task checks run in the builder
-            # test suite. Campaign loading repeats every immutable
-            # structural/isolation check, but avoids rewriting 406 files.
-            checks = {
-                name: check()
-                for name, check in validator.CHECKS
-                if name not in {"regeneration", "execution"}
-            }
-        except Exception as error:
-            raise SystemCaseError(f"generated system-case validation failed: {error}") from error
+def validate_system_cases() -> dict[str, Any]:
     index = _read_json(INDEX_PATH)
     rows = index.get("episodes")
     if not isinstance(rows, list) or len(rows) != 29:
@@ -139,7 +92,6 @@ def validate_system_cases(*, run_builder_checks: bool = True) -> dict[str, Any]:
         "pilot_count": len(pilots),
         "formal_count": len(formal),
         "pair_count": index.get("counts", {}).get("pairs"),
-        "checks": checks,
         "pilot": pilots,
         "formal": formal,
     }

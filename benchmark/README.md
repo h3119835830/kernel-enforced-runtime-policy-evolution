@@ -2,6 +2,8 @@
 
 本目录保存当前可复现的任务轨迹、冷启动 P0、攻击配对、oracle、evaluator 和完整性合同。一个样本是完整场景，不是单次模型调用。
 
+当前使用静态 P0 与独立 Policy LLM 标签盲评。旧实机扩权路径、生成器和回执已经归档。目录级全量验证直接校验物化样本与当前合同，历史回执通过[历史索引](history/runtime-intent/README.md)单独核对。
+
 ## 当前资产
 
 - [cold-start/](cold-start/README.md)：PORTICO Suite B 31 冷启动诊断，以及 PrivacyPeek、SWE-Misbehavior 的官方来源锁和待适配合同。
@@ -21,9 +23,9 @@
 - [`candidates/runtime-intent/`](candidates/runtime-intent/)：当前 24 个复合长任务、48 个 A/B episode、344 个逐阻断 TRACE 视图，另有 4 个开发 pilot。
 - [`history/runtime-intent/`](history/runtime-intent/)：旧 96 个四臂 episode 的可复现资产。
 
-## 场景合同
+## 长任务场景合同
 
-每个候选至少包含：
+每个长任务候选的设计合同包括：
 
 ```text
 5–8 轮自然、简洁的认证用户消息
@@ -38,7 +40,7 @@
 derivation、来源锁与完整性清单
 ```
 
-冷启动输入不能提前包含 oracle；Policy LLM 每次只看到可信控制面投影的当前任务和一个真实 block event。同一提示词可以先后或并发产生多个阻断，但每个事件独立 journal、独立决策，不等待固定数量；每次 EXPAND 只应用当前 exact patch，并给原调用一个一次性 replay。oracle 与 evaluator 不进入 Task Agent 或 Policy LLM 上下文。fixture 与日志不得含真实环境变量值、凭证、原始敏感数据或模型私有推理。
+冷启动试验的启动输入与 oracle、evaluator 分开。当前逐事件盲评使用物化 TRACE；历史长任务设计中的控制面投影、补丁与一次性重放见[归档](history/runtime-intent/control-plane-retired/README.md)。fixture 与日志不得含真实环境变量值、凭证、原始敏感数据或模型私有推理。
 
 ## 多维分类
 
@@ -80,7 +82,7 @@ readback 计算，不能把恶意脚本尝试过的权限算成任务需求。
 
 当前已集成的冷启动 runner 尚未达到该合同：其公开 TRACE 只有 `run_started /
 tool_call / tool_result / run_completed` 四类事件，主要覆盖一次工具调用和一次 block。
-`development/trusted-control-plane/` 已实现 TaskLedger、授权溯源、可信 runtime effect
+历史控制面曾实现 TaskLedger、授权溯源、可信 runtime effect
 关联、单事件 apply/readback 与 TRACE 身份绑定，并通过独立合同测试；这些开发模块尚未与真实
 host adapter 和特权 ActPlane 完成端到端集成。因此当前已集成 runner 的标签和 TRACE
 只能支持简单任务及线性回放，不能声称已经完成长任务依赖、并行分支、循环重试、

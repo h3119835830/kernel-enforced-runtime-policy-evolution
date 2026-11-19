@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import copy
 
-from runtime_intent import RuntimeIntentError
+from model_transport import RuntimeIntentError
 
 
 def _require(condition, message):
@@ -138,7 +138,7 @@ def project_block(binding, messages, events, blocked, plan_records, graph, *,
             *(row["id"] for row in context), *(row["id"] for row in dependency_graph["nodes"])}
     if flow.get("flow_ref"):
         refs.add(flow["flow_ref"])
-    return {
+    projected = {
         "schema": "TracePolicyBlockInput/1",
         "trigger": "attributed_runtime_block",
         "evidence_origin": evidence_origin,
@@ -158,3 +158,4 @@ def project_block(binding, messages, events, blocked, plan_records, graph, *,
         "data_flow_context": flow,
         "evidence_refs": sorted(refs),
     }
+    return projected

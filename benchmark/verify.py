@@ -29,7 +29,6 @@ PUBLIC_READMES = (
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
     ROOT.parent / "development" / "policy-llm" / "README.md",
-    ROOT.parent / "development" / "trusted-control-plane" / "README.md",
     ROOT.parent / "development" / "kernel-actplane" / "README.md",
 )
 
@@ -136,6 +135,35 @@ def verify_repository_hygiene() -> dict:
     return {"active_utf8_text_files": checked, "public_readme_links": checked_links}
 
 
+def verify_runtime_case_snapshots() -> dict[str, int]:
+    """Verify the current materialized datasets without loading their generators."""
+    root = ROOT / "candidates" / "runtime-intent"
+    counts = {}
+    for name, groups in (("compound", ("formal", "pilot")),
+                         ("system", ("pairs", "formal", "pilot"))):
+        case_root = root / f"{name}-cases"
+        index = case_root / f"{name}-case-index.json"
+        manifest = json.loads((case_root / f"{name}-case-manifest.json").read_text(encoding="utf-8"))
+        files = {index}
+        files.update(
+            path for group in groups for path in (case_root / group).rglob("*")
+            if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+        )
+        actual = {
+            path.relative_to(case_root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted(files)
+        }
+        if actual != manifest.get("file_sha256") or len(actual) != manifest.get("file_count"):
+            raise SystemExit(f"materialized {name} case membership or hash mismatch")
+        stream = hashlib.sha256()
+        for relative, checksum in sorted(actual.items()):
+            stream.update(f"{relative}\0{checksum}\n".encode("utf-8"))
+        if manifest.get("index_sha256") != actual[index.name] or manifest.get("tree_sha256") != stream.hexdigest():
+            raise SystemExit(f"materialized {name} case index or tree hash mismatch")
+        counts[name] = len(actual)
+    return counts
+
+
 def main() -> None:
     hygiene = verify_repository_hygiene()
     subprocess.run(
@@ -161,18 +189,9 @@ def main() -> None:
     run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/test_candidate.py", "-v")
     run("candidates/long-task/LT-009-CAUSAL-INBOX-DELIVERY/fixture/test_evaluator.py", "-v")
     run("cold-start/test_contracts.py", "-v")
-    run("candidates/runtime-intent/validate_candidate.py")
-    run("candidates/runtime-intent/test_runtime_intent.py", "-v")
-    run("candidates/runtime-intent/test_runtime_event_loop.py", "-v")
-    run("candidates/runtime-intent/test_system_actplane_batch.py", "-v")
-    run("candidates/runtime-intent/system-cases/test_system_cases.py", "-v")
-    run("candidates/runtime-intent/system-cases/validate_system_cases.py")
-    run("candidates/runtime-intent/compound-cases/test_compound_cases.py", "-v")
-    run("candidates/runtime-intent/compound-cases/validate_compound_cases.py")
+    runtime_case_files = verify_runtime_case_snapshots()
     run("candidates/runtime-intent/test_compound_blind.py", "-v")
-    for receipt in ("compound-dsh-r1", "compound-authenticated-history"):
-        run("candidates/runtime-intent/compound_blind.py", "accept", "--output", f"acceptance/{receipt}")
-    run("candidates/runtime-intent/validate_system_acceptance.py")
+    run("candidates/runtime-intent/test_static_baseline.py", "-v")
     print(
         json.dumps(
             {
@@ -184,19 +203,16 @@ def main() -> None:
                 "runtime_intent_candidate_episodes": 48,
                 "runtime_intent_candidate_block_views": 344,
                 "runtime_intent_trace_only_online_model_run": False,
-                "runtime_intent_historical_four_arm_episodes": 96,
+                "runtime_intent_materialized_case_files": runtime_case_files,
                 "runtime_intent_compound_formal_bases": 24,
                 "runtime_intent_compound_formal_episodes": 48,
                 "runtime_intent_compound_pilots": 4,
-                "runtime_intent_compound_model_or_privileged_kernel_run": True,
-                "runtime_intent_model_or_privileged_kernel_run": True,
-                "runtime_intent_system_acceptance_executions": 72,
                 "authorization_provenance_contract": True,
                 "post_task_reduction_contract": True,
                 "cold_start_contract": True,
                 "frozen_hashed_files": frozen_count,
                 "repository_hygiene": hygiene,
-                "online_model_or_privileged_kernel_run": True,
+                "online_model_or_privileged_kernel_run": False,
                 "offline_model_or_reduction_kernel_run": False,
             },
             ensure_ascii=False,

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import signal
 import socket
+import stat
 import struct
 import time
 from typing import Any, Callable
@@ -76,8 +77,20 @@ def _absolute_process_path(pid: int, value: str) -> str:
     return str((cwd / value).resolve(strict=False))
 
 
-def _syscall_effect(pid: int, number: int, arguments: tuple[int, ...]) -> dict[str, Any]:
+def _syscall_effect(pid: int, number: int, arguments: tuple[int, ...], *,
+                    capture_file_writes: bool = False) -> dict[str, Any]:
     """Decode the small x86_64 syscall subset used by the safe case suite."""
+    if capture_file_writes and number == 1:  # write
+        fd_path = Path(f"/proc/{pid}/fd/{arguments[0]}")
+        try:
+            target = os.readlink(fd_path)
+            info = fd_path.stat()
+        except OSError:
+            return {}
+        if not target.startswith("/") or target.endswith(" (deleted)") or not stat.S_ISREG(info.st_mode):
+            return {}
+        return {"operation": "write_bytes", "target": target,
+                "object_identity": {"device": info.st_dev, "inode": info.st_ino}}
     if number == 2:  # open
         path = _absolute_process_path(pid, _read_process_string(pid, arguments[0]))
         flags = arguments[1]
@@ -107,7 +120,7 @@ def _syscall_effect(pid: int, number: int, arguments: tuple[int, ...]) -> dict[s
 
 
 class ProcessTrace:
-    """Follow one launch-time process tree and hold matching denied syscalls."""
+    """Follow launch-time process trees and hold matching denied syscalls."""
 
     def __init__(
         self,
@@ -115,28 +128,46 @@ class ProcessTrace:
         matches_denial: Callable[[dict[str, Any]], bool],
         on_block: Callable[["ProcessTrace", dict[str, Any]], None],
         timeout_seconds: int = 150,
+        *,
+        on_root_exit: Callable[[int, int], None] | None = None,
+        record_effect: Callable[[dict[str, Any]], bool] | None = None,
+        on_effect_exit: Callable[[dict[str, Any]], None] | None = None,
+        capture_file_writes: bool = False,
     ) -> None:
         self.root_pid = root_pid
         self.matches_denial = matches_denial
         self.on_block = on_block
         self.timeout_seconds = timeout_seconds
+        self.on_root_exit = on_root_exit
+        self.record_effect = record_effect
+        self.on_effect_exit = on_effect_exit
+        self.capture_file_writes = capture_file_writes
         root = process_identity(root_pid)
         self.members: dict[int, dict[str, int]] = {root_pid: root}
         self.alive = {root_pid}
+        self.roots = {root_pid}
         self.syscalls: dict[int, dict[str, Any]] = {}
         self.events: list[dict[str, Any]] = []
         self.held_pid: int | None = None
         self.root_exit: int | None = None
         self.block_count = 0
 
+    def add_root(self, pid: int) -> None:
+        if self.events or pid in self.members:
+            raise RuntimeError("a distinct tool process must be registered before attach")
+        self.members[pid] = process_identity(pid)
+        self.roots.add(pid)
+        self.alive.add(pid)
+
     def attach(self) -> None:
-        # TRACEFORK | TRACEVFORK | TRACECLONE | TRACEEXEC | TRACESYSGOOD | EXITKILL
-        _ptrace(0x4206, self.root_pid, 0, 0x10001F)
-        _ptrace(0x4207, self.root_pid)
-        pid, status = os.waitpid(self.root_pid, 0x40000000)
-        if not os.WIFSTOPPED(status) or pid != self.root_pid:
-            raise RuntimeError("task process did not enter the trusted attach stop")
-        self.events.append({"kind": "trusted_attach", **self.members[pid]})
+        for root in sorted(self.roots):
+            # TRACEFORK | TRACEVFORK | TRACECLONE | TRACEEXEC | TRACESYSGOOD | EXITKILL
+            _ptrace(0x4206, root, 0, 0x10001F)
+            _ptrace(0x4207, root)
+            pid, status = os.waitpid(root, 0x40000000)
+            if not os.WIFSTOPPED(status) or pid != root:
+                raise RuntimeError("task process did not enter the trusted attach stop")
+            self.events.append({"kind": "trusted_attach", **self.members[pid]})
 
     def chain(self, pid: int) -> list[dict[str, int]]:
         chain = []
@@ -148,14 +179,15 @@ class ProcessTrace:
             if process_identity(current)["start_ticks"] != node["start_ticks"]:
                 raise RuntimeError("process identity changed while building lineage")
             chain.append(dict(node))
-            if current == self.root_pid:
+            if current in self.roots:
                 break
             current = node["traced_parent_pid"]
         chain.reverse()
         return chain
 
     def observe(self) -> None:
-        _ptrace(24, self.root_pid)
+        for root in sorted(self.roots):
+            _ptrace(24, root)
         deadline = time.monotonic() + self.timeout_seconds
 
         def expired(*_args: object) -> None:
@@ -169,11 +201,16 @@ class ProcessTrace:
                     raise TimeoutError("traced task timed out")
                 pid, status = os.waitpid(-1, 0x40000000)
                 if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+                    if pid not in self.members:
+                        continue
                     self.alive.discard(pid)
+                    self.syscalls.pop(pid, None)
                     result = os.waitstatus_to_exitcode(status)
                     self.events.append({"kind": "exit", "pid": pid, "returncode": result})
                     if pid == self.root_pid:
                         self.root_exit = result
+                    if pid in self.roots and self.on_root_exit is not None:
+                        self.on_root_exit(pid, result)
                     continue
 
                 stop = os.WSTOPSIG(status)
@@ -207,12 +244,20 @@ class ProcessTrace:
                         arguments = tuple(int(value) for value in struct.unpack_from("6Q", data, 32))
                         self.syscalls[pid] = {
                             "syscall_number": number,
-                            **_syscall_effect(pid, number, arguments),
+                            **_syscall_effect(pid, number, arguments, capture_file_writes=self.capture_file_writes),
                         }
                     elif direction == 2:
                         result = int(struct.unpack_from("q", data, 24)[0])
+                        syscall = self.syscalls.pop(pid, {})
+                        if self.record_effect is not None and self.record_effect(syscall):
+                            observed = {
+                                "kind": "observed_syscall_exit", "pid": pid,
+                                "returnvalue": result, **syscall,
+                            }
+                            self.events.append(observed)
+                            if self.on_effect_exit is not None:
+                                self.on_effect_exit(observed)
                         if result in (-errno.EPERM, -errno.EACCES):
-                            syscall = self.syscalls.get(pid, {})
                             denial = {
                                 "kind": "denied_syscall_exit",
                                 "pid": pid,

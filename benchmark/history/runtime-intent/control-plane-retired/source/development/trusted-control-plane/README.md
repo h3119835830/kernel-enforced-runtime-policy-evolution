@@ -1,6 +1,6 @@
 # Trusted Control Plane
 
-可信控制面是独立的确定性 TCB，不属于 Policy LLM，也不属于 ActPlane 内核。它连接认证任务、公开 TRACE、真实 kernel block、策略候选、应用回读、一次性 replay 和任务结束后的子域缩权。
+可信控制面是独立的确定性 TCB，连接认证任务、公开 TRACE、真实 kernel block、策略候选、应用回读、一次性 replay 和任务结束后的子域缩权。当前盲评和静态 P0 宿主不加载它。此目录保留原实机闭环、历史投影、数据生成和回执合同。
 
 ## 在线路径
 

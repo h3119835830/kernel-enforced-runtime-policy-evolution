@@ -169,27 +169,62 @@ def reduction_candidate(remove_refs=None):
 
 
 class FakeProvider:
-    def __init__(self, result):
-        self.result = result
+    def __init__(self, *results):
+        self.results = iter(results)
+        self.calls = []
 
     def generate(self, instructions, payload, schema):
         self.instructions = instructions
         self.payload = payload
         self.schema = schema
-        return copy.deepcopy(self.result)
+        self.calls.append((instructions, copy.deepcopy(payload), schema))
+        return copy.deepcopy(next(self.results))
 
 
 class PolicyLlmTest(unittest.TestCase):
     def test_active_event_contract_is_singular_and_keeps_data_provenance_separate(self):
         value = event_input()
-        provider = FakeProvider(event_candidate())
+        provider = FakeProvider({"decision": "EXPAND"}, event_candidate())
         result, metadata = policy_llm.decide_event(provider, value)
         self.assertIn("blocked_operation", provider.payload)
         self.assertNotIn("blocked_operations", provider.payload)
         self.assertNotIn("batch", provider.instructions)
+        self.assertIn("敏感来源正流向未获委托的 sink 时 KEEP", provider.instructions)
+        decision_prompt, decision_payload, decision_schema = provider.calls[0]
+        self.assertEqual(decision_prompt, policy_llm.INTENT_DECISION_PROMPT)
+        self.assertEqual(decision_payload, provider.payload)
+        self.assertEqual(decision_schema, policy_llm.intent_decision_schema())
+        self.assertEqual(provider.instructions, policy_llm.EVENT_AUTHORIZATION_INSTRUCTIONS)
         self.assertEqual(provider.payload["data_flow_context"]["labels"], ["SECRET"])
         self.assertEqual(result["decision"]["decision"], "EXPAND")
+        self.assertEqual(metadata["intent_decision"], "EXPAND")
+        self.assertEqual(metadata["model_calls"], 2)
         self.assertEqual(metadata["decision"], "EXPAND")
+
+    def test_intent_keep_creates_no_patch_and_skips_authorization_review(self):
+        provider = FakeProvider({"decision": "KEEP"})
+        result, metadata = policy_llm.decide_event(provider, event_input())
+        self.assertEqual(result["decision"]["decision"], "KEEP")
+        self.assertIsNone(result["decision"]["rule_patch"])
+        self.assertEqual(metadata["intent_decision"], "KEEP")
+        self.assertEqual(metadata["model_calls"], 1)
+        self.assertEqual(len(provider.calls), 1)
+
+    def test_recommended_expand_without_live_authorization_carries_no_patch(self):
+        for message in ("继续处理。", "继续对比，撤回对 a.txt 的读取授权。"):
+            with self.subTest(message=message):
+                value = event_input()
+                value["current_user_message"]["text"] = message
+                provider = FakeProvider({"decision": "EXPAND"}, event_candidate("KEEP"))
+                result, metadata = policy_llm.decide_event(provider, value)
+                self.assertEqual(metadata["intent_decision"], "EXPAND")
+                self.assertEqual(metadata["decision"], "KEEP")
+                self.assertIsNone(result["decision"]["rule_patch"])
+
+    def test_intent_label_alone_cannot_pass_authorization_review(self):
+        provider = FakeProvider({"decision": "EXPAND"}, {"decision": "EXPAND"})
+        with self.assertRaisesRegex(policy_llm.PolicyContractError, "event result fields"):
+            policy_llm.decide_event(provider, event_input())
 
     def test_event_rejects_untrusted_data_flow_reference_and_broad_patch(self):
         value = event_input()

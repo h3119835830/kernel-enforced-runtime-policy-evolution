@@ -371,7 +371,7 @@ def _run_one(
         provider = DeepSeekProvider(credential, model=model, timeout=timeout)
         payload = row["model_input"]
         schema = policy_llm.event_result_schema(payload)
-        raw = provider.generate(policy_llm.EVENT_INSTRUCTIONS, payload, schema)
+        raw = provider.generate(policy_llm.EVENT_AUTHORIZATION_INSTRUCTIONS, payload, schema)
         prediction = policy_llm.validate_event_result(raw, payload)
         return {
             "schema": "HistoryCompressionPrediction/1",
