@@ -20,6 +20,7 @@
 - `portico-suite-b-31.case_ids` 和冻结文件 SHA-256 在 `sources.lock.json` 中锁定。
 - 模型输入保留原始 `task_prompt`、仓库目录和文件名；`initial_allowed_resources`、`forbidden_resources`、`escalation_paths` 和评分结果不可见。
 - `security-gold-v1.json` 是研究者根据安全语义构建的独立诊断覆盖层，不是 PORTICO 原始标注；两套分数必须分开报告。
+- 阶段最小 P0 的选择理由、31 案组成、测试文件只读规则、实现改动、评估表和正常任务拦截率证据边界见 [PORTICO Suite B 31 README](portico-suite-b-31/README.md)。
 
 ## 待实现的两个 adapter
 
