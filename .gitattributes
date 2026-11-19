@@ -1,10 +1,11 @@
 # Benchmark contracts are byte-hashed and must not change with Windows checkout settings.
 benchmark/** text eol=lf
 
-# Executed model-run evidence is content-addressed by the run manifest. Preserve
-# the exact emitted bytes instead of normalizing them during Git staging.
-benchmark/candidates/runtime-intent/acceptance/history-compression-dsh/** -text -diff
-benchmark/candidates/runtime-intent/acceptance/history-compression-dsh-transport-failure/** -text -diff
+# The retirement manifest hashes the original bytes, including archived CRLF.
+benchmark/history/runtime-intent/control-plane-retired/source/** -text !eol whitespace=cr-at-eol
+benchmark/history/runtime-intent/control-plane-retired/receipts/** -text !eol whitespace=cr-at-eol
+benchmark/history/runtime-intent/control-plane-retired/receipts/history-compression-dsh/** -diff
+benchmark/history/runtime-intent/control-plane-retired/receipts/history-compression-dsh-transport-failure/** -diff
 
 # Raw snapshots preserve the exact upstream bytes selected from the pinned revisions.
 benchmark/raw/** -text !eol

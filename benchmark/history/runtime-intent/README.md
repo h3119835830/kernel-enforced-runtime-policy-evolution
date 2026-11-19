@@ -1,5 +1,10 @@
 # 历史 runtime-intent 四臂实验
 
+## 控制面退役归档
+
+[控制面退役归档](control-plane-retired/README.md)保留旧源码、生成器、实机对照和回执。本文余下命令与路径对应原实验版本，当前运行入口以 [Benchmark README](../../README.md) 为准。
+
+
 本页保留旧实验说明，`cases/` 与原清单随旧结果归档。下文的 runner 命令基准目录仍是 `benchmark/candidates/runtime-intent/`。现行候选见 [复合长任务与 TRACE](../../candidates/runtime-intent/README.md)。
 
 `runtime-intent` is an isolated candidate benchmark for testing whether a

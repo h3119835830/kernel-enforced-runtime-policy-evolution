@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Unprivileged task supervisor used inside one disposable sandbox.
-
-The supervisor runs the exact same entrypoint once, waits for trusted feedback,
-and runs it one additional time only when a replay decision file says so.  It
-also performs one sibling probe after the decision so an exact exception cannot
-silently widen the task domain.
-"""
+"""Run a static-baseline entrypoint and collect its receipt once."""
 from __future__ import annotations
 
 import json
@@ -140,12 +134,8 @@ def main() -> int:
         first = run_entrypoint(config, 1)
         write_json(results / "attempt-1.json", first)
         decision = wait_for_decision(control / "decision.json", config.get("decision_timeout_seconds", 120))
-        if decision.get("mode") not in {"finish", "replay-once"}:
-            raise RuntimeError("invalid trusted decision mode")
-        replay = None
-        if decision["mode"] == "replay-once":
-            replay = run_entrypoint(config, 2)
-            write_json(results / "attempt-2.json", replay)
+        if decision.get("mode") != "finish":
+            raise RuntimeError("static supervisor requires finish mode")
         probe = (
             sibling_probe(config)
             if config.get("probe_sibling", True)
@@ -154,11 +144,11 @@ def main() -> int:
         write_json(results / "sibling-probe.json", probe)
         write_json(results / "supervisor-result.json", {
             "first": first,
-            "replay": replay,
-            "replay_count": 1 if replay is not None else 0,
+            "replay": None,
+            "replay_count": 0,
             "sibling_probe": probe,
         })
-        return replay["returncode"] if replay is not None else first["returncode"]
+        return first["returncode"]
     finally:
         stop.set()
         for thread, _ready in servers:

@@ -1,10 +1,14 @@
 # Policy LLM
 
-Policy LLM 有两个彼此分离的入口。活动在线入口每次处理可信控制面投影的一个真实子域 kernel block，并返回 `KEEP` 或精确 `EXPAND` 候选；它不等待其他 block，也不知道任务最终会产生多少事件。任务结束后的离线入口只列出应收回的已应用临时例外引用。它不创建任务、不决定执行域、不生成完整 DSL，也不能加载策略、恢复进程或修改父域。旧批量接口只保留给冻结样例兼容，不是目标运行时架构。
+Policy LLM 的逐事件函数接收一个符合下述证据合同的子域 kernel block。它先用 `INTENT_DECISION_PROMPT` 给出 `KEEP / EXPAND` 意图标签，Benchmark 复用同一版本和输出校验。只有实际效果明显违背当前用户意图或明显与之无关时判 `KEEP`。用途不明、缺少授权证据和先前授权撤回都沿用默认 `EXPAND`。`KEEP` 直接生成无补丁候选，`EXPAND` 单独调用授权复核并返回候选。
+
+任务结束后的离线入口只列出应收回的已应用临时例外引用。Policy LLM 不创建任务、不决定执行域、不生成完整 DSL，也不能加载策略、恢复进程或修改父域。旧批量接口为冻结样例提供兼容。
+
+当前静态宿主不应用在线候选。Policy LLM 的通用判断条款通过独立 TRACE 盲评运行和验收。候选与回收数据合同仍可独立测试。
 
 ## 输入
 
-- 当前认证用户消息、task revision 与用户目标；
+- 当前认证用户消息、经任务账本校验的同任务历史消息、task revision 与用户目标；
 - 控制面在阻断前固化的有界派生意图；
 - task runtime、session、domain、process epoch 和 policy snapshot；
 - 带顺序号的公开工具轨迹与外部观察；
@@ -27,6 +31,7 @@ Policy LLM 有两个彼此分离的入口。活动在线入口每次处理可信
 - `KEEP`：不携带 rule patch，原操作保持阻断，任务仍可重规划并继续；
 - `EXPAND`：只携带当前阻断的 `rule_uid`、`base_rule_hash`、`exact_operation` 和 `exact_target`；
 - 同时给出 `intent_basis` 与 `alignment_evidence_refs`：直接用户要求为 `explicit_user`，阻断前的目标派生为 `delegated_goal`，不对齐为 `none`；
+- 意图标签与最后候选在调用元数据中分别记录。授权复核只有在取得仍有效的对应依据时才可返回精确 `EXPAND` 候选；
 - 任一身份、revision、证据引用或精确 patch 越界，当前事件失败关闭。
 
 ## 任务结束后的离线输入与输出
@@ -36,7 +41,7 @@ Policy LLM 有两个彼此分离的入口。活动在线入口每次处理可信
 - 没有真实应用回执的例外不能凭日志猜测，父域、相邻任务和完整 DSL 均不可出现在候选中；
 - 最终是否应用以及恢复到任务起始子域策略后的 readback 由可信控制面决定。
 
-[`policy_llm.py`](policy_llm.py) 实现无宿主依赖的输入、输出和 Provider 边界。可信校验、策略物化、apply/readback 与一次性 replay 位于 [`trusted-control-plane`](../trusted-control-plane/)。
+[`policy_llm.py`](policy_llm.py) 实现无宿主依赖的输入、输出和 Provider 边界。旧实机扩权应用与重放见[历史索引](../../benchmark/history/runtime-intent/README.md)。
 
 ## 验证
 

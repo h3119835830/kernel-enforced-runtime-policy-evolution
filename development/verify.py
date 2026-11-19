@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-STANDALONE = ("policy-llm", "task-agent", "trusted-control-plane")
+STANDALONE = ("policy-llm", "task-agent")
 
 
 def sha256(path: Path) -> str:

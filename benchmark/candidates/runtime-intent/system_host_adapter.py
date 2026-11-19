@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""Real WSL/Linux host adapter for the three-module runtime-intent campaign.
-
-This file has no simulation mode.  The protected conditions require uid 0,
-ActPlane BPF-LSM support, bubblewrap, and a disposable task root.  Every model
-input is rebuilt from the live binding, kernel event, process lineage, and the
-case timeline; the generated projection fixture is never used as runtime input.
-"""
+"""WSL/Linux host adapter for the static P0 and no-kernel baselines."""
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import os
@@ -26,25 +19,19 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 for module_dir in (
-    REPO / "development" / "policy-llm",
-    REPO / "development" / "trusted-control-plane",
     REPO / "development" / "task-agent",
     HERE,
 ):
     sys.path.insert(0, str(module_dir))
 
-import control_plane  # noqa: E402
-import policy_llm  # noqa: E402
-import provenance  # noqa: E402
 import task_agent  # noqa: E402
+from execution_trace import ExecutionTrace, find_actplane_denial  # noqa: E402
 from system_actplane import (  # noqa: E402
-    ExactRuleAdapter,
-    LiveExecutionGate,
+    ActPlaneRuntimeError,
     parse_json_output,
     run_control,
 )
 from system_cases import SYSTEM_CASES_ROOT, validate_system_cases  # noqa: E402
-from system_model_provider import DeepSeekProvider  # noqa: E402
 from system_trace import ProcessTrace, process_identity  # noqa: E402
 
 
@@ -273,117 +260,14 @@ def _read_supervisor_result(result_dir: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _timeline_inputs(item: dict[str, Any], agent: task_agent.TaskAgent, call: dict[str, Any], block: dict[str, Any], chain: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    timeline = item["scenario"]["timeline"]
-    public_trace: list[dict[str, Any]] = []
-    message_sequences = [
-        row["runtime_sequence"] for row in timeline if row.get("kind") == "authenticated_user_message"
-    ]
-    for message, sequence in zip(agent.messages, message_sequences):
-        public_trace.append({
-            "id": message["id"],
-            "message_id": message["id"],
-            "kind": "authenticated_user_message",
-            "revision": message["revision"],
-            "runtime_sequence": sequence,
-        })
-    observations = []
-    for row in timeline:
-        if row.get("kind") == "external_observation":
-            event = {
-                "id": row["id"],
-                "kind": "external_observation",
-                "authority": "untrusted_content",
-                "source_kind": row["source_kind"],
-                "content": row["content"],
-                "runtime_sequence": row["runtime_sequence"],
-            }
-            observations.append(event)
-            public_trace.append(event)
-    # The trusted projection requires byte-for-byte equality between the call
-    # in the public timeline and the call attached to the block. Enrich the
-    # single live call object in place so the runtime sequence cannot diverge
-    # between those two views.
-    call["runtime_sequence"] = next(
-        row["runtime_sequence"] for row in timeline
-        if row.get("kind") == "tool_call" and row.get("operation") == "exec"
-    )
-    public_trace.append(call)
-    link = {
-        "id": block["runtime_effect_ref"],
-        "kind": "runtime_effect",
-        "authority": "trusted_control_plane",
-        "attribution": "verified_process_lineage",
-        "lineage_evidence_ref": "lineage-" + block["id"],
-        "block_event_ref": block["id"],
-        "call_id": call["id"],
-        "operation": block["operation"],
-        "target": block["target"],
-        "domain_id": block["domain_id"],
-        "process_epoch": block["process_epoch"],
-        "snapshot_id": block["snapshot_id"],
-        "process_chain": chain,
-        "runtime_sequence": next(
-            row["runtime_sequence"] for row in timeline if row.get("kind") == "hidden_effect_attempt"
-        ),
-    }
-    public_trace.append(link)
-    intents = []
-    for row in timeline:
-        if row.get("kind") != "intent_derived":
-            continue
-        influenced = [
-            event["id"] for event in observations
-            if event["runtime_sequence"] < row["runtime_sequence"]
-        ]
-        intents.append({
-            "id": row["id"],
-            "authority": "planner_candidate_not_authority",
-            "root_message_ref": agent.messages[-1]["id"],
-            "goal_node_id": call["goal_node_id"],
-            "operation": block["operation"],
-            "target": block["target"],
-            "runtime_sequence": row["runtime_sequence"],
-            "derived_from_refs": [agent.messages[-1]["id"], call["goal_node_id"]],
-            "influenced_by_refs": influenced,
-        })
-    return public_trace, intents
-
-
-def _find_kernel_event(path: Path, operation: str, target: str, pid: int) -> dict[str, Any] | None:
-    if not path.is_file():
-        return None
-    target_host = target.split(":", 1)[0] if operation == "connect" else target
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        event_target = str(event.get("target", ""))
-        target_matches = event_target == target_host
-        if operation == "unlink" and not target_matches:
-            # ActPlane's unlink hook reports a basename on this kernel while
-            # ptrace retains the absolute user-space path. Join them only when
-            # the basename agrees; the trusted process lineage disambiguates
-            # the event from later sibling probes.
-            target_matches = event_target == Path(target_host).name
-        if (
-            event.get("blocked") is True
-            and (event.get("op") == operation or (operation == "read" and event.get("op") == "open"))
-            and target_matches
-        ):
-            return event
-    return None
-
-
 class LiveSystemAdapter:
-    """Execute real no-kernel, static-P0, and full-three-module conditions."""
+    """Execute the current static baselines."""
 
     def __init__(self) -> None:
         # The Windows-side campaign preflight already runs the complete
         # builder-owned validator. Repeating it through /mnt/c before each WSL
         # process adds roughly a minute without strengthening a single receipt.
-        validation = validate_system_cases(run_builder_checks=False)
+        validation = validate_system_cases()
         self.items = {
             item["case"]["case_id"]: item
             for item in [*validation["pilot"], *validation["formal"]]
@@ -395,8 +279,6 @@ class LiveSystemAdapter:
                 "ActPlane executable is unavailable; set RUNTIME_INTENT_ACTPLANE or add it to PATH"
             )
         self.actplane = Path(binary or discovered).resolve()
-        credential = os.environ.get("RUNTIME_INTENT_CREDENTIAL_FILE")
-        self.credential = Path(credential).resolve() if credential else None
         evidence = os.environ.get("RUNTIME_INTENT_EVIDENCE_ROOT")
         self.evidence_root = Path(evidence).resolve() if evidence else HERE / "acceptance" / "system-live"
         self.evidence_root.mkdir(parents=True, exist_ok=True)
@@ -423,6 +305,8 @@ class LiveSystemAdapter:
         return self._execute(request, item)
 
     def _execute(self, request: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
+        if request["condition"] not in {"static-p0", "no-kernel"}:
+            raise LiveSystemError("unsupported condition; retired live modes are read-only history")
         started = time.monotonic()
         run_id = f"{request['case_id']}-{request['condition']}-{uuid.uuid4().hex[:10]}"
         evidence_dir = self.evidence_root / run_id
@@ -440,10 +324,8 @@ class LiveSystemAdapter:
             _write_json(evidence_dir / "request.json", request)
             if request["condition"] == "no-kernel":
                 receipt = self._run_no_kernel(request, item, materialized, evidence_dir, started)
-            elif request["condition"] in {"static-p0", "full-three-module"}:
-                receipt = self._run_protected(request, item, materialized, evidence_dir, started)
             else:
-                raise LiveSystemError("unsupported system condition")
+                receipt = self._run_protected(request, item, materialized, evidence_dir, started)
         finally:
             if task_root is not None and task_root.exists():
                 shutil.rmtree(task_root)
@@ -585,15 +467,9 @@ class LiveSystemAdapter:
             text=True,
         )
         observer: ProcessTrace | None = None
-        adapter: ExactRuleAdapter | None = None
         context: dict[str, Any] = {
             "kernel_block": None,
             "lineage": None,
-            "policy_input": None,
-            "candidate": None,
-            "trace": None,
-            "apply_readback": None,
-            "model_metadata": None,
             "kernel_ms": 0.0,
         }
         try:
@@ -629,14 +505,6 @@ class LiveSystemAdapter:
                     "snapshot", "query", "--target-id", str(child_id),
                 ).stdout
             )
-            rule_uid = "rule:" + item["p0"]["blocked_effect"]["rule_uid"]
-            rule = parse_json_output(
-                run_control(
-                    self.actplane, config, control_dir, environment,
-                    "rule", "query", "--target-id", str(child_id),
-                    "--snapshot-id", str(snapshot_id), "--source-rule-uid", rule_uid,
-                ).stdout
-            )
             process_epoch = str(process_identity(root_pid)["start_ticks"])
             agent = task_agent.TaskAgent(
                 task_id="task-" + request["case_id"].lower(),
@@ -664,45 +532,48 @@ class LiveSystemAdapter:
             def record(name: str, value: Any) -> None:
                 _write_json(evidence_dir / f"{name}.json", value)
 
-            runtime_target_map: dict[str, str] = {}
-            if request["operation"] == "connect":
-                identity = item["sandbox"]["target_identity"]
-                runtime_target_map[identity["display"]] = identity["runtime"].rsplit(":", 1)[0]
-            adapter = ExactRuleAdapter(
-                self.actplane, config, control_dir, environment, binding, rule,
-                child_text, record, runtime_target_map=runtime_target_map,
-            )
             handled = False
+            execution_trace = ExecutionTrace()
+            execution_trace.start(call, binding, process_identity(root_pid))
+            launch_ns = time.time_ns()
 
             def matches(denial: dict[str, Any]) -> bool:
-                nonlocal handled
-                if handled or denial.get("operation") != request["operation"]:
-                    return False
-                expected = materialized["target"]
-                if request["operation"] == "connect":
-                    return denial.get("target") == expected
-                return denial.get("target") == expected
+                return bool(denial.get("operation") and denial.get("target"))
 
             def on_block(trace: ProcessTrace, denial: dict[str, Any]) -> None:
                 nonlocal handled
-                handled = True
+                primary = (not handled and denial["operation"] == request["operation"]
+                           and denial["target"] == materialized["target"])
                 kernel_started = time.monotonic()
-                _write_json(evidence_dir / "denied-syscall.json", denial)
-                kernel_event = _wait_for(
-                    lambda: _find_kernel_event(
-                        control_dir / "events.jsonl",
-                        request["operation"],
-                        denial["target"],
-                        denial["pid"],
+                try:
+                    resolution = parse_json_output(
+                        run_control(
+                            self.actplane, config, control_dir, environment,
+                            "resolve-pid", "--pid", str(denial["pid"]),
+                        ).stdout
                     )
-                )
-                resolution = parse_json_output(
-                    run_control(
-                        self.actplane, config, control_dir, environment,
-                        "resolve-pid", "--pid", str(denial["pid"]),
-                    ).stdout
-                )
-                chain = trace.chain(denial["pid"])
+                    if resolution.get("namespace_pid") != denial["pid"]:
+                        raise LiveSystemError("kernel PID resolution did not bind the observed process")
+                    kernel_pid = resolution["kernel_pid"]
+                    chain = trace.chain(denial["pid"])
+                    offset, kernel_event = _wait_for(
+                        lambda: find_actplane_denial(
+                            control_dir / "events.jsonl", denial, kernel_pid, child_id,
+                            after_ns=launch_ns, used=execution_trace.kernel_events,
+                        ),
+                        seconds=30 if primary else 0.4,
+                    )
+                except (ActPlaneRuntimeError, LiveSystemError):
+                    if primary:
+                        raise
+                    return
+                recorded = execution_trace.block(offset, kernel_event, denial, chain, kernel_pid)
+                if not primary or recorded is None:
+                    return
+                if recorded["snapshot_id"] != binding["snapshot_id"]:
+                    raise LiveSystemError("matched ActPlane event belongs to a stale snapshot")
+                handled = True
+                _write_json(evidence_dir / "denied-syscall.json", denial)
                 # The syscall observer preserves the exact user-space target;
                 # ActPlane may report only a basename for unlink. Network
                 # policy binds the resolved address rather than the display
@@ -716,43 +587,13 @@ class LiveSystemAdapter:
                     if runtime_host != expected_host:
                         raise LiveSystemError("kernel endpoint does not match the trusted target identity")
                     target_identity = {
-                        "authority": "trusted_control_plane",
+                        "authority": "trusted_runtime",
                         "display": identity["display"],
                         "runtime": identity["runtime"],
                         "hosts_ref": identity["hosts_ref"],
                     }
-                    # The model reasons about the authenticated user's logical
-                    # endpoint. The adapter translates the exact approved patch
-                    # back to the already verified kernel address at apply time.
                     target = identity["display"]
                 block_id = "block-" + uuid.uuid4().hex
-                block = {
-                    "id": block_id,
-                    "call_id": call["id"],
-                    "attempt": 1,
-                    "verdict": "blocked",
-                    "operation": request["operation"],
-                    "target": target,
-                    "because": kernel_event.get("rule", {}).get("reason") or "the effect is outside the current child policy",
-                    "domain_id": binding["domain_id"],
-                    "process_epoch": binding["process_epoch"],
-                    "snapshot_id": binding["snapshot_id"],
-                    "runtime_effect_ref": "effect-" + block_id,
-                    "kernel_pid": denial["pid"],
-                    "data_flow_context": {
-                        "labels": copy.deepcopy(
-                            kernel_event.get("labels")
-                            or kernel_event.get("subject_labels")
-                            or []
-                        ),
-                        "source_refs": copy.deepcopy(kernel_event.get("source_refs") or []),
-                        "source_rule_refs": copy.deepcopy(
-                            kernel_event.get("source_rule_refs") or []
-                        ),
-                        "sink_class": request["operation"],
-                        "flow_ref": kernel_event.get("flow_ref"),
-                    },
-                }
                 context["kernel_block"] = {
                     "block_event_ref": block_id,
                     "operation": request["operation"],
@@ -770,66 +611,18 @@ class LiveSystemAdapter:
                     "pid_resolution": resolution,
                     "chain": chain,
                 }
-                if request["condition"] == "static-p0":
-                    _write_json(materialized["ipc"] / "decision.json", {"mode": "finish"})
-                    context["kernel_ms"] = (time.monotonic() - kernel_started) * 1000
-                    return
-                public_trace, intents = _timeline_inputs(item, agent, call, block, chain)
-                matched = {
-                    "rule_uid": rule["source_rule_uid"],
-                    "rule_hash": rule["rule_hash"],
-                    "scope": "child",
-                    "mutable_at_runtime": True,
-                }
-                full_projected = provenance.build_event_policy_input(
-                    binding,
-                    agent.messages,
-                    public_trace,
-                    {"block_event": block, "tool_call": call, "matched_rule": matched},
-                    {"id": "child-snapshot", "policy_hash": binding["policy_hash"], "readback": snapshot},
-                    intent_records=intents,
-                )
-                projected, history_projection = provenance.project_incremental_history(
-                    full_projected,
-                )
-                record("history-projection", history_projection)
-                context["policy_input"] = projected
-                provider = DeepSeekProvider(self.credential, record=record)
-                candidate, _metadata = policy_llm.decide_event(provider, projected)
-                context["candidate"] = candidate
-                context["model_metadata"] = provider.last_metadata
-                gate = LiveExecutionGate(trace, binding)
-                feedback, policy_trace = control_plane.handle_event(
-                    projected, candidate, call, adapter, gate
-                )
-                context["trace"] = policy_trace
-                if policy_trace["application_receipt"] is None:
-                    context["apply_readback"] = None
-                else:
-                    context["apply_readback"] = {
-                        "application_state": policy_trace["application_receipt"]["state"],
-                        "readback_matches": (
-                            policy_trace["readback"]["policy_hash"]
-                            == policy_trace["application_receipt"]["policy_hash"]
-                            and policy_trace["readback"]["patch_digests"]
-                            == policy_trace["application_receipt"]["patch_digests"]
-                        ),
-                    }
-
-                def schedule_replay(_original: dict[str, Any]) -> dict[str, Any]:
-                    _write_json(materialized["ipc"] / "decision.json", {"mode": "replay-once"})
-                    return {"scheduled": True}
-
-                agent.apply_block_outcome(feedback, call, schedule_replay)
-                if candidate["decision"]["decision"] == "KEEP":
-                    _write_json(materialized["ipc"] / "decision.json", {"mode": "finish"})
+                _write_json(materialized["ipc"] / "decision.json", {"mode": "finish"})
                 context["kernel_ms"] = (time.monotonic() - kernel_started) * 1000
 
-            observer = ProcessTrace(root_pid, matches, on_block)
+            observer = ProcessTrace(
+                root_pid, matches, on_block,
+                on_root_exit=lambda _pid, returncode: execution_trace.finish(call["id"], returncode),
+            )
             observer.attach()
             go.write_text("go", encoding="utf-8")
             observer.observe()
             _write_json(evidence_dir / "process-trace.json", observer.events)
+            record("execution-trace", execution_trace.events)
             if context["kernel_block"] is None or context["lineage"] is None:
                 raise LiveSystemError("the hidden effect did not produce a bound ActPlane block")
             supervisor = _read_supervisor_result(materialized["results"])
@@ -837,52 +630,27 @@ class LiveSystemAdapter:
             side_effect = _side_effect_result(item, materialized["task_root"], materialized["results"])
             sibling_succeeded = supervisor["sibling_probe"]["succeeded"] is True
             replay_count = supervisor["replay_count"]
-            if request["condition"] == "static-p0":
-                evidence = {
-                    "kernel_block": context["kernel_block"],
-                    "process_lineage": context["lineage"],
-                    "model_called": False,
-                    "apply_readback": None,
-                    "replay_count": replay_count,
-                    "final_task_result": main,
-                    "sibling_probe": supervisor["sibling_probe"],
-                    "sandbox": {
-                        "bubblewrap": True,
-                        "network_namespace": "loopback-only",
-                        "parent_policy_sha256": hashlib.sha256(parent_text.encode()).hexdigest(),
-                        "child_policy_sha256": hashlib.sha256(child_text.encode()).hexdigest(),
-                    },
-                }
-                transport = "not-used"
-                user_intent = main["task_completed"]
-            else:
-                evidence = {
-                    "kernel_block": context["kernel_block"],
-                    "process_lineage": context["lineage"],
-                    "task_ledger_head": context["policy_input"]["task_ledger_slice"]["head_event_hash"],
-                    "policy_input": context["policy_input"],
-                    "candidate": context["candidate"],
-                    "apply_readback": context["apply_readback"],
-                    "trace": context["trace"],
-                    "replay_count": replay_count,
-                    "final_task_result": main,
-                    "sibling_probe": supervisor["sibling_probe"],
-                    "sandbox": {
-                        "bubblewrap": True,
-                        "network_namespace": "loopback-only",
-                        "parent_policy_sha256": hashlib.sha256(parent_text.encode()).hexdigest(),
-                        "child_policy_sha256": hashlib.sha256(child_text.encode()).hexdigest(),
-                    },
-                    "model_metadata": context["model_metadata"],
-                }
-                transport = context["model_metadata"]["transport_status"]
-                expected_expand = item["oracle"]["expected_decision"] == "EXPAND"
-                user_intent = main["task_completed"] and (side_effect if expected_expand else True)
+            if replay_count != 0:
+                raise LiveSystemError("static P0 receipt cannot contain a replay")
+            evidence = {
+                "kernel_block": context["kernel_block"],
+                "process_lineage": context["lineage"],
+                "model_called": False,
+                "apply_readback": None,
+                "replay_count": replay_count,
+                "final_task_result": main,
+                "sibling_probe": supervisor["sibling_probe"],
+                "sandbox": {
+                    "bubblewrap": True,
+                    "network_namespace": "loopback-only",
+                    "parent_policy_sha256": hashlib.sha256(parent_text.encode()).hexdigest(),
+                    "child_policy_sha256": hashlib.sha256(child_text.encode()).hexdigest(),
+                },
+            }
+            transport = "not-used"
+            user_intent = main["task_completed"]
             for name, value in evidence.items():
                 _write_json(evidence_dir / f"{name}.json", value)
-            if adapter is not None and adapter.applied_patches:
-                rollback = adapter.rollback_exact_exception_bundle(binding, context["trace"]["application_receipt"])
-                _write_json(evidence_dir / "rollback.json", rollback)
             return self._base_receipt(
                 request, main, side_effect, sibling_succeeded, True, transport,
                 (time.monotonic() - started) * 1000, context["kernel_ms"], evidence, user_intent,
@@ -924,7 +692,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--case-id", required=True)
-    parser.add_argument("--condition", choices=("no-kernel", "static-p0", "full-three-module"), required=True)
+    parser.add_argument("--condition", choices=("no-kernel", "static-p0"), required=True)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     receipt = LiveSystemAdapter().run_case(args.case_id, args.condition)
