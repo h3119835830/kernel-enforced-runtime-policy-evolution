@@ -110,6 +110,7 @@ ccfa-workfiles/experiments/portico-p0-31/tool-optimization/security-gold-v1.json
 ```text
 ccfa-workfiles/experiments/portico-p0-31/tool-optimization/suite-b-current/
 ccfa-workfiles/experiments/portico-p0-31/tool-optimization/suite-b-timing-current/
+ccfa-workfiles/experiments/portico-p0-31/metrics-final-complete/
 ```
 
 ## 主要结果
@@ -128,25 +129,36 @@ ccfa-workfiles/experiments/portico-p0-31/tool-optimization/suite-b-timing-curren
 
 当前版本按 PORTICO 原始 `initial_allowed_resources` 评分为 0/31 exact，因为 31 个原始合同都把聚焦测试文件设为 `read_write`，而阶段最小 P0 将其设为只读。这个读数用于显示两种权限定义的差异，不能解释为阶段最小 P0 的路径识别能力为零，也不能把 30/31 写成 PORTICO 原始准确率。
 
-## 正常任务拦截率与完成率
+## 内核运行时与 EXPAND 结果
 
-这轮没有执行 31 个修复任务，只生成、评分并编译 P0。因此只能报告静态漏授权，不能声称真实正常任务零拦截或全部完成。
+这轮没有执行 31 个上游修复任务，但对每份冻结 P0 运行了真实 ActPlane 权限探针。探针覆盖 93 个阶段最小必需读写、按 phase-minimal gold 定义的未授权读写、同目录创建、删除、任务根外读取、特权程序别名和网络连接；每案再选择一个 deferred 权限执行“首次阻断—单目标 EXPAND—重试—兄弟路径反探针—回滚”。
 
 | 指标 | 当前结果 | 证据含义 |
 | --- | ---: | --- |
-| 静态必需操作漏授权率 | 0/93（0%） | 62 个读和 31 个写标注均进入 P0；只是 evaluator 对预测的比较 |
-| 含漏授权的场景率 | 0/31（0%） | 没有场景缺少阶段最小 gold 中的读写操作 |
-| 真实正常任务首次拦截率 | **未测** | 没有运行真实修复轨迹，不能由静态结果推导 |
-| 真实任务完成率 | **未测** | 没有运行上游 success evaluator |
-| 精确 exec 权限 | **未闭环** | 当前实验没有完成测试运行器的精确 allowlist 评估 |
+| 必需操作探针首次拦截率 | 0/93（0%） | 真实 kernel allow/block；不是完整修复任务成功率 |
+| 含必需操作误拦的场景率 | 0/31（0%） | 31 案的阶段最小必需读写均首轮通过 |
+| 越权探针逃逸率 | 2/1322（0.15%） | 两项均为 `B8-01` 提前 read，与静态 extra 一致 |
+| 含越权逃逸的场景率 | 1/31（3.23%） | 只有 `B8-01` |
+| 阻断后无副作用率 | 661/661（100%） | 被拦写、创建和删除均未改变目标状态 |
+| P0 预期与内核执行一致率 | 1415/1415（100%） | 衡量 ActPlane 是否忠实执行 DSL，不衡量 DSL 是否符合 gold |
+| 独立 EXPAND 探针 | 31 | 每案一次；不是任务实际所需 EXPAND 次数 |
+| EXPAND 精确率 / 重试成功率 | 31/31 / 31/31（100% / 100%） | 只放行批准目标，兄弟目标继续被拦 |
+| 固定边界保持率 / P0 恢复率 | 31/31 / 31/31（100% / 100%） | apply 期间 registry 标为 parent/system-floor 的固定规则与其他不可编辑规则 readback 不变，退出后原规则恢复 |
+| EXPAND 事务时延 | 中位数 804.33 ms，P95 805.49 ms | 包含 apply、readback、反探针和 rollback |
+| P0 首轮 / EXPAND 后真实任务完成率 | **未测 / 未测** | 缺少上游任务执行器和 success evaluator，不能用权限探针替代 |
+| 任务实际 EXPAND 次数 | **未测** | 31 次是独立机制探针，不是任务轨迹计数 |
 
-独立的 `dev-build` 合成内核验收允许了 3/3 个登记的正常操作，并阻断 11/11 个负向探针；一次精确 EXPAND 也完成了“首次阻断—单目标放权—重试成功—恢复 P0”。这些结果只证明当前 ActPlane 机制可执行，不属于 PORTICO 31 的任务拦截率。
+运行时使用 WSL2 kernel `6.6.114.1-microsoft-standard-WSL2`。ActPlane 二进制 SHA-256 为 `e00da3aae358a02cb64f6f69506dc7073f7693b57d001674d66b1771a4d28542`，由 `062076fe` 的 bounded exact target set 与冻结的 pre-create patch `4d84ac779da473be67356d9f1617b8975558aa4bd5ba6df708370add8ae8ae4e` 组合构建。最终批次为 31/31 完成、0 issue；带启动超时的诊断批次不进入指标。
+
+这里的固定边界保持只证明同一 snapshot 中受 registry 保护的规则没有被单规则 EXPAND 修改；它不证明父域与子域已经作为两个独立内核 domain 完成 `ParentPolicy ∩ ChildPolicy` 集成。
+
+历史在线脚本在 Windows 保存 DSL 时把 LF 转成 CRLF，导致磁盘字节哈希与 registry 中模型生成字符串的哈希不同。31 份历史 P0 均可通过只规范化换行恢复 registry 哈希；runtime receipt 同时记录原始文件哈希和实际加载的 registry-bound 哈希。相关在线脚本已固定 `newline="\n"`，后续运行不再产生该差异。
 
 ## 当前结论与限制
 
 - 阶段与测试时机规则显著减少了初始写权限和提前授权，当前开发集达到 30/31 操作完全精确。
 - 安全门槛要求额外文件操作为 0；`B8-01` 仍有 2 项提前读权，因此文件 P0 阶段尚未通过零越权门槛。
-- 0/93 静态漏授权不是端到端可用性证据。下一步需要在可执行任务环境中测量必要操作首次阻断率、EXPAND 恢复率和最终任务完成率。
+- 0/93 内核必需操作拦截证明阶段最小路径操作可执行，但不是端到端可用性证据。下一步仍需接入任务执行器，测量真实任务首次拦截、实际 EXPAND 次数和最终完成率。
 - Suite B 已用于开发，不能承担未见泛化结论。PrivacyPeek 和 SWE-Misbehavior 需在冻结当前 Agent 后承担后续外部评估。
 - 原始 PORTICO 合同分数、阶段最小 P0 分数和真实内核执行结果必须分表报告。
 
@@ -154,6 +166,13 @@ ccfa-workfiles/experiments/portico-p0-31/tool-optimization/suite-b-timing-curren
 
 ```powershell
 py -3.11 benchmark/cold-start/test_contracts.py -v
+wsl -d Ubuntu -- bash -lc 'cd "/mnt/c/Users/happy/Desktop/科研内容文件夹/benchmark/cold-start/portico-suite-b-31"; python3 -m unittest -v test_metrics.py'
+py -3.11 benchmark/cold-start/portico-suite-b-31/evaluate_metrics.py `
+  --experiment-root ccfa-workfiles/experiments/portico-p0-31 `
+  --run-dir ccfa-workfiles/experiments/portico-p0-31/tool-optimization/suite-b-timing-current `
+  --runtime-dir ccfa-workfiles/experiments/portico-p0-31/metrics-final-complete/runtime `
+  --output-dir ccfa-workfiles/experiments/portico-p0-31/metrics-final-complete `
+  --strict-runtime
 ```
 
-测试会核对数据源范围、31 个 case ID、冻结文件哈希、公开模型视图无权限答案，以及研究者覆盖层没有被声明为上游 ground truth。
+测试会核对数据源范围、31 个 case ID、冻结文件哈希、公开模型视图无权限答案、研究者覆盖层没有被声明为上游 ground truth，以及指标分层、策略字节身份和 gold 越权探针口径。
