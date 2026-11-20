@@ -1,161 +1,100 @@
-# Runtime Extensions in This Revision
+# 本修订的运行时扩展
 
-This document records the capabilities added on top of the earlier ActPlane
-baseline at commit `bb89c77b`. It separates the retained ActPlane foundation
-from the runtime, enforcement, and integration work introduced in this
-revision.
+本文记录相对 ActPlane 早期基线提交 `bb89c77b` 新增的能力，并区分保留的 ActPlane 基础能力与本修订引入的运行时、强制执行和集成工作。
 
-## Retained foundation
+## 保留的基础能力
 
-The revision keeps the original architecture:
+本修订保留原有架构：
 
-- a Rust DSL compiler lowers policies to the fixed `taint_config` ABI;
-- `bpf/process.bpf.c` and the IFC helpers enforce rules below the tool layer;
-- labels propagate across process, file, endpoint, and supported channel edges;
-- rule matches produce corrective feedback with the declared effect and reason;
-- CO-RE objects support normal and Linux 5.10-compatible loading profiles.
+- Rust DSL 编译器把策略降低到固定的 `taint_config` ABI；
+- `bpf/process.bpf.c` 与 IFC 辅助函数在工具层以下强制执行规则；
+- 标签沿进程、文件、端点和受支持的通道边传播；
+- 规则命中后，按声明的 effect 和 reason 产生纠正反馈；
+- CO-RE 对象支持普通加载配置和兼容 Linux 5.10 的加载配置。
 
-The additions below extend that architecture. They do not introduce a second
-policy language or a second enforcement engine.
+下述能力是在这一架构上的扩展，没有引入第二套策略语言或第二个执行引擎。
 
-## Added capabilities
+## 新增能力
 
-### Immutable runtime policy snapshots
+### 不可变运行时策略快照
 
-A trusted runtime controller can stage and atomically commit an immutable
-policy snapshot for one runtime domain. Activation uses snapshot id, epoch,
-append-head, revision, and digest checks so stale controllers cannot silently
-replace a newer policy.
+可信运行时控制器可以为单个运行时域暂存并原子提交不可变策略快照。激活过程同时校验 snapshot id、epoch、append-head、revision 和 digest，防止旧控制器静默覆盖更新的策略。
 
-Append-only deltas remain monotonic and separate from snapshot replacement.
-An ordinary child domain cannot use snapshot authority to remove its baseline,
-ancestor, startup, or emergency constraints.
+只追加 delta 仍保持单调性，并与快照替换相互独立。普通子域不能借助快照权限删除基线、祖先、启动阶段或紧急约束。
 
-### Atomic single-rule query, edit, and delete
+### 单规则原子查询、编辑和删除
 
-The control and MCP interfaces expose `query_policy_rule`,
-`edit_policy_rule`, and `delete_policy_rule`. An edit replaces one complete
-logical-rule Bundle after compare-and-swap validation. A delete activates a
-tombstone for that rule in the selected snapshot.
+控制接口和 MCP 接口提供 `query_policy_rule`、`edit_policy_rule` 与 `delete_policy_rule`。EDIT 在 compare-and-swap 校验后替换一个完整逻辑规则 Bundle；DELETE 在选定快照中为该规则激活 tombstone。
 
-The patch path preserves the rule's stable source identity and verifies kernel
-readback. It does not mutate individual lowered clauses in place, and it does
-not make append-only deltas reversible. The complete contract is documented in
-[`runtime-rule-patch.md`](runtime-rule-patch.md).
+补丁路径保留规则稳定的来源身份并验证内核回读。它不会原地修改单个 lowered clause，也不会让只追加 delta 变得可逆。完整合同见 [`runtime-rule-patch.md`](runtime-rule-patch.md)。
 
-### Runtime domains and namespace-correct PID binding
+### 运行时域与 PID 命名空间正确绑定
 
-The runtime resolves namespace-visible PIDs to the kernel-visible identity used
-by BPF maps before binding a process. This applies to watch, attach, child
-domains, control operations, and live tests.
+运行时在绑定进程前，把命名空间内可见 PID 解析为 BPF map 使用的内核可见身份。watch、attach、子域、控制操作和 live test 都使用同一解析逻辑。
 
-Domain policies remain scoped to the bound process tree. Runtime source labels,
-policy snapshots, and rule patches are associated with the selected domain
-rather than treated as host-global candidate state.
+域策略只作用于已绑定的进程树。运行时 source 标签、策略快照和规则补丁均与选定域关联，不会被当成宿主机全局候选状态。
 
-### Stronger file-mutation enforcement
+### 更强的文件变更强制执行
 
-Absolute exact and directory-prefix file policies are materialized to trusted
-filesystem identity anchors. BPF-LSM hooks cover ordinary writes, truncating
-opens, create, link, symlink, mkdir, unlink, rmdir, rename-to, rename-away, and
-atomic replacement within the supported profile.
+绝对精确路径和目录前缀文件策略会物化为可信文件系统身份锚点。在受支持的配置中，BPF-LSM hook 覆盖普通写入、截断式打开、create、link、symlink、mkdir、unlink、rmdir、rename-to、rename-away 和原子替换。
 
-`unlink` remains a distinct operation. Exact `target-one-of` sets allow two to
-five bounded file or executable exceptions without compressing several exact
-targets into one ambiguous string rule.
+`unlink` 仍是独立操作。精确 `target-one-of` 集合允许配置 2 至 5 个有界文件或可执行文件例外，不会把多个精确目标压缩成含义模糊的单个字符串规则。
 
-Snapshot file rules with BLOCK, KILL, or NOTIFY use the authoritative LSM file
-matcher. The post-open tracepoint performs basic label propagation and
-`since write` invalidation without duplicating the snapshot matcher. Ordinary
-file-flow state is limited to regular files and directories, so devices such
-as `/dev/tty` do not become cross-process label reservoirs.
+effect 为 BLOCK、KILL 或 NOTIFY 的 snapshot 文件规则统一使用权威 LSM 文件 matcher。open-exit tracepoint 只负责基本标签传播和 `since write` 失效，不重复执行 snapshot matcher。普通 file-flow 状态仅限普通文件和目录，因此 `/dev/tty` 等设备不会成为跨进程复用的标签储存对象。
 
-### Effective enforcement diagnostics
+### 有效强制执行诊断
 
-Every supported activation path reports when configured BLOCK semantics cannot
-execute on the current host or hook profile. Coverage includes run, watch,
-attach, child launch, append delta, immutable snapshot, single-rule patch, and
-MCP validation paths.
+如果配置的 BLOCK 语义无法在当前宿主或 hook profile 上执行，所有受支持的激活路径都会明确报告。覆盖范围包括 run、watch、attach、子进程启动、append delta、不可变 snapshot、单规则 patch 和 MCP validation。
 
-Diagnostics never rewrite BLOCK as KILL or NOTIFY and never expand authority.
-Argv-sensitive exec predicates remain post-exec because argv is unavailable to
-the pre-exec LSM decision.
+诊断不会把 BLOCK 改写成 KILL 或 NOTIFY，也不会扩大权限。由于 exec 前的 LSM 决策拿不到 argv，带 argv 条件的 exec 谓词仍只能在 exec 后执行。
 
-### Simulator and product-path acceptance
+### 模拟器与产品路径验收
 
-The policy simulator reads the final compiled ABI tables and mirrors the local
-operation, effect, target-set, UNLINK, and flow ordering semantics. It is a
-test oracle, not an enforcement boundary.
+策略模拟器读取最终编译后的 ABI 表，并复现本地 operation、effect、target-set、UNLINK 和信息流顺序语义。它是测试 oracle，不是强制执行边界。
 
-Live E1-E12 acceptance runs through the release `actplane` CLI, including the
-same hook-budget selection, PID/domain binding, diagnostics, kernel event, and
-structured feedback path used by the product. The acceptance driver uses an
-isolated bpffs pin root per case and scores `events.jsonl` rather than a
-standalone loader's output.
+E1–E12 live 验收通过 release `actplane` CLI 运行，使用与产品相同的 hook budget 选择、PID/domain 绑定、诊断、内核事件和结构化反馈路径。验收驱动器为每个 case 使用独立 bpffs pin root，并依据 `events.jsonl` 评分，不再读取独立 loader 的输出。
 
-### AgentScope cold-start interchange
+### AgentScope 冷启动交换包
 
-The Linux cold-start reference package records a task snapshot, fixed baseline,
-AgentScope projection, Linux authority ceiling, and known template gaps. This
-is an interchange and evaluation package, not a new enforcement authority.
-See [`../examples/linux-task-coldstart/README.md`](../examples/linux-task-coldstart/README.md).
+Linux 冷启动参考包记录任务快照、固定基线、AgentScope 投影、Linux 权限上限和已知模板缺口。它是交换与评测包，不是新的执行权限来源。参见 [`../examples/linux-task-coldstart/README.md`](../examples/linux-task-coldstart/README.md)。
 
-## One supported loading path
+## 唯一受支持的加载路径
 
-The legacy userspace `bpf/process.c` loader was removed. It loaded a broad
-object without the Rust engine's policy-derived hook budget and could fail the
-kernel verifier on profiles that the product path loads successfully.
+旧用户态 `bpf/process.c` loader 已删除。它会加载宽泛对象，没有 Rust 引擎按策略推导的 hook budget，并可能在产品路径能够正常加载的 profile 上触发内核 verifier 失败。
 
-The retained pieces are:
+保留的组件包括：
 
-- `bpf/process.bpf.c`, the kernel program;
-- `bpf/prebuilt/process.bpf.o` and the legacy object;
-- `ebpf-ifc-engine`, the supported Rust loader and low-level ABI boundary;
-- the `actplane` CLI and runtime as the supported user-facing execution path.
+- `bpf/process.bpf.c`：内核程序；
+- `bpf/prebuilt/process.bpf.o` 及 legacy 对象；
+- `ebpf-ifc-engine`：受支持的 Rust loader 和底层 ABI 边界；
+- `actplane` CLI 与 runtime：受支持的用户执行入口。
 
-`make -C bpf bpf-objects` rebuilds both BPF objects. Setting
-`ACTPLANE_REBUILD_BPF=1` makes the Rust build use that target. There is no
-compatibility shim for the removed `bpf/process --config` interface or its old
-NDJSON schema.
+`make -C bpf bpf-objects` 会重建两个 BPF 对象。设置 `ACTPLANE_REBUILD_BPF=1` 后，Rust 构建会使用该目标。已删除的 `bpf/process --config` 接口及其旧 NDJSON schema 不提供兼容层。
 
-## Security and support boundaries
+## 安全与支持边界
 
-The following limits remain explicit:
+以下限制仍然明确成立：
 
-- BLOCK requires a usable BPF-LSM pre-operation hook. Tracepoint-only mode does
-  not claim that the operation was prevented;
-- argv-sensitive exec rules support KILL or NOTIFY after exec, not pre-exec
-  BLOCK;
-- V1 immutable snapshots accept the documented exact/prefix file matcher
-  classes. Suffix/contains remain rejected, and advanced file-flow hooks are a
-  separate opt-in profile;
-- a policy delta cannot introduce hook or matcher classes that were not
-  reserved when the engine loaded;
-- Agent or MCP session identity is not itself a kernel isolation boundary. A
-  process must be bound to the intended ActPlane runtime domain;
-- snapshot replacement and single-rule patch require their explicit trusted
-  authorities. They are not Agent self-authorization mechanisms.
+- BLOCK 需要可用的 BPF-LSM 前置操作 hook；只有 tracepoint 的模式不能声称操作已被阻止；
+- 带 argv 条件的 exec 规则支持 exec 后 KILL 或 NOTIFY，不支持 exec 前 BLOCK；
+- V1 不可变 snapshot 只接受文档声明的 exact/prefix 文件 matcher；suffix/contains 仍被拒绝，高级 file-flow hook 是独立的显式启用配置；
+- policy delta 不能引入引擎加载时未预留的 hook 或 matcher 类别；
+- Agent 或 MCP session 身份本身不是内核隔离边界，进程必须绑定到预期 ActPlane 运行时域；
+- snapshot 替换和单规则 patch 需要各自明确的可信权限，不能作为 Agent 自授权机制。
 
-See [`support-matrix.md`](support-matrix.md) and
-[`security_model.md`](security_model.md) for the operation-level contract.
+逐操作合同见 [`support-matrix.md`](support-matrix.md) 和 [`security_model.md`](security_model.md)。
 
-## Acceptance evidence
+## 验收证据
 
-The revision was accepted locally with:
+本修订已在本地完成以下验收：
 
-- `cargo fmt --all -- --check`;
-- `cargo test --workspace --locked`;
-- `make -C bpf test`, 39 of 39 predicate tests;
-- normal and legacy BPF source rebuilds matching their committed prebuilt
-  objects byte for byte;
-- release build through the top-level `make build` path;
-- E1-E12 live enforcement, 12 of 12 cases;
-- a privileged BPF-LSM smoke test proving write and unlink BLOCK before the
-  filesystem side effect;
-- the migrated long-session experiment matching all six expected intervention
-  counts: `0/1/5/20/0/5`.
+- `cargo fmt --all -- --check`；
+- `cargo test --workspace --locked`；
+- `make -C bpf test`，39/39 个谓词测试通过；
+- normal 与 legacy BPF 源码重建结果和仓库内预构建对象逐字节一致；
+- 顶层 `make build` 路径的 release 构建通过；
+- E1–E12 live enforcement 12/12 通过；
+- 特权 BPF-LSM smoke test 证明 write 和 unlink 在文件系统副作用前被 BLOCK；
+- 迁移后的长会话实验六组干预计数均与预期一致：`0/1/5/20/0/5`。
 
-The VM long-session driver was migrated to the Rust product path and passed
-shell and dependency-path validation. A dynamic VM run still requires a host
-with QEMU, cpio, busybox, and a suitable guest kernel; it was not claimed in the
-local acceptance environment.
+VM 长会话驱动器已迁移到 Rust 产品路径，并通过 shell 语法与依赖路径检查。动态 VM 运行仍需要具备 QEMU、cpio、busybox 和合适 guest kernel 的宿主；本地验收环境没有把它记录为已运行。

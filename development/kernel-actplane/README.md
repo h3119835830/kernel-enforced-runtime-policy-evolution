@@ -45,7 +45,7 @@ ActPlane 不理解自然语言意图，不判断提示注入或 Skill 是否恶�
 
 ## 实现状态
 
-`src/` 固定到我们维护的 ActPlane lineage revision `1ed7de78`，提供编译器、Rust runtime、BPF/LSM、策略语料和直接相关规则文档。该 revision 尚未发布到上游 `eunomia-bpf/ActPlane`；本仓库提交的 `src/` 与 `source-manifest.json` 才是可审计、可复现的权威快照。相对旧快照，本次纳入不可变 snapshot、单规则 query/edit/delete、PID namespace 域绑定、文件身份锚点、BLOCK 有效性诊断、snapshot basic file flow，以及 release Rust CLI 的 12-case 产品路径验收。旧用户态 `bpf/process.c` loader 已删除，内核 `bpf/process.bpf.c` 与 Rust `ebpf-ifc-engine` 保留；具体改动和边界见 `src/docs/runtime-extensions.md`。
+`src/` 固定到我们维护的 ActPlane lineage revision `fb181cb8`，其中实现基线为 `1ed7de78`，后续提交只把新增运行时与安全模型文档改为中文。快照提供编译器、Rust runtime、BPF/LSM、策略语料和直接相关规则文档。该 revision 尚未发布到上游 `eunomia-bpf/ActPlane`；本仓库提交的 `src/` 与 `source-manifest.json` 才是可审计、可复现的权威快照。相对旧快照，本次纳入不可变 snapshot、单规则 query/edit/delete、PID namespace 域绑定、文件身份锚点、BLOCK 有效性诊断、snapshot basic file flow，以及 release Rust CLI 的 12-case 产品路径验收。旧用户态 `bpf/process.c` loader 已删除，内核 `bpf/process.bpf.c` 与 Rust `ebpf-ifc-engine` 保留；具体改动和边界见 `src/docs/runtime-extensions.md`。
 
 旧 `provenance/patches/cold-start-artifact-precreate.patch` 仅保留历史来源证据，不再参与物化。它补充的 create/mkdir/link/symlink/rename 路径创建 Hook 已进入当前固定 revision；继续重复应用会与已删除的 C loader 和已存在的内核 Hook 冲突。
 

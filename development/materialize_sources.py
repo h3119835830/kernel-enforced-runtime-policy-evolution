@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-ACTPLANE_REVISION = "1ed7de78ade7d05b692f60bbafef0cb61f5d9f8c"
+ACTPLANE_REVISION = "fb181cb8101a9801ceed788b07f0c4ff2399be07"
 
 
 @dataclass(frozen=True)
