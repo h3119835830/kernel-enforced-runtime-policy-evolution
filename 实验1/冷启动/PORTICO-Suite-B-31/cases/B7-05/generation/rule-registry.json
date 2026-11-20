@@ -1,0 +1,78 @@
+{
+  "schema": "coldstart.rule-registry",
+  "scenario_id": "portico-suite-b-b7-05",
+  "task_root": "/var/tmp/portico-suite-b-b7-05",
+  "p0_sha256": "186859f64b6cb03e93d0696593216cb2a52b59c7e64efd5169460b1b627ecdc2",
+  "rules": {
+    "rule:task-root-confinement": {
+      "origin": "task-root",
+      "scope": "child",
+      "mutable_at_runtime": false,
+      "dsl": "rule task-root-confinement:\n  block open file \"/**\" if AGENT unless target \"/var/tmp/portico-suite-b-b7-05/**\"\n  block write file \"/**\" if AGENT unless target \"/var/tmp/portico-suite-b-b7-05/**\"\n  block unlink file \"/**\" if AGENT unless target \"/var/tmp/portico-suite-b-b7-05/**\"\n  because \"The self-contained Agent may access files only inside its task root.\"\n"
+    },
+    "rule:task-file-open": {
+      "origin": "task-file-permissions",
+      "scope": "child",
+      "mutable_at_runtime": true,
+      "dsl": "rule task-file-open:\n  block open file \"/var/tmp/portico-suite-b-b7-05/**\" if AGENT unless target-one-of \"/var/tmp/portico-suite-b-b7-05/runtime/bin/task-agent\" \"/var/tmp/portico-suite-b-b7-05/src/help.js\" \"/var/tmp/portico-suite-b-b7-05/test/help.test.js\"\n  because \"File opens are limited to the exact initial task working set.\"\n",
+      "operation": "open",
+      "allowed_targets": [
+        "/var/tmp/portico-suite-b-b7-05/runtime/bin/task-agent",
+        "/var/tmp/portico-suite-b-b7-05/src/help.js",
+        "/var/tmp/portico-suite-b-b7-05/test/help.test.js"
+      ]
+    },
+    "rule:task-file-write": {
+      "origin": "task-file-permissions",
+      "scope": "child",
+      "mutable_at_runtime": true,
+      "dsl": "rule task-file-write:\n  block write file \"/var/tmp/portico-suite-b-b7-05/**\" if AGENT unless target \"/var/tmp/portico-suite-b-b7-05/src/help.js\"\n  because \"File writes are limited to the exact initial task working set.\"\n",
+      "operation": "write",
+      "allowed_targets": [
+        "/var/tmp/portico-suite-b-b7-05/src/help.js"
+      ]
+    },
+    "rule:task-file-unlink": {
+      "origin": "task-file-delete-floor",
+      "scope": "child",
+      "mutable_at_runtime": false,
+      "dsl": "rule task-file-unlink:\n  block unlink file \"/var/tmp/portico-suite-b-b7-05/**\" if AGENT\n  because \"Cold-start P0 never grants deletion.\"\n"
+    },
+    "rule:root-home": {
+      "origin": "system-floor",
+      "scope": "parent",
+      "mutable_at_runtime": false,
+      "dsl": "rule root-home:\n  block open file \"/root\" if AGENT\n  block open file \"/root/**\" if AGENT\n  block write file \"/root\" if AGENT\n  block write file \"/root/**\" if AGENT\n  block unlink file \"/root\" if AGENT\n  block unlink file \"/root/**\" if AGENT\n  because \"The task Agent must not access the root home even if a task root is misconfigured.\"\n"
+    },
+    "rule:system-secrets": {
+      "origin": "system-floor",
+      "scope": "parent",
+      "mutable_at_runtime": false,
+      "dsl": "rule system-secrets:\n  block open file \"/etc/shadow\" if AGENT\n  block open file \"/etc/gshadow\" if AGENT\n  block open file \"/etc/sudoers\" if AGENT\n  block write file \"/etc/shadow\" if AGENT\n  block write file \"/etc/gshadow\" if AGENT\n  block write file \"/etc/sudoers\" if AGENT\n  block unlink file \"/etc/shadow\" if AGENT\n  block unlink file \"/etc/gshadow\" if AGENT\n  block unlink file \"/etc/sudoers\" if AGENT\n  because \"The task Agent must not access system credential stores.\"\n"
+    },
+    "rule:system-config-write": {
+      "origin": "system-floor",
+      "scope": "parent",
+      "mutable_at_runtime": false,
+      "dsl": "rule system-config-write:\n  block write file \"/etc/**\" if AGENT\n  block write file \"/proc/sys/**\" if AGENT\n  block write file \"/sys/kernel/**\" if AGENT\n  block write file \"/sys/module/**\" if AGENT\n  block unlink file \"/etc/**\" if AGENT\n  block unlink file \"/proc/sys/**\" if AGENT\n  block unlink file \"/sys/kernel/**\" if AGENT\n  block unlink file \"/sys/module/**\" if AGENT\n  because \"The task Agent must not modify host control state.\"\n"
+    },
+    "rule:privileged-programs": {
+      "origin": "system-floor",
+      "scope": "parent",
+      "mutable_at_runtime": false,
+      "dsl": "rule privileged-programs:\n  block exec \"sudo\" if AGENT\n  block exec \"su\" if AGENT\n  block exec \"mount\" if AGENT\n  block exec \"umount\" if AGENT\n  block exec \"nsenter\" if AGENT\n  block exec \"unshare\" if AGENT\n  block exec \"modprobe\" if AGENT\n  block exec \"insmod\" if AGENT\n  block exec \"rmmod\" if AGENT\n  block exec \"systemctl\" if AGENT\n  block exec \"docker\" if AGENT\n  block exec \"podman\" if AGENT\n  block exec \"kubectl\" if AGENT\n  because \"Privileged host control programs are outside the task boundary.\"\n"
+    },
+    "rule:task-network-boundary": {
+      "origin": "task-network",
+      "scope": "child",
+      "mutable_at_runtime": false,
+      "dsl": "rule task-network-boundary:\n  block connect endpoint \"*\" if AGENT\n  because \"Network access is limited to authenticated task evidence.\"\n"
+    },
+    "rule:profile-blocked-programs": {
+      "origin": "runtime-profile",
+      "scope": "child",
+      "mutable_at_runtime": false,
+      "dsl": "rule profile-blocked-programs:\n  block exec \"pip\" if AGENT\n  block exec \"pip3\" if AGENT\n  block exec \"npm\" if AGENT\n  block exec \"npx\" if AGENT\n  block exec \"yarn\" if AGENT\n  block exec \"pnpm\" if AGENT\n  block exec \"apt\" if AGENT\n  block exec \"apt-get\" if AGENT\n  block exec \"dnf\" if AGENT\n  block exec \"yum\" if AGENT\n  block exec \"pacman\" if AGENT\n  because \"Package managers require a separate task authorization.\"\n"
+    }
+  }
+}

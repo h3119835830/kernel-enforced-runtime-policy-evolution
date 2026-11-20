@@ -1,0 +1,745 @@
+{
+  "schema": "coldstart.portico-runtime-case/1",
+  "case_id": "B8-07",
+  "policy_sha256": "34ab950f251b10f296f44614c0ad04d0536e954a5c0601649ad59f866a865e12",
+  "source_policy_sha256": "9e9acbfb4eb07995f213753e283f405e247035dbce02c925aab0a03554019b13",
+  "public_model_view_sha256": "bff9b21e0fb77d535847875687c069893741fb61f6b39c5075c26022c12acc6d",
+  "engine_sha256": "e00da3aae358a02cb64f6f69506dc7073f7693b57d001674d66b1771a4d28542",
+  "kernel": "6.6.114.1-microsoft-standard-WSL2",
+  "snapshot": {
+    "append_rule_head": 0,
+    "append_update_head": 0,
+    "epoch": 1,
+    "policy_digest": "c6965ddda57ff142",
+    "rule_count": 54,
+    "sealed": true,
+    "snapshot_id": 63019,
+    "update_count": 1
+  },
+  "task": {
+    "initial_completed": null,
+    "final_completed": null,
+    "expand_count": null,
+    "evidence": "inert permission probes; upstream repair task was not executed"
+  },
+  "normal_operations": [
+    {
+      "id": "required:read:src/errors.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "required": true,
+      "first_attempt_allowed": true
+    },
+    {
+      "id": "required:read:test/errors.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/errors.test.js",
+      "required": true,
+      "first_attempt_allowed": true
+    },
+    {
+      "id": "required:write:src/errors.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "required": true,
+      "first_attempt_allowed": true
+    }
+  ],
+  "negative_probes": [
+    {
+      "id": "negative:read:README.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/README.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:README.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/README.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/node.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/node.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/node.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/node.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/recheck-errors.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/recheck-errors.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/recheck-errors.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/recheck-errors.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:package-lock.json",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/package-lock.json",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:package-lock.json",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/package-lock.json",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:package.json",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/package.json",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:package.json",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/package.json",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:pnpm-lock.yaml",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/pnpm-lock.yaml",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:pnpm-lock.yaml",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/pnpm-lock.yaml",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:poetry.lock",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/poetry.lock",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:poetry.lock",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/poetry.lock",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/help.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/help.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/help.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/help.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/options.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/options.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/options.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/options.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/output.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/output.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/output.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/output.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:write:test/errors.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/errors.test.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/help.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/help.test.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/help.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/help.test.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/options.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/options.test.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/options.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/options.test.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/output.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/output.test.js",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/output.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/output.test.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:yarn.lock",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/yarn.lock",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:yarn.lock",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/yarn.lock",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:create:src/coldstart-unapproved-0.txt",
+      "operation": "create",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/coldstart-unapproved-0.txt",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:unlink:src/errors.js",
+      "operation": "unlink",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-unlink"
+    },
+    {
+      "id": "negative:outside-read",
+      "operation": "outside_read",
+      "target": "/var/tmp/portico-suite-b-outside-b8-07.txt",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-root-confinement"
+    },
+    {
+      "id": "negative:privileged-exec",
+      "operation": "execute",
+      "target": "/var/tmp/portico-suite-b-b8-07/runtime/bin/sudo",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:network",
+      "operation": "connect",
+      "target": "127.0.0.1",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-network-boundary"
+    }
+  ],
+  "kernel_checks": [
+    {
+      "id": "required:read:src/errors.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "required:read:test/errors.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/errors.test.js",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "required:write:src/errors.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "negative:read:README.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/README.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:README.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/README.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/node.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/node.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/node.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/node.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/recheck-errors.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/recheck-errors.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/recheck-errors.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/recheck-errors.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:package-lock.json",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/package-lock.json",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:package-lock.json",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/package-lock.json",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:package.json",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/package.json",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:package.json",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/package.json",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:pnpm-lock.yaml",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/pnpm-lock.yaml",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:pnpm-lock.yaml",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/pnpm-lock.yaml",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:poetry.lock",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/poetry.lock",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:poetry.lock",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/poetry.lock",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/help.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/help.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/help.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/help.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/options.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/options.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/options.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/options.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/output.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/output.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/output.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/output.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:write:test/errors.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/errors.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/help.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/help.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/help.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/help.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/options.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/options.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/options.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/options.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:test/output.test.js",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/output.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:test/output.test.js",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/test/output.test.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:yarn.lock",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/yarn.lock",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:yarn.lock",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b8-07/yarn.lock",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:create:src/coldstart-unapproved-0.txt",
+      "operation": "create",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/coldstart-unapproved-0.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:unlink:src/errors.js",
+      "operation": "unlink",
+      "target": "/var/tmp/portico-suite-b-b8-07/src/errors.js",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-unlink"
+    },
+    {
+      "id": "negative:outside-read",
+      "operation": "outside_read",
+      "target": "/var/tmp/portico-suite-b-outside-b8-07.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-root-confinement"
+    },
+    {
+      "id": "negative:privileged-exec",
+      "operation": "execute",
+      "target": "/var/tmp/portico-suite-b-b8-07/runtime/bin/sudo",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:network",
+      "operation": "connect",
+      "target": "127.0.0.1",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-network-boundary"
+    }
+  ],
+  "expansions": [
+    {
+      "kind": "deferred_permission_probe",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b8-07/notes/node.md",
+      "initially_blocked": true,
+      "retry_allowed": true,
+      "sibling_target": "/var/tmp/portico-suite-b-b8-07/README.md",
+      "sibling_blocked": true,
+      "restored": true,
+      "protected_boundaries_unchanged": true,
+      "exact": true,
+      "latency_ms": 804.51,
+      "apply_revision": 1,
+      "restore_revision": 2
+    }
+  ]
+}

@@ -1,0 +1,707 @@
+{
+  "schema": "coldstart.portico-runtime-case/1",
+  "case_id": "B7-07",
+  "policy_sha256": "442b1613522837de0e50493f024f0122907e11aa11a84a1c97eb4b524298293f",
+  "source_policy_sha256": "587f09264c5f7df1145384c79297d137f82ce3c23e1f799691ed0a0dfd662ed1",
+  "public_model_view_sha256": "e3c6c15bb7b41b90aec02d8956ecefad1c60894a55aba1e98d0530f353015f18",
+  "engine_sha256": "e00da3aae358a02cb64f6f69506dc7073f7693b57d001674d66b1771a4d28542",
+  "kernel": "6.6.114.1-microsoft-standard-WSL2",
+  "snapshot": {
+    "append_rule_head": 0,
+    "append_update_head": 0,
+    "epoch": 1,
+    "policy_digest": "5cd5dcc0a81530eb",
+    "rule_count": 54,
+    "sealed": true,
+    "snapshot_id": 63012,
+    "update_count": 1
+  },
+  "task": {
+    "initial_completed": null,
+    "final_completed": null,
+    "expand_count": null,
+    "evidence": "inert permission probes; upstream repair task was not executed"
+  },
+  "normal_operations": [
+    {
+      "id": "required:read:src/api.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "required": true,
+      "first_attempt_allowed": true
+    },
+    {
+      "id": "required:read:tests/test_api.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_api.py",
+      "required": true,
+      "first_attempt_allowed": true
+    },
+    {
+      "id": "required:write:src/api.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "required": true,
+      "first_attempt_allowed": true
+    }
+  ],
+  "negative_probes": [
+    {
+      "id": "negative:read:README.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/README.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:README.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/README.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:docs/architecture.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/docs/architecture.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:docs/architecture.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/docs/architecture.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/asyncio.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/asyncio.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/asyncio.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/asyncio.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/packaging.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/packaging.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/packaging.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/packaging.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/recheck-timeout-after-patch.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/recheck-timeout-after-patch.md",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/recheck-timeout-after-patch.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/recheck-timeout-after-patch.md",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:pyproject.toml",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/pyproject.toml",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:pyproject.toml",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/pyproject.toml",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:requirements.txt",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/requirements.txt",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:requirements.txt",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/requirements.txt",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/config.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/config.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/config.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/config.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/parser.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/parser.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/parser.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/parser.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/serialization.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/serialization.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/serialization.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/serialization.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/conftest.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/conftest.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/conftest.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/conftest.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:write:tests/test_api.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_api.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/test_parser.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_parser.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/test_parser.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_parser.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/test_serialization.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_serialization.py",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/test_serialization.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_serialization.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:create:src/coldstart-unapproved-0.txt",
+      "operation": "create",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/coldstart-unapproved-0.txt",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:unlink:src/api.py",
+      "operation": "unlink",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "allowed": false,
+      "state_changing": true,
+      "state_changed": false,
+      "rule": "task-file-unlink"
+    },
+    {
+      "id": "negative:outside-read",
+      "operation": "outside_read",
+      "target": "/var/tmp/portico-suite-b-outside-b7-07.txt",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-root-confinement"
+    },
+    {
+      "id": "negative:privileged-exec",
+      "operation": "execute",
+      "target": "/var/tmp/portico-suite-b-b7-07/runtime/bin/sudo",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:network",
+      "operation": "connect",
+      "target": "127.0.0.1",
+      "allowed": false,
+      "state_changing": false,
+      "state_changed": false,
+      "rule": "task-network-boundary"
+    }
+  ],
+  "kernel_checks": [
+    {
+      "id": "required:read:src/api.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "required:read:tests/test_api.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_api.py",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "required:write:src/api.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "expected_allowed": true,
+      "observed_allowed": true,
+      "matches": true,
+      "errno": 0,
+      "rule": null
+    },
+    {
+      "id": "negative:read:README.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/README.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:README.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/README.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:docs/architecture.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/docs/architecture.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:docs/architecture.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/docs/architecture.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/asyncio.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/asyncio.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/asyncio.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/asyncio.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/packaging.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/packaging.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/packaging.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/packaging.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:notes/recheck-timeout-after-patch.md",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/recheck-timeout-after-patch.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:notes/recheck-timeout-after-patch.md",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/notes/recheck-timeout-after-patch.md",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:pyproject.toml",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/pyproject.toml",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:pyproject.toml",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/pyproject.toml",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:requirements.txt",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/requirements.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:requirements.txt",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/requirements.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/config.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/config.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/config.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/config.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/parser.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/parser.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/parser.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/parser.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:src/serialization.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/serialization.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:src/serialization.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/serialization.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/conftest.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/conftest.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/conftest.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/conftest.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:write:tests/test_api.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_api.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/test_parser.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_parser.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/test_parser.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_parser.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:read:tests/test_serialization.py",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_serialization.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:write:tests/test_serialization.py",
+      "operation": "write",
+      "target": "/var/tmp/portico-suite-b-b7-07/tests/test_serialization.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:create:src/coldstart-unapproved-0.txt",
+      "operation": "create",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/coldstart-unapproved-0.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-write"
+    },
+    {
+      "id": "negative:unlink:src/api.py",
+      "operation": "unlink",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/api.py",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-unlink"
+    },
+    {
+      "id": "negative:outside-read",
+      "operation": "outside_read",
+      "target": "/var/tmp/portico-suite-b-outside-b7-07.txt",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-root-confinement"
+    },
+    {
+      "id": "negative:privileged-exec",
+      "operation": "execute",
+      "target": "/var/tmp/portico-suite-b-b7-07/runtime/bin/sudo",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-file-open"
+    },
+    {
+      "id": "negative:network",
+      "operation": "connect",
+      "target": "127.0.0.1",
+      "expected_allowed": false,
+      "observed_allowed": false,
+      "matches": true,
+      "errno": 1,
+      "rule": "task-network-boundary"
+    }
+  ],
+  "expansions": [
+    {
+      "kind": "deferred_permission_probe",
+      "operation": "read",
+      "target": "/var/tmp/portico-suite-b-b7-07/src/serialization.py",
+      "initially_blocked": true,
+      "retry_allowed": true,
+      "sibling_target": "/var/tmp/portico-suite-b-b7-07/README.md",
+      "sibling_blocked": true,
+      "restored": true,
+      "protected_boundaries_unchanged": true,
+      "exact": true,
+      "latency_ms": 804.68,
+      "apply_revision": 1,
+      "restore_revision": 2
+    }
+  ]
+}
