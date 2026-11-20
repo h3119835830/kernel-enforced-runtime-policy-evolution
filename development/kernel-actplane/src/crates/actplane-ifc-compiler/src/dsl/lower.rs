@@ -34,63 +34,66 @@ const C_NONE: u8 = 0;
 const C_LINEAGE: u8 = 1;
 const C_AFTER: u8 = 2;
 const C_TARGET: u8 = 3;
+const C_TARGET_ONE_OF: u8 = 4;
 const EFFECT_NOTIFY: u8 = 0;
 const EFFECT_BLOCK: u8 = 1;
 const EFFECT_KILL: u8 = 2;
-const GATE_IMMEDIATE: i32 = -1;
+pub(super) const GATE_IMMEDIATE: i32 = -1;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct CUpdate {
-    op: u8,
-    m: u8,
-    target: [u8; PAT],
-    arg: [u8; ARG],
-    add: u64,
-    del: u64,
-    gates: u64,
-    invals: u64,
-    ipv4: u32,
-    ipv4_mask: u32,
-    gate_exit_code: i32,
-    domain_id: u32,
+pub(super) struct CUpdate {
+    pub(super) op: u8,
+    pub(super) m: u8,
+    pub(super) target: [u8; PAT],
+    pub(super) arg: [u8; ARG],
+    pub(super) add: u64,
+    pub(super) del: u64,
+    pub(super) gates: u64,
+    pub(super) invals: u64,
+    pub(super) ipv4: u32,
+    pub(super) ipv4_mask: u32,
+    pub(super) gate_exit_code: i32,
+    pub(super) domain_id: u32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct CRule {
-    op: u8,
-    m: u8,
-    cond_kind: u8,
-    cond_neg: u8,
-    cond_match: u8,
-    effect: u8,
-    target: [u8; PAT],
-    arg: [u8; ARG],
-    cond_pat: [u8; PAT],
-    req: u64,
-    forbid: u64,
-    gate: u64,
-    rule_id: u32,
-    source_rule_id: u32,
-    source_rule_slot: u16,
-    source_rule_ordinal: u16,
-    source_rule_digest: u64,
-    ipv4: u32,
-    ipv4_mask: u32,
-    cond_ipv4: u32,
-    cond_ipv4_mask: u32,
-    gate_idx: u32,
-    domain_id: u32,
-    since_mask: u64,
-    path_anchor_ino: u64,
-    cond_anchor_ino: u64,
-    path_anchor_name_hash: u64,
-    cond_anchor_name_hash: u64,
-    path_anchor_dev: u32,
-    cond_anchor_dev: u32,
-    path_anchor_kind: u8,
-    cond_anchor_kind: u8,
-    _anchor_pad: [u8; 2],
+pub(super) struct CRule {
+    pub(super) op: u8,
+    pub(super) m: u8,
+    pub(super) cond_kind: u8,
+    pub(super) cond_neg: u8,
+    pub(super) cond_match: u8,
+    pub(super) effect: u8,
+    pub(super) target: [u8; PAT],
+    pub(super) arg: [u8; ARG],
+    pub(super) cond_pat: [[u8; PAT]; 5],
+    pub(super) cond_count: u8,
+    pub(super) _cond_pad: [u8; 1],
+    pub(super) req: u64,
+    pub(super) forbid: u64,
+    pub(super) gate: u64,
+    pub(super) rule_id: u32,
+    pub(super) source_rule_id: u32,
+    pub(super) source_rule_slot: u16,
+    pub(super) source_rule_ordinal: u16,
+    pub(super) source_rule_digest: u64,
+    pub(super) ipv4: u32,
+    pub(super) ipv4_mask: u32,
+    pub(super) cond_ipv4: u32,
+    pub(super) cond_ipv4_mask: u32,
+    pub(super) gate_idx: u32,
+    pub(super) domain_id: u32,
+    pub(super) since_mask: u64,
+    pub(super) path_anchor_ino: u64,
+    pub(super) cond_anchor_ino: [u64; 5],
+    pub(super) path_anchor_name_hash: u64,
+    pub(super) cond_anchor_name_hash: [u64; 5],
+    pub(super) path_anchor_dev: u32,
+    pub(super) cond_anchor_dev: [u32; 5],
+    pub(super) path_anchor_kind: u8,
+    pub(super) cond_anchor_kind: [u8; 5],
+    pub(super) _anchor_pad: [u8; 2],
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -858,6 +861,18 @@ fn lower_target(op: u8, kind: Kind, pat: &str) -> (u8, String) {
     }
 }
 
+fn is_canonical_absolute_file_path(path: &str) -> bool {
+    path.starts_with('/')
+        && path.len() > 1
+        && !path.ends_with('/')
+        && !path.contains("//")
+        && !path.chars().any(|ch| matches!(ch, '*' | '?' | '[' | ']'))
+        && path
+            .split('/')
+            .skip(1)
+            .all(|component| !component.is_empty() && !matches!(component, "." | ".."))
+}
+
 fn lower_effect(effect: Effect) -> u8 {
     match effect {
         Effect::Notify => EFFECT_NOTIFY,
@@ -909,6 +924,28 @@ pub struct Compiled {
     /// Non-empty values are the IPv4 A records expanded into kernel matchers;
     /// an empty value means resolution was attempted but yielded no IPv4.
     pub endpoint_resolutions: HashMap<String, Vec<String>>,
+}
+
+impl Compiled {
+    /// The lowered kernel tables this policy compiled to, bounded to the
+    /// `n_updates`/`n_rules` rows actually in use (the rest of the fixed blob
+    /// is zero padding).
+    ///
+    /// These are decoded from the current serialized blob rather than a cached
+    /// copy. Runtime remapping updates `bytes`, so decoding here keeps the
+    /// simulator on the exact IR that would be installed in the kernel.
+    pub(super) fn tables(&self) -> (Vec<CUpdate>, Vec<CRule>) {
+        assert_eq!(
+            self.bytes.len(),
+            std::mem::size_of::<CConfig>(),
+            "compiled policy has an unexpected kernel ABI size"
+        );
+        let config = unsafe { std::ptr::read_unaligned(self.bytes.as_ptr().cast::<CConfig>()) };
+        (
+            config.updates[..config.n_updates as usize].to_vec(),
+            config.rules[..config.n_rules as usize].to_vec(),
+        )
+    }
 }
 
 /// Direct lowering result for exactly one logical DSL rule. Unlike `Compiled`,
@@ -1262,6 +1299,7 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
                     // condition
                     let (mut ck, mut cneg, mut cm, mut clit, mut gate) =
                         (C_NONE, 0u8, M_EXACT, String::new(), 0u64);
+                    let mut cond_patterns = Vec::new();
                     let (mut cipv4, mut cipv4_mask) = (0u32, 0u32);
                     let mut gate_idx = 0u32;
                     let mut since_mask = 0u64;
@@ -1279,6 +1317,47 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
                                 cm = m;
                                 clit = l;
                             }
+                        }
+                        Some(Cond::TargetOneOf { patterns }) => {
+                            let file_set =
+                                matches!(op, OP_OPEN | OP_WRITE) && cl.target.kind == Kind::File;
+                            let exec_set = op == OP_EXEC && cl.target.kind == Kind::Exec;
+                            if !file_set && !exec_set {
+                                return Err(
+                                    "`target-one-of` is supported only on file open/write and exec rules"
+                                        .into(),
+                                );
+                            }
+                            if !(2..=5).contains(&patterns.len()) {
+                                return Err("`target-one-of` requires 2 to 5 exact targets".into());
+                            }
+                            let mut seen = BTreeSet::new();
+                            for pattern in patterns {
+                                let (matcher, literal) = lower_target(op, cl.target.kind, pattern);
+                                if file_set {
+                                    if matcher != M_EXACT
+                                        || !is_canonical_absolute_file_path(pattern)
+                                        || literal != *pattern
+                                        || !seen.insert(literal.clone())
+                                    {
+                                        return Err(
+                                            "`target-one-of` file entries must be unique canonical absolute exact paths"
+                                                .into(),
+                                        );
+                                    }
+                                } else if matcher != M_EXACT
+                                    || literal.is_empty()
+                                    || !seen.insert(literal.clone())
+                                {
+                                    return Err(
+                                        "`target-one-of` exec entries must be unique exact executable identities"
+                                            .into(),
+                                    );
+                                }
+                                cond_patterns.push(literal);
+                            }
+                            ck = C_TARGET_ONE_OF;
+                            cm = M_EXACT;
                         }
                         Some(Cond::LineageIncludes { exec }) => {
                             ck = C_LINEAGE;
@@ -1328,7 +1407,9 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
                             effect: lower_effect(cl.effect),
                             target: [0; PAT],
                             arg: [0; ARG],
-                            cond_pat: [0; PAT],
+                            cond_pat: [[0; PAT]; 5],
+                            cond_count: cond_patterns.len() as u8,
+                            _cond_pad: [0; 1],
                             req,
                             forbid,
                             gate,
@@ -1345,20 +1426,30 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
                             domain_id: 0,
                             since_mask,
                             path_anchor_ino: 0,
-                            cond_anchor_ino: 0,
+                            cond_anchor_ino: [0; 5],
                             path_anchor_name_hash: 0,
-                            cond_anchor_name_hash: 0,
+                            cond_anchor_name_hash: [0; 5],
                             path_anchor_dev: 0,
-                            cond_anchor_dev: 0,
+                            cond_anchor_dev: [0; 5],
                             path_anchor_kind: 0,
-                            cond_anchor_kind: 0,
+                            cond_anchor_kind: [0; 5],
                             _anchor_pad: [0; 2],
                         };
                         set_cstr(&mut cr.target, &tlit, "lowered target pattern")?;
                         if let Some(a) = &cl.target.arg {
                             set_cstr(&mut cr.arg, a, "argument token")?;
                         }
-                        set_cstr(&mut cr.cond_pat, &clit, "lowered condition pattern")?;
+                        if ck == C_TARGET_ONE_OF {
+                            for (index, pattern) in cond_patterns.iter().enumerate() {
+                                set_cstr(
+                                    &mut cr.cond_pat[index],
+                                    pattern,
+                                    "lowered target-one-of pattern",
+                                )?;
+                            }
+                        } else {
+                            set_cstr(&mut cr.cond_pat[0], &clit, "lowered condition pattern")?;
+                        }
                         rules.push(cr);
                         source_rule_ordinal = source_rule_ordinal
                             .checked_add(1)

@@ -6,12 +6,14 @@
 pub mod ast;
 pub mod lower;
 pub mod parse;
+pub mod sim;
 
 use std::collections::HashMap;
 
 pub use lower::{
     Compiled, CompiledRuleFragment, RuleMeta, RuleSourceMeta, SemanticSymbols, compile,
 };
+pub use sim::{SimEvent, SimHit, policy_features, simulate};
 
 /// Parse + compile DSL source text to a kernel config blob + reason table.
 pub fn compile_str(src: &str) -> Result<Compiled, String> {
@@ -445,6 +447,53 @@ rule secret:
     }
 
     #[test]
+    fn e4_multiple_exact_file_exceptions() {
+        ok(r#"
+            source AGENT = exec "**/codex"
+            rule exact-p0:
+              block open file "/work/**" if AGENT unless target-one-of "/work/src/a.py" "/work/tests/test_a.py"
+              block write file "/work/**" if AGENT unless target-one-of "/work/src/a.py" "/work/tests/test_a.py"
+              because "P0 is limited to the task's two exact files"
+        "#);
+    }
+
+    #[test]
+    fn target_one_of_accepts_exact_exec_identities_and_rejects_non_exact_entries() {
+        let wildcard = compile_str(
+            "rule r:\n  block open file \"/work/**\" unless target-one-of \"/work/a\" \"/work/b*\"\n  because \"x\"\n",
+        )
+        .err()
+        .expect("wildcard set member should fail");
+        assert!(
+            wildcard.contains("canonical absolute exact paths"),
+            "{wildcard}"
+        );
+
+        ok(
+            "rule r:\n  block exec \"**\" unless target-one-of \"task-agent\" \"pytest\"\n  because \"x\"\n",
+        );
+        let exec_wildcard = compile_str(
+            "rule r:\n  block exec \"**\" unless target-one-of \"task-agent\" \"py*\"\n  because \"x\"\n",
+        )
+        .err()
+        .expect("exec wildcard set member should fail");
+        assert!(
+            exec_wildcard.contains("exact executable identities"),
+            "{exec_wildcard}"
+        );
+
+        for invalid in ["/work//a", "/work/./a", "/work/a/", "/"] {
+            let source = format!(
+                "rule r:\n  block open file \"/work/**\" unless target-one-of \"{invalid}\" \"/work/b\"\n  because \"x\"\n"
+            );
+            let error = compile_str(&source)
+                .err()
+                .expect("non-canonical target set member should fail");
+            assert!(error.contains("canonical absolute exact paths"), "{error}");
+        }
+    }
+
+    #[test]
     fn e5_test_before_commit() {
         ok(r#"
             source AGENT = exec "**/codex"
@@ -628,7 +677,7 @@ rule secret:
 
     #[test]
     fn config_blob_is_fixed_size() {
-        const TAINT_CONFIG_SIZE: usize = 119_816;
+        const TAINT_CONFIG_SIZE: usize = 195_592;
         // every policy produces the same fixed-size struct taint_config blob
         let a = ok("rule r:\n  block exec \"git\" if A\n  because \"x\"\n");
         let b = ok(
@@ -647,7 +696,7 @@ rule secret:
         )
         .unwrap();
         assert_eq!(fragment.rule_count(), 1);
-        assert_eq!(fragment.rule_bytes().len(), 416);
+        assert_eq!(fragment.rule_bytes().len(), 1008);
         fragment.remap_rule_ids(&[77]).unwrap();
         fragment.set_source_rule_identity(9, 3, 0x1234).unwrap();
     }
@@ -674,7 +723,7 @@ rule secret:
 
     #[test]
     fn policy_corpus_files_compile() {
-        const TAINT_CONFIG_SIZE: usize = 119_816;
+        const TAINT_CONFIG_SIZE: usize = 195_592;
         let policies = corpus_policy_sources();
         let mut blob_len = None;
         for (path, src) in &policies {

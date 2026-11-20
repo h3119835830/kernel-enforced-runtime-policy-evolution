@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-ACTPLANE_REVISION = "939a4091b2f21c07e89f2b586d81048e2aa4b343"
+ACTPLANE_REVISION = "1ed7de78ade7d05b692f60bbafef0cb61f5d9f8c"
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,6 @@ SPECS = {
             "bpf/capability.bpf.h",
             "bpf/channel.bpf.h",
             "bpf/process.bpf.c",
-            "bpf/process.c",
             "bpf/process.h",
             "bpf/src",
             "bpf/taint.h",
@@ -62,7 +61,9 @@ SPECS = {
             "bpf/test_taint.c",
             "crates",
             "docs/rule-language.md",
+            "docs/runtime-extensions.md",
             "docs/runtime-rule-patch.md",
+            "docs/security_model.md",
             "docs/support-matrix.md",
             "examples",
             "policies",
@@ -76,13 +77,13 @@ SPECS = {
             "crates/actplane-ifc-compiler/src/dsl/lower.rs",
             "crates/actplane-ifc-compiler/src/dsl/mod.rs",
             "docs/rule-language.md",
+            "docs/runtime-extensions.md",
             "docs/runtime-rule-patch.md",
         ),
         test_commands=(
             ("cargo", "test", "-p", "actplane-ifc-compiler"),
         ),
         exclusions=("bpf/prebuilt/*.o", "libbpf submodule payload", "bpftool submodule payload", "local runtime state"),
-        overlay_patches=("provenance/patches/cold-start-artifact-precreate.patch",),
     ),
 }
 

@@ -38,11 +38,10 @@ fn main() {
         let status = Command::new("make")
             .arg("-C")
             .arg(&manifest)
-            .arg("process")
-            .arg(".output/process-legacy.bpf.o")
+            .arg("bpf-objects")
             .status()
-            .expect("run make -C bpf process (ACTPLANE_REBUILD_BPF)");
-        assert!(status.success(), "make -C bpf process failed");
+            .expect("run make -C bpf bpf-objects (ACTPLANE_REBUILD_BPF)");
+        assert!(status.success(), "make -C bpf bpf-objects failed");
         // Refresh the committed copy so the rebuild can be committed.
         std::fs::create_dir_all(manifest.join("prebuilt")).ok();
         std::fs::copy(&built, &prebuilt)

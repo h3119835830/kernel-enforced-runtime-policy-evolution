@@ -1184,6 +1184,14 @@ fn render_dsl_cond(cond: &Cond) -> String {
                 format!("target \"{}\"", dsl_literal(pattern))
             }
         }
+        Cond::TargetOneOf { patterns } => format!(
+            "target-one-of {}",
+            patterns
+                .iter()
+                .map(|pattern| format!("\"{}\"", dsl_literal(pattern)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         Cond::LineageIncludes { exec } => {
             format!("lineage-includes exec \"{}\"", dsl_literal(exec))
         }
@@ -2181,6 +2189,14 @@ fn cond_summary(cond: &Cond) -> String {
                 format!("target \"{}\"", pattern)
             }
         }
+        Cond::TargetOneOf { patterns } => format!(
+            "target-one-of {}",
+            patterns
+                .iter()
+                .map(|pattern| format!("\"{}\"", pattern))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         Cond::LineageIncludes { exec } => format!("lineage-includes exec \"{}\"", exec),
         Cond::After {
             gate_op,

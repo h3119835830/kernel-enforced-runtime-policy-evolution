@@ -8,8 +8,8 @@
 //! array maps, attaches the enforcer, and surfaces `TAINT_VIOLATION` events.
 //! Supports runtime policy deltas via `ReloadHandle` (user ring buffer).
 //!
-//! The config blob is exactly the `struct taint_config` the collector's DSL
-//! compiler already produces (the same bytes the C loader read from `--config`).
+//! The config blob is exactly the `struct taint_config` the DSL compiler
+//! produces and the kernel maps consume.
 
 use std::io::{self, Read};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -103,6 +103,7 @@ const OP_RECV: u8 = 4;
 const OP_UNLINK: u8 = 5;
 const EFFECT_BLOCK: u8 = 1;
 const C_TARGET: u8 = 3;
+const C_TARGET_ONE_OF: u8 = 4;
 const PATH_ANCHOR_EXACT_PARENT: u8 = 1;
 const PATH_ANCHOR_PREFIX_ROOT: u8 = 2;
 const PATH_ANCHOR_ANY: u8 = 3;
@@ -178,7 +179,9 @@ struct CRule {
     effect: u8,
     target: [u8; PAT],
     arg: [u8; ARG],
-    cond_pat: [u8; PAT],
+    cond_pat: [[u8; PAT]; 5],
+    cond_count: u8,
+    _cond_pad: [u8; 1],
     req: u64,
     forbid: u64,
     gate: u64,
@@ -195,13 +198,13 @@ struct CRule {
     domain_id: u32,
     since_mask: u64,
     path_anchor_ino: u64,
-    cond_anchor_ino: u64,
+    cond_anchor_ino: [u64; 5],
     path_anchor_name_hash: u64,
-    cond_anchor_name_hash: u64,
+    cond_anchor_name_hash: [u64; 5],
     path_anchor_dev: u32,
-    cond_anchor_dev: u32,
+    cond_anchor_dev: [u32; 5],
     path_anchor_kind: u8,
-    cond_anchor_kind: u8,
+    cond_anchor_kind: [u8; 5],
     _anchor_pad: [u8; 2],
 }
 #[repr(C)]
@@ -1649,6 +1652,25 @@ fn validate_config(cfg: &CConfig) -> io::Result<()> {
         if r.op == OP_EXEC && r.cond_kind == C_TARGET && r.cond_match == M_SUFFIX {
             return Err(err(format!("config rule[{i}]: suffix exec target conditions are unsupported; use exact/prefix exec patterns")));
         }
+        if r.cond_kind == C_TARGET_ONE_OF
+            && (!matches!(r.op, OP_OPEN | OP_WRITE | OP_EXEC)
+                || r.cond_match != M_EXACT
+                || !(2..=5).contains(&r.cond_count))
+        {
+            return Err(err(format!(
+                "config rule[{i}]: target-one-of requires 2..5 exact conditions on open/write/exec"
+            )));
+        }
+        if r.cond_kind == C_TARGET_ONE_OF
+            && r.cond_pat[..r.cond_count as usize].iter().any(|pattern| {
+                let value = cstr(pattern);
+                value.is_empty() || (r.op != OP_EXEC && !value.starts_with('/'))
+            })
+        {
+            return Err(err(format!(
+                "config rule[{i}]: target-one-of entries are invalid"
+            )));
+        }
     }
     Ok(())
 }
@@ -1676,7 +1698,8 @@ fn validate_legacy_config(cfg: &CConfig) -> io::Result<()> {
     if cfg.rules[..cfg.n_rules as usize].iter().any(|r| {
         !supported(r.op, r.m, r.arg[0], r.domain_id, &r.target)
             || (r.cond_kind == C_TARGET
-                && !supported(r.op, r.cond_match, 0, r.domain_id, &r.cond_pat))
+                && !supported(r.op, r.cond_match, 0, r.domain_id, &r.cond_pat[0]))
+            || r.cond_kind == C_TARGET_ONE_OF
             || (r.effect == EFFECT_BLOCK && matches!(r.op, OP_OPEN | OP_WRITE | OP_RECV))
     }) {
         return Err(err(
@@ -1932,36 +1955,49 @@ impl HookReserve {
     }
 
     /// Reserve the V1 immutable-snapshot surface without the verifier-heavy
-    /// mmap/mprotect and advanced IPC propagation hooks.  Snapshot policies
-    /// may still cover file write/create, exec, and network operations. The
-    /// advanced hook family remains an explicit, separately loaded capability
-    /// until it can pass the verifier with both append and snapshot tables.
+    /// mmap/mprotect and advanced IPC propagation hooks. Snapshot policies may
+    /// use the basic open/read/write tracepoints for file sources, propagation,
+    /// and `since write` invalidation. The advanced mmap/IPC hook family remains
+    /// an explicit, separately loaded capability.
     fn snapshot_profile_for_policies(policy_blobs: &[&[u8]]) -> io::Result<Self> {
+        let reserve_all_basic_hooks = policy_blobs.is_empty();
         let mut reserve = HookReserve {
             file_flow: false,
             file_write_paths: false,
-            network: true,
-            block_exec: true,
-            block_file: true,
-            block_connect: true,
+            network: reserve_all_basic_hooks,
+            block_exec: reserve_all_basic_hooks,
+            block_file: reserve_all_basic_hooks,
+            block_connect: reserve_all_basic_hooks,
             advanced_tracepoints: false,
             lsm_rule_hooks: true,
-            // V1 deliberately reserves exact/prefix sink matching only. Path
+            // V1 deliberately reserves exact/prefix path matching only. Path
             // suffix/contains snapshots require a maintenance reload with a
             // verifier-accepted matcher profile and are rejected at stage.
-            policy_features: (ALL_HOOK_FEATURES & !FEAT_FILE_FLOW)
-                | FEAT_OPEN_RULES
-                | FEAT_WRITE_RULES
-                | FEAT_UNLINK_RULES,
+            policy_features: if reserve_all_basic_hooks {
+                (ALL_HOOK_FEATURES & !FEAT_FILE_FLOW)
+                    | FEAT_OPEN_RULES
+                    | FEAT_WRITE_RULES
+                    | FEAT_UNLINK_RULES
+            } else {
+                0
+            },
         };
         for blob in policy_blobs {
             let cfg = config_from_blob(blob, "snapshot policy reservation")?;
             let features = config_features(&cfg);
-            if features & (FEAT_PATH_SUFFIX | FEAT_PATH_CONTAINS | FEAT_FILE_FLOW) != 0 {
+            if features & (FEAT_PATH_SUFFIX | FEAT_PATH_CONTAINS) != 0 {
                 return Err(err(
-                    "V1 immutable snapshots support exact/prefix open/read, write/create/rename, unlink/rmdir/rename-away, exec, and network enforcement; standalone pathname truncate, path suffix/contains, and file-source propagation require a maintenance engine upgrade",
+                    "V1 immutable snapshots support exact/prefix open/read, write/create/rename, unlink/rmdir/rename-away, exec, network enforcement, and basic file propagation; standalone pathname truncate and path suffix/contains require a maintenance engine upgrade",
                 ));
             }
+            reserve.file_flow |= features & FEAT_FILE_FLOW != 0;
+            reserve.file_write_paths |= config_has_file_write(&cfg);
+            // Snapshot file rules of every effect are evaluated by the LSM
+            // path. KILL/NOTIFY must reserve those hooks too; otherwise open
+            // rules fall back to the verifier-heavy tracepoint matcher and
+            // unlink rules have no authoritative pathname anchor.
+            reserve.block_file |=
+                features & (FEAT_OPEN_RULES | FEAT_WRITE_RULES | FEAT_UNLINK_RULES) != 0;
             reserve.policy_features |= features;
         }
         Ok(reserve)
@@ -2120,14 +2156,14 @@ fn materialize_v1_unlink_rule(rule: &mut CRule, context: &str) -> io::Result<()>
     rule.path_anchor_name_hash = name_hash;
     if rule.cond_kind == C_TARGET {
         let (cond_ino, cond_dev, cond_kind, cond_name_hash) = materialize_path_anchor(
-            &rule.cond_pat,
+            &rule.cond_pat[0],
             rule.cond_match,
             &format!("{context} unless-target"),
         )?;
-        rule.cond_anchor_ino = cond_ino;
-        rule.cond_anchor_dev = cond_dev;
-        rule.cond_anchor_kind = cond_kind;
-        rule.cond_anchor_name_hash = cond_name_hash;
+        rule.cond_anchor_ino[0] = cond_ino;
+        rule.cond_anchor_dev[0] = cond_dev;
+        rule.cond_anchor_kind[0] = cond_kind;
+        rule.cond_anchor_name_hash[0] = cond_name_hash;
     }
     Ok(())
 }
@@ -2141,16 +2177,40 @@ fn materialize_v1_write_rule(rule: &mut CRule, context: &str) -> io::Result<()> 
     rule.path_anchor_dev = dev;
     rule.path_anchor_kind = kind;
     rule.path_anchor_name_hash = name_hash;
-    if rule.cond_kind == C_TARGET && cstr(&rule.cond_pat).starts_with('/') {
+    if rule.cond_kind == C_TARGET && cstr(&rule.cond_pat[0]).starts_with('/') {
         let (cond_ino, cond_dev, cond_kind, cond_name_hash) = materialize_path_anchor(
-            &rule.cond_pat,
+            &rule.cond_pat[0],
             rule.cond_match,
             &format!("{context} unless-target"),
         )?;
-        rule.cond_anchor_ino = cond_ino;
-        rule.cond_anchor_dev = cond_dev;
-        rule.cond_anchor_kind = cond_kind;
-        rule.cond_anchor_name_hash = cond_name_hash;
+        rule.cond_anchor_ino[0] = cond_ino;
+        rule.cond_anchor_dev[0] = cond_dev;
+        rule.cond_anchor_kind[0] = cond_kind;
+        rule.cond_anchor_name_hash[0] = cond_name_hash;
+    }
+    if rule.cond_kind == C_TARGET_ONE_OF {
+        if !(2..=5).contains(&rule.cond_count) {
+            return Err(err(format!(
+                "{context}: target-one-of requires 2..5 condition paths"
+            )));
+        }
+        for index in 0..rule.cond_count as usize {
+            let condition = cstr(&rule.cond_pat[index]);
+            if !condition.starts_with('/') {
+                return Err(err(format!(
+                    "{context}: target-one-of condition must be an absolute path"
+                )));
+            }
+            let (cond_ino, cond_dev, cond_kind, cond_name_hash) = materialize_path_anchor(
+                &rule.cond_pat[index],
+                M_EXACT,
+                &format!("{context} target-one-of[{index}]"),
+            )?;
+            rule.cond_anchor_ino[index] = cond_ino;
+            rule.cond_anchor_dev[index] = cond_dev;
+            rule.cond_anchor_kind[index] = cond_kind;
+            rule.cond_anchor_name_hash[index] = cond_name_hash;
+        }
     }
     Ok(())
 }
@@ -4319,10 +4379,24 @@ mod tests {
         // 8-byte header + 320 taint_update entries + 128 taint_rule entries.
         assert_eq!(std::mem::align_of::<CConfig>(), 8);
         assert_eq!(std::mem::size_of::<CUpdate>(), 208);
-        assert_eq!(std::mem::size_of::<CRule>(), 416);
-        assert_eq!(std::mem::size_of::<CConfig>(), 119_816);
+        assert_eq!(std::mem::size_of::<CRule>(), 1008);
+        assert_eq!(std::mem::size_of::<CConfig>(), 195_592);
         assert_eq!(std::mem::align_of::<Event>(), 8);
         assert_eq!(std::mem::size_of::<Event>(), 448);
+    }
+
+    #[test]
+    fn config_accepts_exact_exec_target_set() {
+        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
+        cfg.n_rules = 1;
+        cfg.rules[0].op = OP_EXEC;
+        cfg.rules[0].m = M_ANY;
+        cfg.rules[0].cond_kind = C_TARGET_ONE_OF;
+        cfg.rules[0].cond_match = M_EXACT;
+        cfg.rules[0].cond_count = 2;
+        set_cstr(&mut cfg.rules[0].cond_pat[0], "task-agent");
+        set_cstr(&mut cfg.rules[0].cond_pat[1], "pytest");
+        validate_config(&cfg).expect("exec target set should be admitted");
     }
 
     #[cfg(target_family = "unix")]
@@ -4401,6 +4475,39 @@ mod tests {
 
     #[cfg(target_family = "unix")]
     #[test]
+    fn write_snapshot_materializes_every_target_one_of_identity() {
+        use std::os::unix::fs::MetadataExt;
+
+        let root =
+            std::env::temp_dir().join(format!("actplane-write-target-set-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("create target set root");
+        let first = root.join("first.txt");
+        let second = root.join("second.txt");
+        let mut rule: CRule = unsafe { std::mem::zeroed() };
+        rule.op = OP_WRITE;
+        rule.m = M_PREFIX;
+        rule.cond_kind = C_TARGET_ONE_OF;
+        rule.cond_match = M_EXACT;
+        rule.cond_count = 2;
+        set_cstr(&mut rule.target, &format!("{}/", root.display()));
+        set_cstr(&mut rule.cond_pat[0], first.to_string_lossy().as_ref());
+        set_cstr(&mut rule.cond_pat[1], second.to_string_lossy().as_ref());
+
+        materialize_v1_write_rule(&mut rule, "test write target set")
+            .expect("materialize target set anchors");
+
+        let metadata = std::fs::metadata(&root).expect("stat target set root");
+        for index in 0..2 {
+            assert_eq!(rule.cond_anchor_kind[index], PATH_ANCHOR_EXACT_PARENT);
+            assert_eq!(rule.cond_anchor_ino[index], metadata.ino());
+            assert_ne!(rule.cond_anchor_name_hash[index], 0);
+        }
+        assert_ne!(rule.cond_anchor_name_hash[0], rule.cond_anchor_name_hash[1]);
+        let _ = std::fs::remove_dir(&root);
+    }
+
+    #[cfg(target_family = "unix")]
+    #[test]
     fn unlink_snapshot_materializes_workspace_exception_identity() {
         use std::os::unix::fs::MetadataExt;
 
@@ -4416,17 +4523,17 @@ mod tests {
         rule.cond_kind = C_TARGET;
         rule.cond_match = M_PREFIX;
         set_cstr(&mut rule.target, "/");
-        set_cstr(&mut rule.cond_pat, &workspace_prefix);
+        set_cstr(&mut rule.cond_pat[0], &workspace_prefix);
 
         materialize_v1_unlink_rule(&mut rule, "test unlink boundary")
             .expect("materialize boundary anchors");
 
         let metadata = std::fs::metadata(&workspace).expect("stat workspace anchor");
         assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_ANY);
-        assert_eq!(rule.cond_anchor_kind, PATH_ANCHOR_PREFIX_ROOT);
-        assert_eq!(rule.cond_anchor_ino, metadata.ino());
+        assert_eq!(rule.cond_anchor_kind[0], PATH_ANCHOR_PREFIX_ROOT);
+        assert_eq!(rule.cond_anchor_ino[0], metadata.ino());
         assert_eq!(
-            rule.cond_anchor_dev,
+            rule.cond_anchor_dev[0],
             kernel_device_id(metadata.dev(), "test unlink boundary").unwrap()
         );
         let _ = std::fs::remove_dir(&workspace);
@@ -4682,6 +4789,17 @@ mod tests {
             false,
             true
         ));
+
+        for name in [
+            "enforce_path_mknod",
+            "enforce_path_mkdir",
+            "enforce_path_symlink",
+            "enforce_path_link",
+        ] {
+            assert!(!lsm_needed(name, false, false, false, false, false));
+            assert!(lsm_needed(name, false, true, false, false, false));
+            assert!(LSM_PROGS.iter().any(|(program, _)| *program == name));
+        }
     }
 
     #[test]
@@ -4775,6 +4893,63 @@ mod tests {
         assert_ne!(budget.features & FEAT_BLOCK_FILE, 0);
         validate_supported_features(&cfg, budget.features, "singleton policy")
             .expect("reserved singleton admits the policy it was created for");
+    }
+
+    #[test]
+    fn snapshot_reservation_includes_basic_file_flow() {
+        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
+        cfg.n_updates = 2;
+        cfg.updates[0].op = OP_OPEN;
+        cfg.updates[0].m = M_PREFIX;
+        cfg.updates[0].add = 1;
+        set_cstr(&mut cfg.updates[0].target, "/tmp/source/");
+        cfg.updates[1].op = OP_WRITE;
+        cfg.updates[1].m = M_PREFIX;
+        cfg.updates[1].invals = 1;
+        set_cstr(&mut cfg.updates[1].target, "/tmp/work/");
+        let blob = config_blob(&cfg);
+
+        let reserve = HookReserve::snapshot_profile_for_policies(&[blob.as_slice()])
+            .expect("reserve basic file flow for immutable snapshots");
+        let empty: CConfig = unsafe { std::mem::zeroed() };
+        let budget = HookBudget::from_config(&empty, reserve);
+
+        assert!(reserve.file_flow);
+        assert!(reserve.file_write_paths);
+        assert!(!reserve.block_file);
+        assert_ne!(budget.features & FEAT_FILE_FLOW, 0);
+        assert_eq!(budget.features & FEAT_BLOCK_FILE, 0);
+        validate_supported_features(&cfg, budget.features, "singleton policy")
+            .expect("reserved snapshot profile admits basic file flow");
+    }
+
+    #[test]
+    fn snapshot_kill_file_rule_reserves_lsm_file_hooks() {
+        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
+        cfg.n_rules = 1;
+        cfg.rules[0].op = OP_OPEN;
+        cfg.rules[0].m = M_EXACT;
+        cfg.rules[0].effect = 2; // TEFFECT_KILL
+        set_cstr(&mut cfg.rules[0].target, "/tmp/prod.db");
+        let blob = config_blob(&cfg);
+
+        let reserve = HookReserve::snapshot_profile_for_policies(&[blob.as_slice()])
+            .expect("reserve LSM hooks for snapshot KILL file rule");
+        let empty: CConfig = unsafe { std::mem::zeroed() };
+        let budget = HookBudget::from_config(&empty, reserve);
+
+        assert!(reserve.block_file);
+        assert_ne!(budget.features & FEAT_BLOCK_FILE, 0);
+        assert!(lsm_needed(
+            "enforce_file_open",
+            false,
+            true,
+            false,
+            false,
+            false
+        ));
+        validate_supported_features(&cfg, budget.features, "singleton policy")
+            .expect("reserved snapshot profile admits KILL file rule");
     }
 
     #[test]
@@ -5172,7 +5347,7 @@ mod tests {
             cfg.rules[index].effect = EFFECT_BLOCK;
             cfg.rules[index].rule_id = 401 + index as u32;
             set_cstr(&mut cfg.rules[index].target, "/");
-            set_cstr(&mut cfg.rules[index].cond_pat, workspace_prefix);
+            set_cstr(&mut cfg.rules[index].cond_pat[0], workspace_prefix);
         }
         config_blob(&cfg)
     }
@@ -5683,8 +5858,13 @@ os.execv({hit:?}, [{hit:?}])
     fn exec_argv_notify_matches_token_smoke() {
         let policy = exec_arg_rule_config_blob("apargnotify", "needle", EFFECT_NOTIFY);
         let mut loader = Loader::load(&policy).expect("load eBPF engine");
+        let caller_pid = loader
+            .reload_handle()
+            .expect("PID alias handle")
+            .register_current_pid_alias(std::process::id() as i32)
+            .expect("BPF-visible caller pid");
         loader
-            .seed_label(std::process::id() as i32, 1)
+            .seed_label(caller_pid, 1)
             .expect("seed current test domain");
 
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -5739,8 +5919,13 @@ os.execv({hit:?}, [{hit:?}])
     fn exec_argv_kill_terminates_post_exec_smoke() {
         let policy = exec_arg_rule_config_blob("apargkill", "needle", EFFECT_KILL);
         let mut loader = Loader::load(&policy).expect("load eBPF engine");
+        let caller_pid = loader
+            .reload_handle()
+            .expect("PID alias handle")
+            .register_current_pid_alias(std::process::id() as i32)
+            .expect("BPF-visible caller pid");
         loader
-            .seed_label(std::process::id() as i32, 1)
+            .seed_label(caller_pid, 1)
             .expect("seed current test domain");
 
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -10528,8 +10713,7 @@ finally:
         let mut revision = 0u64;
         let mut digest = BASE_DIGEST;
         let mut patch = |op: u8, target: &str, ipv4: u32, next_digest: u64| {
-            let mut rule =
-                patch_rule(op, target, ipv4, RULE_ID, SOURCE_RULE_ID, 0, next_digest);
+            let mut rule = patch_rule(op, target, ipv4, RULE_ID, SOURCE_RULE_ID, 0, next_digest);
             if target.ends_with('/') {
                 rule.m = M_PREFIX;
             }

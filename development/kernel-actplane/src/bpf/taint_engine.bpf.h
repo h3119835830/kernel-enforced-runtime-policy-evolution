@@ -613,11 +613,11 @@ static __always_inline int te_file_id_matches_anchor(const struct file_id *fid,
 static __always_inline int te_snapshot_path_anchor_match(
 		const struct taint_rule *r, struct te_rule_eval *e, int condition)
 {
-	__u8 kind = condition ? r->cond_anchor_kind : r->path_anchor_kind;
-	__u64 ino = condition ? r->cond_anchor_ino : r->path_anchor_ino;
-	__u64 name_hash = condition ? r->cond_anchor_name_hash :
+	__u8 kind = condition ? r->cond_anchor_kind[0] : r->path_anchor_kind;
+	__u64 ino = condition ? r->cond_anchor_ino[0] : r->path_anchor_ino;
+	__u64 name_hash = condition ? r->cond_anchor_name_hash[0] :
 					  r->path_anchor_name_hash;
-	__u32 dev = condition ? r->cond_anchor_dev : r->path_anchor_dev;
+	__u32 dev = condition ? r->cond_anchor_dev[0] : r->path_anchor_dev;
 
 	if (kind == TE_PATH_ANCHOR_ANY)
 		return 1;
@@ -636,6 +636,20 @@ static __always_inline int te_snapshot_path_anchor_match(
 			return 1;
 	}
 	return 0;
+}
+
+static __always_inline int te_snapshot_cond_anchor_match_at(
+		const struct taint_rule *r, struct te_rule_eval *e, int index)
+{
+	__u8 kind = r->cond_anchor_kind[index];
+	__u64 ino = r->cond_anchor_ino[index];
+	__u64 name_hash = r->cond_anchor_name_hash[index];
+	__u32 dev = r->cond_anchor_dev[index];
+
+	if (!e->has_path_identity || !ino || kind != TE_PATH_ANCHOR_EXACT_PARENT)
+		return 0;
+	return te_file_id_matches_anchor(&e->path_parent, ino, dev) &&
+	       name_hash && te_fnv1a(e->path_name) == name_hash;
 }
 
 struct eval_scratch {
@@ -2546,16 +2560,51 @@ static __always_inline int te_cond_satisfied(const struct taint_rule *r,
 	}
 	if (r->cond_kind == TCOND_AFTER)
 		return te_after_satisfied(r, e->pid);
+	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
+		int m = 0;
+		if (e->op == TOP_EXEC) {
+			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+			if (r->cond_count > 1)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+			if (r->cond_count > 2)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+			if (r->cond_count > 3)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+			if (r->cond_count > 4)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+		} else if (e->use_path_anchor) {
+			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
+			if (r->cond_count > 1)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
+			if (r->cond_count > 2)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
+			if (r->cond_count > 3)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
+			if (r->cond_count > 4)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
+		} else {
+			m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+			if (r->cond_count > 1)
+				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+			if (r->cond_count > 2)
+				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+			if (r->cond_count > 3)
+				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+			if (r->cond_count > 4)
+				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+		}
+		return m;
+	}
 	/* TCOND_TARGET */
 	int m;
 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
 		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
 	else if (e->op == TOP_EXEC)
-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat);
+		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
 	else if (e->op == TOP_UNLINK || e->use_path_anchor)
 		m = te_snapshot_path_anchor_match(r, e, 1);
 	else
-		m = te_path_match(r->cond_match, e->target, r->cond_pat);
+		m = te_path_match(r->cond_match, e->target, r->cond_pat[0]);
 	return r->cond_neg ? !m : m;
 }
 
@@ -2570,15 +2619,50 @@ static __always_inline int te_snapshot_cond_satisfied(const struct taint_rule *r
 	}
 	if (r->cond_kind == TCOND_AFTER)
 		return te_after_satisfied(r, e->pid);
+	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
+		int m = 0;
+		if (e->op == TOP_EXEC) {
+			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+			if (r->cond_count > 1)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+			if (r->cond_count > 2)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+			if (r->cond_count > 3)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+			if (r->cond_count > 4)
+				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+		} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
+			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
+			if (r->cond_count > 1)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
+			if (r->cond_count > 2)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
+			if (r->cond_count > 3)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
+			if (r->cond_count > 4)
+				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
+		} else {
+			m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[0]);
+			if (r->cond_count > 1)
+				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[1]);
+			if (r->cond_count > 2)
+				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[2]);
+			if (r->cond_count > 3)
+				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[3]);
+			if (r->cond_count > 4)
+				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[4]);
+		}
+		return m;
+	}
 	int m;
 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
 		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
 	else if (e->op == TOP_EXEC)
-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat);
+		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
 	else if (e->op == TOP_UNLINK || e->use_path_anchor)
 		m = te_snapshot_path_anchor_match(r, e, 1);
 	else
-		m = te_snapshot_event_path_match(r->cond_match, e, r->cond_pat);
+		m = te_snapshot_event_path_match(r->cond_match, e, r->cond_pat[0]);
 	return r->cond_neg ? !m : m;
 }
 

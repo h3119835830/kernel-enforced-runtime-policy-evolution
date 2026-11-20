@@ -92,6 +92,7 @@ pub async fn watch_policy_for_pid(
     let policy = policy_source(&loaded, cli.domain.as_deref())?;
     let compiled = dsl::compile_str(&policy)?;
     let agent_label = runner_label(&compiled)?;
+    crate::diagnostics::print_block_degradation_warnings(&compiled);
     let submitter_pid = std::process::id() as i32;
     let parent_domain_id = fresh_runtime_domain_id(attach_pid, 0x5741_5443);
     let catalog = Arc::new(RuntimePolicyCatalog::from_compiled(
@@ -826,6 +827,7 @@ impl EngineControl {
             .cloned()
             .unwrap_or_default();
         let mut compiled = dsl::compile_str_with_symbols(dsl_src, &existing_symbols)?;
+        crate::diagnostics::print_block_degradation_warnings(&compiled);
         let marker_uids = agentscope_rule_uids(dsl_src);
         let mut occurrences = HashMap::new();
         let mut source_ordinals: HashMap<String, u16> = HashMap::new();
@@ -1168,6 +1170,7 @@ impl EngineControl {
                         format!("rule patch compile failed: {e}")
                     }
                 })?;
+            crate::diagnostics::print_block_degradation_warnings_for_rules(&compiled.meta);
             if compiled.rule_count() > MAX_RULE_PATCH_CLAUSES {
                 return Err(format!(
                     "REQUIRES_SNAPSHOT_REPLACE: rule patch lowers to {} entries; maximum is {MAX_RULE_PATCH_CLAUSES}",
@@ -1516,6 +1519,7 @@ impl EngineControl {
             .cloned()
             .unwrap_or_default();
         let compiled = dsl::compile_str_with_symbols(dsl_src, &existing_symbols)?;
+        crate::diagnostics::print_block_degradation_warnings(&compiled);
         let rule_id_base = inner.rules.len();
         let rule_count = compiled.meta.len();
         let rule_provenance = rule_provenance_json(&compiled.meta, rule_id_base);
@@ -1815,6 +1819,7 @@ pub fn start_mcp_auto_attach(cli: &PolicyInput) -> Result<AttachGuard> {
     let policy = policy_source(&loaded, cli.domain.as_deref())?;
     let compiled = dsl::compile_str(&policy)?;
     let agent_label = runner_label(&compiled)?;
+    crate::diagnostics::print_block_degradation_warnings(&compiled);
     let submitter_pid = std::process::id() as i32;
     let parent_domain_id = fresh_runtime_domain_id(attach_pid, 0x4d43_5041);
     let catalog = Arc::new(RuntimePolicyCatalog::from_compiled(
@@ -2170,6 +2175,7 @@ pub async fn run_command(cli: &PolicyInput, cmd: &[String], parent_domain: bool)
     let policy = policy_source(&loaded, cli.domain.as_deref())?;
     let compiled = dsl::compile_str(&policy)?;
     let agent_label = runner_label(&compiled)?;
+    crate::diagnostics::print_block_degradation_warnings(&compiled);
     let feedback = scoped_feedback_paths(&feedback_paths(&loaded), "run");
     let target_owner = target_user(cli.run_as_root);
     prepare_feedback_files(&feedback, target_owner)?;
@@ -2363,6 +2369,7 @@ pub async fn run_child_command(
     let policy = policy_source(&loaded, cli.domain.as_deref())?;
     let compiled = dsl::compile_str(&policy)?;
     let agent_label = runner_label(&compiled)?;
+    crate::diagnostics::print_block_degradation_warnings(&compiled);
     let deltas = load_child_policy_deltas(delta_paths, delta_texts)?;
     let mut reservation_labels = compiled.labels.clone();
     let mut delta_reservation_blobs = Vec::with_capacity(deltas.len());

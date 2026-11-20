@@ -55,6 +55,18 @@ limit is finite. ActPlane drops the target command back to your user. In the
 supported operations, BPF-LSM lets rules `block` before they commit; otherwise
 they `notify` (report) or `kill`.
 
+## Extensions in this revision
+
+Compared with the earlier ActPlane baseline at `bb89c77b`, this revision adds
+immutable runtime policy snapshots, atomic single-rule query/edit/delete,
+namespace-correct domain binding, filesystem-identity enforcement for file
+mutations, bounded exact target sets, effective BLOCK diagnostics, and a
+single supported Rust loading path. The legacy userspace C loader has been
+removed; `bpf/process.bpf.c` remains the kernel program used by the Rust engine.
+
+See [`docs/runtime-extensions.md`](docs/runtime-extensions.md) for the complete
+change map, security boundaries, supported interfaces, and acceptance evidence.
+
 ## Why an OS-level harness?
 
 Agent constraints today come in three forms. Each solves a real problem but
@@ -288,7 +300,7 @@ Run the tests:
 
 ```bash
 make test                          # bpf C unit tests + Rust workspace unit tests
-sudo bash script/e2e_examples.sh   # live E1–E12 enforcement
+sudo bash script/e2e_examples.sh   # live E1–E12 through the release Rust CLI
 ```
 
 ## LICENSE

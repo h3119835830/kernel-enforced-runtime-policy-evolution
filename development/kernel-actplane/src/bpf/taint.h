@@ -100,6 +100,7 @@ enum taint_cond {
 	TCOND_LINEAGE = 1, /* allowed if gate bit set in lineage (ancestor) mask */
 	TCOND_AFTER   = 2, /* allowed if gate fired; for `since`, also still fresh */
 	TCOND_TARGET  = 3, /* allowed if object matches cond_pat (neg flips) */
+	TCOND_TARGET_ONE_OF = 4, /* allowed if object matches one exact cond_pat */
 };
 
 /* rule result */
@@ -133,7 +134,9 @@ struct taint_rule {
 	unsigned char effect;     /* enum taint_effect */
 	char target[TAINT_PAT_LEN];
 	char arg[TAINT_ARG_LEN];  /* exec @arg token, "" = ignore */
-	char cond_pat[TAINT_PAT_LEN];
+	char cond_pat[5][TAINT_PAT_LEN];
+	unsigned char cond_count; /* TCOND_TARGET_ONE_OF: populated entries, 2..5 */
+	unsigned char _cond_pad[1];
 	unsigned long long req;    /* all these label bits must be set */
 	unsigned long long forbid; /* none of these may be set */
 	unsigned long long gate;   /* gate bit for LINEAGE/AFTER */
@@ -161,23 +164,23 @@ struct taint_rule {
 	 * exact rules store the parent directory identity and basename; prefix rules
 	 * store the protected/excepted directory identity. */
 	unsigned long long path_anchor_ino;
-	unsigned long long cond_anchor_ino;
+	unsigned long long cond_anchor_ino[5];
 	/* Exact path anchors also bind the final component.  The trusted stager
 	 * hashes a NUL-padded TAINT_PAT_LEN basename with the same FNV-1a helper
 	 * used by BPF; prefix anchors leave these fields zero. */
 	unsigned long long path_anchor_name_hash;
-	unsigned long long cond_anchor_name_hash;
+	unsigned long long cond_anchor_name_hash[5];
 	unsigned int path_anchor_dev;
-	unsigned int cond_anchor_dev;
+	unsigned int cond_anchor_dev[5];
 	unsigned char path_anchor_kind;
-	unsigned char cond_anchor_kind;
+	unsigned char cond_anchor_kind[5];
 	unsigned char _anchor_pad[2];
 };
 
-/* Compiled policy, the ABI between the Rust DSL compiler and the C loader.
- * The compiler writes exactly sizeof(struct taint_config) bytes; the loader
- * freads it and copies the tables into the BPF rodata. Both sides are repr(C)
- * with identical field order/types/sizes. */
+/* Compiled policy, the ABI between the Rust DSL compiler and the eBPF engine.
+ * The compiler writes exactly sizeof(struct taint_config) bytes; the Rust
+ * loader validates that layout and installs its tables into BPF maps. Both
+ * sides use identical field order/types/sizes. */
 struct taint_config {
 	unsigned int n_updates;
 	unsigned int n_rules;
@@ -186,8 +189,8 @@ struct taint_config {
 };
 
 _Static_assert(sizeof(struct taint_update) == 208, "taint_update ABI drift");
-_Static_assert(sizeof(struct taint_rule) == 416, "taint_rule ABI drift");
-_Static_assert(sizeof(struct taint_config) == 119816, "taint_config ABI drift");
+_Static_assert(sizeof(struct taint_rule) == 1008, "taint_rule ABI drift");
+_Static_assert(sizeof(struct taint_config) == 195592, "taint_config ABI drift");
 
 /* ---- pure matching predicates ----
  *

@@ -15,10 +15,8 @@ char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
 const volatile unsigned int enforce_mode = 0;
 const volatile unsigned int policy_features = 0;
-/* Immutable-snapshot V1 evaluates sink rules in pre-op LSM hooks. Open-exit
- * tracepoints remain attached only to cache full paths for later fd access;
- * keeping their post-op matcher disabled avoids duplicating the snapshot rule
- * call tree and exceeding the verifier's 512-byte combined stack limit. */
+/* Immutable-snapshot V1 evaluates file sink rules in pre-op LSM hooks. The
+ * post-op open tracepoint remains responsible for file-label propagation. */
 const volatile unsigned int snapshot_lsm_mode = 0;
 #ifdef ACTPLANE_LEGACY_KERNEL
 const volatile unsigned int legacy_n_rules = 0, legacy_n_updates = 0;
@@ -150,7 +148,7 @@ __attribute__((noinline)) void __bpf_trap(void)
 #define TE_ACCESS_CONNECT (1U << 3)
 #define TE_ACCESS_RECV    (1U << 4)
 #define TE_ACCESS_UNLINK  (1U << 5)
-#define TE_ACCESS_PATH_MUTATION  (1U << 6)
+#define TE_ACCESS_PATH_MUTATION (1U << 6)
 
 #define TE_OBJ_EXEC     1
 #define TE_OBJ_FILE     2
@@ -1368,6 +1366,18 @@ static __always_inline __u32 te_supported_effects(__u32 backend_mode)
 	return (1U << TEFFECT_NOTIFY) | (1U << TEFFECT_KILL);
 }
 
+/* Snapshot file rules share one LSM matcher regardless of their declared
+ * effect. BLOCK returns -EPERM, KILL sends SIGKILL and denies the operation,
+ * and NOTIFY reports while allowing it. The open tracepoint skips rule
+ * matching in snapshot mode, so this does not duplicate file events. */
+static __always_inline __u32 te_supported_file_effects(__u32 backend_mode)
+{
+	if (backend_mode == TE_MODE_BLOCK)
+		return (1U << TEFFECT_BLOCK) | (1U << TEFFECT_NOTIFY) |
+		       (1U << TEFFECT_KILL);
+	return (1U << TEFFECT_NOTIFY) | (1U << TEFFECT_KILL);
+}
+
 static __always_inline int exec_pipe_init(pid_t pid, __u32 mode)
 {
 	struct exec_pipe_state *s = exec_pipe_buf();
@@ -1800,7 +1810,7 @@ static __always_inline int te_handle_event(struct te_event *ev, struct file_id *
 		eval->current_labels = current_labels;
 		eval->current_domain_id = current_domain_id;
 		eval->effect = TEFFECT_BLOCK;
-		eval->effect_mask = te_supported_effects(ev->mode);
+		eval->effect_mask = te_supported_file_effects(ev->mode);
 		te_copy_target(eval->target, ev->target);
 		if (fid) {
 			eval->fid = *fid;
@@ -2012,7 +2022,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 	eval->current_labels = current_labels;
 	eval->current_domain_id = current_domain_id;
 	eval->effect = TEFFECT_BLOCK;
-	eval->effect_mask = te_supported_effects(mode);
+	eval->effect_mask = te_supported_file_effects(mode);
 	eval->event_effect = TEFFECT_NOTIFY;
 	eval->event_rule = -1;
 	te_copy_target(eval->target, target);
@@ -3140,6 +3150,7 @@ static __noinline int handle_open_exit(long ret)
 	pid_t pid = tid >> 32;
 	struct open_pend *p = bpf_map_lookup_elem(&ts_openpend, &tid);
 	struct file_scratch *scratch = file_scratch_buf();
+	struct file *opened_file = 0;
 
 	if (!p || !scratch)
 		return 0;
@@ -3161,11 +3172,17 @@ static __noinline int handle_open_exit(long ret)
 		scratch->access = te_access_from_open_flags(scratch->flags);
 		scratch->path_fid = scratch->fid;
 		if (scratch->remember_fd) {
+			opened_file = te_current_file_from_fd((int)ret);
+			/* The direct te_handle_file() path already excludes devices,
+			 * pipes, and sockets. Apply the same object boundary here before
+			 * materializing sources or propagating labels from an opened fd;
+			 * otherwise /dev/tty can become a session-wide taint reservoir. */
+			if (!opened_file ||
+			    !te_is_regular_or_dir(opened_file, 0, TE_REF_FILE))
+				return 0;
 			/* Promote labels captured by path-only tracepoints, such as
 			 * rename, onto the inode id used after a successful open. */
-			if (te_resolve_file_id_from_file(
-						 te_current_file_from_fd((int)ret),
-							 &scratch->fid) == 0 &&
+			if (te_resolve_file_id_from_file(opened_file, &scratch->fid) == 0 &&
 			    (policy_features & TE_POLICY_FILE_FLOW) &&
 			    !te_file_id_equal(&scratch->path_fid, &scratch->fid))
 				te_copy_file_state(pid, &scratch->path_fid,
@@ -3176,8 +3193,19 @@ static __noinline int handle_open_exit(long ret)
 		if (scratch->remember_fd)
 			te_store_fd_with_current_file(pid, (int)ret, scratch->path,
 						      &scratch->fid);
-		if (snapshot_lsm_mode)
+		if (snapshot_lsm_mode) {
+			/* The LSM hook already handled all snapshot file-rule effects.
+			 * Keep the verifier-small tracepoint path for propagation and
+			 * since-write invalidation only. */
+			if (policy_features & TE_POLICY_FILE_FLOW) {
+				if (scratch->access & TE_ACCESS_READ)
+					te_read(pid, &scratch->fid, scratch->path);
+				if (scratch->access & TE_ACCESS_WRITE)
+					te_write_flow(pid, &scratch->fid,
+						      scratch->path);
+			}
 			return 0;
+		}
 		/* Keep pure object-label propagation out of the full rule matcher so
 		 * trace_openat_exit stays verifier-small for common file-flow policies. */
 		if (!((scratch->access & TE_ACCESS_READ) &&

@@ -87,13 +87,18 @@ The `ebpf-ifc-engine` crate remains the low-level kernel ABI boundary used by
 the runtime. Normal callers should use the CLI and runtime crate instead of
 loading eBPF programs directly.
 
+The old standalone libbpf loader has been removed. Loading, PID-domain binding,
+policy-derived hook selection, diagnostics, and event reporting all go through
+the Rust engine and `actplane` CLI, so there is only one supported execution
+path.
+
 ## Building the eBPF programs
 
 The prebuilt CO-RE object ships in `prebuilt/process.bpf.o`. To rebuild:
 
 ```bash
 # Requires: clang, llvm, libelf-dev, zlib1g-dev
-cd bpf && make
+cd bpf && make bpf-objects
 ```
 
 Or via cargo:
@@ -113,7 +118,7 @@ contains:
 - `n_rules` plus up to 128 `taint_rule` entries. Boolean `or` clauses are
   lowered into multiple kernel rules.
 
-The loader copies those entries into writable BPF array maps so admitted
+The Rust engine copies those entries into writable BPF array maps so admitted
 runtime policy deltas can extend the active policy without rebuilding the eBPF
 object.
 

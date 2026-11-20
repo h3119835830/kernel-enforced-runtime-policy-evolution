@@ -180,6 +180,16 @@ impl P {
                     pattern: self.string()?,
                 })
             }
+            "target-one-of" => {
+                let mut patterns = Vec::new();
+                while matches!(self.peek(), Some(Tok::Str(_))) {
+                    patterns.push(self.string()?);
+                }
+                if !(2..=5).contains(&patterns.len()) {
+                    return Err("`target-one-of` requires 2 to 5 quoted exact paths".into());
+                }
+                Ok(Cond::TargetOneOf { patterns })
+            }
             "lineage-includes" => {
                 self.eat("exec")?;
                 Ok(Cond::LineageIncludes {

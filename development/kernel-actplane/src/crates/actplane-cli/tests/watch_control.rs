@@ -304,8 +304,15 @@ policy: |
     );
     let resolved_json: serde_json::Value =
         serde_json::from_str(&resolved).expect("resolved pid JSON");
-    assert_eq!(resolved_json["namespace_pid"].as_i64(), Some(agent.pid() as i64));
-    assert!(resolved_json["kernel_pid"].as_i64().is_some_and(|pid| pid > 0));
+    assert_eq!(
+        resolved_json["namespace_pid"].as_i64(),
+        Some(agent.pid() as i64)
+    );
+    assert!(
+        resolved_json["kernel_pid"]
+            .as_i64()
+            .is_some_and(|pid| pid > 0)
+    );
     assert_eq!(
         agent.probe_write(),
         "blocked",

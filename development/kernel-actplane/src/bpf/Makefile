@@ -31,7 +31,7 @@ CFLAGS += $(ASAN_FLAGS)
 ALL_LDFLAGS += $(ASAN_FLAGS)
 endif
 
-APPS = process test_taint
+APPS = test_taint
 
 # All test programs (no BPF skeleton needed)
 TEST_APPS = test_taint
@@ -79,7 +79,10 @@ $(call allow-override,CC,$(CROSS_COMPILE)cc)
 $(call allow-override,LD,$(CROSS_COMPILE)ld)
 
 .PHONY: all
-all: $(APPS)
+all: bpf-objects $(APPS)
+
+.PHONY: bpf-objects
+bpf-objects: $(OUTPUT)/process.bpf.o $(OUTPUT)/process-legacy.bpf.o
 
 .PHONY: debug
 debug:
@@ -89,14 +92,15 @@ debug:
 clean:
 	$(call msg,CLEAN)
 	$(Q)rm -rf $(OUTPUT) $(APPS)
+	$(Q)rm -f process process_new
 
 .PHONY: help
 help:
 	@echo "Available targets:"
-	@echo "  all          - Build all applications"
-	@echo "  process      - Build process tracer only"
+	@echo "  all          - Build eBPF objects and C tests"
+	@echo "  bpf-objects  - Build normal and legacy eBPF objects"
 	@echo "  test         - Build and run tests"
-	@echo "  debug        - Build all applications with AddressSanitizer"
+	@echo "  debug        - Build userspace C tests with AddressSanitizer"
 	@echo "  clean        - Clean build artifacts"
 
 .PHONY: test

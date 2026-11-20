@@ -49,6 +49,12 @@ pub enum Cond {
         negate: bool,
         pattern: String,
     },
+    /// A bounded set of exact file targets. This is intentionally distinct
+    /// from repeated `unless target` clauses: the entries are ORed inside one
+    /// kernel rule, so every listed path is an exception to the block.
+    TargetOneOf {
+        patterns: Vec<String>,
+    },
     LineageIncludes {
         exec: String,
     },

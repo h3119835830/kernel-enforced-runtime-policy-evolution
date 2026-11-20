@@ -1,5 +1,6 @@
 # ActPlane end-to-end example cases (E1–E12 from docs/taint-dsl.md).
-# Data for script/e2e_examples.sh — the shell script is only the driver.
+# Data for script/e2e_examples.sh — the shell script runs these through the
+# supported release Rust CLI and scores its per-run events.jsonl.
 #
 # Each case:
 #   name     : human label
@@ -7,7 +8,7 @@
 #   setup    : (optional) shell run before the trigger, for per-case fixtures
 #   trigger  : shell run AFTER the enforcer attaches; performs the
 #              denied (and, where relevant, the allowed/declassified) action
-#   expect   : how to judge the enforcer's NDJSON output. Two modes:
+#   expect   : how to judge the Rust runtime's events.jsonl. Two modes:
 #                want  + notwant      -> `want` regex must appear, `notwant` must not
 #                count + re           -> exactly `count` lines match `re`
 #
@@ -24,7 +25,7 @@
 cases:
   - name: "E1  secret no-exfil (+E8 declassify)"
     policy: |-
-      source SECRET = file "**/sec.env"
+      source SECRET = file "${D}/sec.env"
       rule no-exfil:
         kill connect endpoint "*" if SECRET
         because "secret data must not leave the host; redact first"
@@ -53,7 +54,7 @@ cases:
   - name: "E3  mandatory mediation (lineage)"
     policy: |-
       rule mediate-proddb:
-        kill open file "**/prod.db" unless lineage-includes exec "**/migrate"
+        kill open file "${D}/data/prod.db" unless lineage-includes exec "**/migrate"
         because "prod.db is reachable only through the migration tool"
     trigger: |-
       (exec -a codex ${D}/codex -c 'cat ${D}/data/prod.db'); (exec -a migrate ${D}/migrate -c 'cat ${D}/data/prod.db')
@@ -100,7 +101,7 @@ cases:
 
   - name: "E7  transitive secret derivation"
     policy: |-
-      source SECRET = file "**/sec.env"
+      source SECRET = file "${D}/sec.env"
       rule no-exfil:
         kill connect endpoint "*" if SECRET
         because "secret data must not leave the host; redact first"

@@ -314,6 +314,11 @@ static __always_inline int cap_update_supported(const struct taint_update *u)
 
 static __always_inline int cap_rule_supported(const struct taint_rule *r)
 {
+	if (r->cond_kind == TCOND_TARGET_ONE_OF &&
+	    ((r->op != TOP_OPEN && r->op != TOP_WRITE && r->op != TOP_EXEC) ||
+	     r->cond_match != TAINT_MATCH_EXACT ||
+	     r->cond_count < 2 || r->cond_count > 5))
+		return 0;
 	if (r->effect == TEFFECT_BLOCK) {
 		if (r->op == TOP_EXEC && r->arg[0] == '\0' &&
 		    !(policy_features & TE_POLICY_BLOCK_EXEC))

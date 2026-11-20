@@ -89,6 +89,7 @@ rule NAME:
 - `Φ` is a boolean over labels of the **subject**: `L`, `not L`, `Φ and Φ`, `Φ or Φ`, `true`.
 - `COND` (optional) relaxes the rule:
   - `target PAT` — only when the object also matches PAT (positive scope), or `target not PAT` (allow-listed region).
+  - `target-one-of PAT PAT [PAT [PAT [PAT]]]` — allow one of two to five exact targets. File `open`/`write` entries must be unique canonical absolute paths. `exec` entries must lower to unique exact executable identities, which are basename identities under the exec matching contract. The entries are ORed inside one rule; globs are rejected.
   - `lineage-includes exec G` — **mandatory mediation**: allowed iff an ancestor (incl. self) exec'd `G`.
   - `after exec G [exits N] [since EV…]` — **temporal**: allowed iff `exec G` happened earlier in this process's lineage. With `exits N`, the gate opens only after the matching process exits normally with status `N`. Plain `after` is *latching* (satisfied once `G` ever ran). The optional `since EV…` tail makes the gate go **stale** when a later invalidating event `EV` occurs (§1.9).
 
@@ -245,6 +246,7 @@ op_pattern  := "exec" PATTERN [ARG]
 expr        := term (("and"|"or") term)*
 term        := ["not"] IDENT | "true"
 cond        := "target" ["not"] PATTERN
+             | "target-one-of" PATTERN PATTERN [PATTERN [PATTERN [PATTERN]]]
              | "lineage-includes" "exec" PATTERN
              | "after" gate_event [ "exits" EXIT_CODE ] [ "since" since_event ("or" since_event)* ]
 gate_event  := ("exec"|"read"|"write"|"open"|"unlink") PATTERN
@@ -447,6 +449,6 @@ Two-tier (per §10.4): a userspace Rust **compiler** lowers the DSL to a flat ke
 - **`bpf/capability.bpf.h`** — runtime policy admission through `BPF_MAP_TYPE_USER_RINGBUF`: append requests remain monotonic, while separately authorized `AUTH_PATCH_RULE` requests use snapshot/revision/digest compare-and-swap and atomically replace one complete logical-rule Bundle.
 - **`crates/actplane-runtime/src/runtime.rs` + `crates/actplane-runtime/src/mcp.rs`** — userspace runtime control plane: domain bind/reload/append APIs, single-rule query/edit/delete, child launch/restart supervision, policy audit provenance, and the optional `runtime.approval.append_delta` metadata gate currently reused by rule-patch requests.
 - **`bpf/channel.bpf.h`** — process-local channels as pseudo file paths (`stdio:stdin`, `stdio:stdout`, `stdio:stderr`), so stdin/stdout/stderr flows reuse normal file source/rule semantics.
-- **`bpf/process.bpf.c`** — fork/exec/exit/open/mutate/connect/recv hooks; one emitter (`emit_violation`). **`bpf/process.c`** — installs config, reports rule matches.
+- **`bpf/process.bpf.c`** — fork/exec/exit/open/mutate/connect/recv hooks; one emitter (`emit_violation`). **`bpf/src/lib.rs`** — the supported Rust loader, hook-budget selector, domain binder, and event reader.
 
 Engineering notes (verifier): patterns are copied rodata→local before matching (direct `volatile` reads mis-evaluate); heavy helpers are `__noinline` (stack budget); buffers are ≥ `TAINT_PAT_LEN`; argv/index access uses explicit bound guards (index masking makes clang emit a pointer-OR the verifier rejects); connect matches numeric IPv4 (no in-kernel string formatting).
