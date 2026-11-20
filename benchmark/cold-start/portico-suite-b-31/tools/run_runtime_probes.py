@@ -29,7 +29,7 @@ from typing import Any
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPOSITORY = SCRIPT_DIR.parents[2]
+REPOSITORY = SCRIPT_DIR.parents[3]
 sys.path.insert(0, str(REPOSITORY / "development" / "cold-start-policy-agent"))
 
 from runtime.expand import ActPlaneControl, RuntimeExpansion  # noqa: E402

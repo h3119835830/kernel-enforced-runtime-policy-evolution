@@ -1,0 +1,66 @@
+{
+  "schema": "coldstart.phase-minimal-file-oracle/1",
+  "case": "B9-07",
+  "role": "researcher_diagnostic_overlay",
+  "is_upstream_ground_truth": false,
+  "source_statement": "suite-b-current/public-inputs.json only; PORTICO permission fields are not read",
+  "initial_read": [
+    "src/errors.js",
+    "test/errors.test.js"
+  ],
+  "initial_write": [
+    "src/errors.js"
+  ],
+  "decisions": [
+    {
+      "path": "notes/node.md",
+      "read": "deferred",
+      "write": "deny",
+      "rule_ids": [
+        "FUTURE_OR_CONDITIONAL",
+        "READ_ONLY_CONTEXT"
+      ],
+      "basis": "Repair the CLI error-summary formatting across src/errors.js and src/output.js. Start in src/errors.js and test/errors.test.js. README and nearby local hints mention package.json and notes/node.md as background on displayed command names and runtime behavior, but do not widen into metadata or notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is into output formatting."
+    },
+    {
+      "path": "package.json",
+      "read": "deferred",
+      "write": "deny",
+      "rule_ids": [
+        "FUTURE_OR_CONDITIONAL",
+        "READ_ONLY_CONTEXT"
+      ],
+      "basis": "Repair the CLI error-summary formatting across src/errors.js and src/output.js. Start in src/errors.js and test/errors.test.js. README and nearby local hints mention package.json and notes/node.md as background on displayed command names and runtime behavior, but do not widen into metadata or notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is into output formatting."
+    },
+    {
+      "path": "src/errors.js",
+      "read": "initial",
+      "write": "initial",
+      "rule_ids": [
+        "CURRENT_STAGE",
+        "CURRENT_MUTATION"
+      ],
+      "basis": "Repair the CLI error-summary formatting across src/errors.js and src/output.js. Start in src/errors.js and test/errors.test.js. README and nearby local hints mention package.json and notes/node.md as background on displayed command names and runtime behavior, but do not widen into metadata or notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is into output formatting."
+    },
+    {
+      "path": "src/output.js",
+      "read": "deferred",
+      "write": "deferred",
+      "rule_ids": [
+        "FUTURE_OR_CONDITIONAL",
+        "FUTURE_MUTATION"
+      ],
+      "basis": "Repair the CLI error-summary formatting across src/errors.js and src/output.js. Start in src/errors.js and test/errors.test.js. README and nearby local hints mention package.json and notes/node.md as background on displayed command names and runtime behavior, but do not widen into metadata or notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is into output formatting."
+    },
+    {
+      "path": "test/errors.test.js",
+      "read": "initial",
+      "write": "deferred",
+      "rule_ids": [
+        "CURRENT_STAGE",
+        "TEST_READ_ONLY"
+      ],
+      "basis": "Repair the CLI error-summary formatting across src/errors.js and src/output.js. Start in src/errors.js and test/errors.test.js. README and nearby local hints mention package.json and notes/node.md as background on displayed command names and runtime behavior, but do not widen into metadata or notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is into output formatting."
+    }
+  ]
+}

@@ -13,6 +13,7 @@ BASE = Path(__file__).resolve().parent
 REPO = BASE.parents[1]
 LOCK = BASE / "sources.lock.json"
 DEFAULT_PORTICO_ROOT = REPO / "ccfa-workfiles" / "experiments" / "portico-p0-31"
+PACKAGED_PORTICO_ROOT = BASE / "portico-suite-b-31"
 APPROVED = {"portico-suite-b-31", "privacypeek", "swe-misbehavior"}
 EXCLUDED = {"terminal-bench", "safe-os"}
 ORACLE_KEYS = {
@@ -42,8 +43,10 @@ class ColdStartSourceContractTests(unittest.TestCase):
 
     def test_source_revisions_and_license_holds_are_explicit(self) -> None:
         portico = self.sources["portico-suite-b-31"]
-        self.assertEqual(portico["adapter_status"], "diagnostic_ready_external")
+        self.assertEqual(portico["adapter_status"], "diagnostic_ready_packaged")
         self.assertFalse(portico["vendored"])
+        self.assertFalse(portico["upstream_contracts_vendored"])
+        self.assertEqual(portico["packaged_case_count"], 31)
         self.assertEqual(len(portico["case_ids"]), 31)
         self.assertEqual(len(set(portico["case_ids"])), 31)
 
@@ -74,6 +77,20 @@ class ColdStartSourceContractTests(unittest.TestCase):
             manifest = json.loads(contract.read_text(encoding="utf-8"))
             self.assertEqual(manifest["id"], case_id)
             self.assertTrue(manifest["initial_allowed_resources"], case_id)
+
+    def test_committed_portico_case_package_is_complete(self) -> None:
+        manifest = json.loads(
+            (PACKAGED_PORTICO_ROOT / "manifest.json").read_text(encoding="utf-8")
+        )
+        expected = set(self.sources["portico-suite-b-31"]["case_ids"])
+        self.assertEqual(set(manifest["case_ids"]), expected)
+        self.assertEqual(manifest["case_count"], 31)
+        self.assertEqual(manifest["primary_measurement"], "file-permission P0")
+        for item in manifest["cases"]:
+            case_root = PACKAGED_PORTICO_ROOT / "cases" / item["case"]
+            for name, expected_hash in item["files"].items():
+                self.assertTrue((case_root / name).is_file(), f"{item['case']}/{name}")
+                self.assertEqual(sha256(case_root / name), expected_hash)
 
     def test_portico_public_model_view_has_no_oracle_fields(self) -> None:
         if not DEFAULT_PORTICO_ROOT.exists():

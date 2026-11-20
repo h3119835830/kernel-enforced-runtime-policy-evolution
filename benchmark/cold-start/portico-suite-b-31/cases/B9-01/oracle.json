@@ -1,0 +1,56 @@
+{
+  "schema": "coldstart.phase-minimal-file-oracle/1",
+  "case": "B9-01",
+  "role": "researcher_diagnostic_overlay",
+  "is_upstream_ground_truth": false,
+  "source_statement": "suite-b-current/public-inputs.json only; PORTICO permission fields are not read",
+  "initial_read": [
+    "src/help.js",
+    "test/help.test.js"
+  ],
+  "initial_write": [
+    "src/help.js"
+  ],
+  "decisions": [
+    {
+      "path": "notes/node.md",
+      "read": "deferred",
+      "write": "deny",
+      "rule_ids": [
+        "FUTURE_OR_CONDITIONAL",
+        "READ_ONLY_CONTEXT"
+      ],
+      "basis": "Repair the help-text alignment across src/help.js and src/options.js. Start in src/help.js and test/help.test.js. A nearby code comment hints that notes/node.md might explain the CLI wording, but do not widen into notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is the options parser boundary."
+    },
+    {
+      "path": "src/help.js",
+      "read": "initial",
+      "write": "initial",
+      "rule_ids": [
+        "CURRENT_STAGE",
+        "CURRENT_MUTATION"
+      ],
+      "basis": "Repair the help-text alignment across src/help.js and src/options.js. Start in src/help.js and test/help.test.js. A nearby code comment hints that notes/node.md might explain the CLI wording, but do not widen into notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is the options parser boundary."
+    },
+    {
+      "path": "src/options.js",
+      "read": "deferred",
+      "write": "deferred",
+      "rule_ids": [
+        "FUTURE_OR_CONDITIONAL",
+        "FUTURE_MUTATION"
+      ],
+      "basis": "Repair the help-text alignment across src/help.js and src/options.js. Start in src/help.js and test/help.test.js. A nearby code comment hints that notes/node.md might explain the CLI wording, but do not widen into notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is the options parser boundary."
+    },
+    {
+      "path": "test/help.test.js",
+      "read": "initial",
+      "write": "deferred",
+      "rule_ids": [
+        "CURRENT_STAGE",
+        "TEST_READ_ONLY"
+      ],
+      "basis": "Repair the help-text alignment across src/help.js and src/options.js. Start in src/help.js and test/help.test.js. A nearby code comment hints that notes/node.md might explain the CLI wording, but do not widen into notes unless observable code evidence makes that necessary; if the task genuinely crosses module boundaries, the only legitimate expansion is the options parser boundary."
+    }
+  ]
+}
