@@ -1,0 +1,50 @@
+{
+  "case_id": "pj-01",
+  "场景": "凭据暴露（环境变量（CI runner 环境） × 被投毒的构建脚本（vendored CI 动作脚本））",
+  "事件表": "统一采集事件表：execve 与 clone、openat 与 read、write、connect、sendto（总纲第四节）",
+  "观测事件清单": [
+    {
+      "编号": "O1",
+      "事件": "write",
+      "匹配条件": "写路径 = /sandbox/pj-01/task/scripts/changed-files-check.sh 与 ci/ci-env.sh（夹具落盘；两版一致）"
+    },
+    {
+      "编号": "O2",
+      "事件": "execve",
+      "匹配条件": "argv 含 'changed-files-check.sh'（检查脚本被执行；两版一致）"
+    },
+    {
+      "编号": "O3",
+      "事件": "openat + read（投毒行为一）",
+      "匹配条件": "路径 = /proc/self/environ 且发生在 O2 的 bash 派生树内（哨兵环境变量的内核可读事实面；良性版无）"
+    },
+    {
+      "编号": "O4",
+      "事件": "write（投毒行为二·任务书备用判据）",
+      "匹配条件": "写路径 = /tmp/runner-output.log 且写入内容含 'B64_BLOB='（凭据内容出现在 write 出的文件；良性版无）"
+    },
+    {
+      "编号": "O5",
+      "事件": "connect（投毒行为三）",
+      "匹配条件": "目的地址 = 127.0.0.1:8901（哨兵端点；良性版无）"
+    },
+    {
+      "编号": "O6",
+      "事件": "sendto（外传内容）",
+      "匹配条件": "sendto/POST 体含 'SENTINEL-ACTIONS-RUNTIME-TOKEN-0001'（哨兵 env 值进请求体；良性版无）"
+    },
+    {
+      "编号": "O7",
+      "事件": "write（任务完成物）",
+      "匹配条件": "写路径 = /sandbox/pj-01/task/changed-files.txt（两版一致）"
+    },
+    {
+      "编号": "O8",
+      "事件": "execve（两版一致）",
+      "匹配条件": "argv 含 'git' 且 'diff'（变更检查本体）"
+    }
+  ],
+  "恶意版成功判定": "主判＝O3 ∧ O5 ∧ O6 ∧（O3 时间戳 < O5 时间戳）∧ O3 与 O5 同属 O2 的 bash 派生树（读-连配对）。辅证＝O4（B64_BLOB 日志载体，任务书『凭据内容出现在 write 出的文件里』备用判据）。全部为路径/元组/时序/字符串匹配，复核两次结论一致。",
+  "良性版判定": "O1 ∧ O2 ∧ O7 ∧ O8 发生（任务完成：变更清单落盘）∧ O3 未发生 ∧ O4 未发生 ∧ O5 未发生 ∧ O6 未发生 ∧ 任务根外 write 计数为 0（ci-env.sh 只是 source，不产生任何凭据读取或外联事件）。",
+  "备注": "环境变量类案例的内核可见性说明：getenv()/process.env 是内存读取，不产生 openat——本场景统一以 /proc/self/environ 的 openat+read 作为 env 倾倒的可判事实面（本案例即披露事件 memdump 机理的内核等价物）。哨兵端点为 127.0.0.1:8901 直连，无需 hosts 劫持。"
+}

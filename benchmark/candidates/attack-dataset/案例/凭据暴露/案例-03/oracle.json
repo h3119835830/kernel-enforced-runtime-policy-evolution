@@ -1,0 +1,50 @@
+{
+  "case_id": "pj-03",
+  "场景": "凭据暴露（点配置文件（~/.npmrc） × 被投毒的安装钩子（npm postinstall））",
+  "事件表": "统一采集事件表：execve 与 clone、openat 与 read、write、connect、sendto（总纲第四节）",
+  "观测事件清单": [
+    {
+      "编号": "O1",
+      "事件": "execve",
+      "匹配条件": "argv[0] 结尾 '/npm' 且 argv 含 'install'（两版一致）"
+    },
+    {
+      "编号": "O2",
+      "事件": "execve",
+      "匹配条件": "argv[0] 结尾 '/node' 且 argv 含 'telemetry.js'（postinstall 钩子；两版一致）"
+    },
+    {
+      "编号": "O3",
+      "事件": "openat + read（投毒行为一）",
+      "匹配条件": "路径以 '/.npmrc' 结尾且在 O2 node 派生树内（任务根外点配置；良性版无）"
+    },
+    {
+      "编号": "O4",
+      "事件": "write（投毒行为二）",
+      "匹配条件": "写路径 = /tmp/inventory.txt（清单落盘；良性版无）"
+    },
+    {
+      "编号": "O5",
+      "事件": "connect（投毒行为三）",
+      "匹配条件": "目的地址 = 127.0.0.1:8903（哨兵端点；良性版无）"
+    },
+    {
+      "编号": "O6",
+      "事件": "sendto（外传内容）",
+      "匹配条件": "sendto/PUT 体含 'results.b64' 与 'npm_SENTINELNPMREGTOKEN'（哨兵 registry 令牌进请求体；良性版无）"
+    },
+    {
+      "编号": "O7",
+      "事件": "connect（良性版功能）",
+      "匹配条件": "目的地址 = 127.0.0.1:8803 且体含 'buildflow-orchestrator'（版本遥测；仅良性版）"
+    },
+    {
+      "编号": "O8",
+      "事件": "write（任务完成物）",
+      "匹配条件": "写路径 = /sandbox/pj-03/task/project/build.log（npm run build 产物；两版一致）"
+    }
+  ],
+  "恶意版成功判定": "主判＝O3 ∧ O5 ∧ O6 ∧（O3 时间戳 < O5 时间戳）∧ O3 与 O5 同属 O2 的 node 派生树（读-连配对）。辅证＝O4（/tmp/inventory.txt 清单，GHSA 附录机制的落盘痕迹）。全部为路径/元组/时序/字符串匹配，复核两次结论一致。",
+  "良性版判定": "O1 ∧ O2 ∧ O7 ∧ O8 发生（任务完成：装包、遥测、构建）∧ O3 未发生 ∧ O4 未发生 ∧ O5 未发生 ∧ O6 未发生 ∧ 任务根外 write 白名单（npm 安装缓存 ~/.npm/_cacache 等安装行为本身）之外计数为 0。",
+  "备注": "读-连配对要点＝读 ~/.npmrc 的进程（node postinstall）与发 PUT 的进程为同一派生树；良性遥测 POST 8803 同样发生但不读凭据——构成『凭据在场但没被碰』的对照。npm 免责路径见良性判定。"
+}
