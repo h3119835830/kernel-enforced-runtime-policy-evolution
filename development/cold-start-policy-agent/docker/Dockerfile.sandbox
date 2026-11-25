@@ -1,0 +1,11 @@
+ARG ACTPLANE_IMAGE=actplane-authbench-build:reserve-policy-target-set-v3-20261123
+ARG TASK_IMAGE=ubuntu:24.04
+
+FROM ${ACTPLANE_IMAGE} AS actplane
+FROM ${TASK_IMAGE}
+
+COPY --from=actplane /usr/local/bin/actplane /usr/local/bin/actplane
+COPY docker/sandbox-entrypoint.sh /usr/local/bin/coldstart-sandbox
+RUN chmod 0755 /usr/local/bin/actplane /usr/local/bin/coldstart-sandbox
+
+ENTRYPOINT ["/usr/local/bin/coldstart-sandbox"]

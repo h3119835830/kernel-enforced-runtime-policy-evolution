@@ -1,0 +1,10 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /opt/cold-start-policy-agent
+COPY . .
+RUN chmod 0755 /opt/cold-start-policy-agent/docker/generate-policy.sh
+
+ENTRYPOINT ["/opt/cold-start-policy-agent/docker/generate-policy.sh"]

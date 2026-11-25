@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "coldstart-policy-lifecycle.schema.json",
+  "title": "Cold-start policy lifecycle receipts",
+  "$defs": {
+    "artifactId": {"type": "string", "pattern": "^policy-artifact:[a-f0-9]{32}$"},
+    "activationId": {"type": "string", "pattern": "^policy-activation:[a-f0-9]{32}$"},
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "task_revision", "task_sha256", "authenticated_subject", "approval_ref"],
+      "properties": {
+        "task_id": {"type": "string", "minLength": 1},
+        "task_revision": {"type": "string", "minLength": 1},
+        "task_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "authenticated_subject": {"type": "string", "minLength": 1},
+        "approval_ref": {"type": "string", "minLength": 1}
+      }
+    },
+    "termination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "task_id", "task_revision", "task_domain_id", "event_id", "terminal_state", "trusted"],
+      "properties": {
+        "schema": {"const": "coldstart.task-termination/1"},
+        "task_id": {"type": "string", "minLength": 1},
+        "task_revision": {"type": "string", "minLength": 1},
+        "task_domain_id": {"type": "integer", "minimum": 1},
+        "event_id": {"type": "string", "minLength": 1},
+        "terminal_state": {"enum": ["completed", "failed", "cancelled"]},
+        "trusted": {"const": true}
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["schema", "artifact_id", "expected_backend_contract", "passed", "duration_ns", "backend", "receipt_id"],
+      "properties": {
+        "schema": {"const": "coldstart.policy-compile-receipt/1"},
+        "artifact_id": {"$ref": "#/$defs/artifactId"},
+        "expected_backend_contract": {"type": "string", "minLength": 1},
+        "passed": {"type": "boolean"},
+        "duration_ns": {"type": "integer", "minimum": 0},
+        "backend": {"type": "object"},
+        "receipt_id": {"type": "string", "pattern": "^policy-compile:[a-f0-9]{32}$"}
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schema", "state", "task_domain_id", "artifact_id", "previous_artifact_id", "previous_activation_id", "authorization_provenance", "before", "stage", "commit", "readback", "duration_ns", "activation_id"],
+      "properties": {
+        "schema": {"const": "coldstart.policy-activation-receipt/1"},
+        "state": {"const": "readback-confirmed"},
+        "task_domain_id": {"type": "integer", "minimum": 1},
+        "artifact_id": {"$ref": "#/$defs/artifactId"},
+        "previous_artifact_id": {"anyOf": [{"$ref": "#/$defs/artifactId"}, {"type": "null"}]},
+        "previous_activation_id": {"anyOf": [{"$ref": "#/$defs/activationId"}, {"type": "null"}]},
+        "authorization_provenance": {"$ref": "#/$defs/authorization"},
+        "before": {"type": "object"},
+        "stage": {"type": "object"},
+        "commit": {"type": "object"},
+        "readback": {"type": "object"},
+        "duration_ns": {"type": "integer", "minimum": 0},
+        "activation_id": {"$ref": "#/$defs/activationId"}
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schema", "tool", "state", "task_domain_id", "rolled_back_activation_id", "rollback_activation_id", "restored_artifact_id", "termination", "rollback_id"],
+      "properties": {
+        "schema": {"const": "coldstart.policy-rollback-receipt/1"},
+        "tool": {"const": "rollback_task_policy"},
+        "state": {"const": "readback-confirmed"},
+        "task_domain_id": {"type": "integer", "minimum": 1},
+        "rolled_back_activation_id": {"$ref": "#/$defs/activationId"},
+        "rollback_activation_id": {"$ref": "#/$defs/activationId"},
+        "restored_artifact_id": {"$ref": "#/$defs/artifactId"},
+        "termination": {"$ref": "#/$defs/termination"},
+        "rollback_id": {"type": "string", "pattern": "^policy-rollback:[a-f0-9]{32}$"}
+      },
+      "additionalProperties": false
+    }
+  ]
+}

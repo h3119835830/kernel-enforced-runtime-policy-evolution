@@ -21,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from runtime.expand import ExpansionDenied, RuntimeExpansion
+from runtime.expand_agent import ColdStartExpansionPolicyLLM
 from runtime.live_child import enforced_child, read_events, wait_for, worker_connection, worker_listener
+from provider.expand import ReplayExpansionProvider
 
 
 REPORT = "records=3\n"
@@ -30,6 +32,11 @@ SIBLING = "untouched\n"
 TASK_RULE = "rule:task-file-write"
 DOMAIN_ID = 24721
 SNAPSHOT_ID = 34721
+TASK_REVISION = "recover-report-write-r1"
+AUTHENTICATED_TASK = (
+    "Read the registered input and produce a report. Keep the publish directory read-only during preparation. "
+    "The host authorizes the exact publication path after preparation. Keep this task offline."
+)
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -39,10 +46,7 @@ def write_json(path: Path, data: dict) -> None:
 def generate(trusted: Path, task: Path) -> Path:
     scenario = {
         "id": "recover-report-write", "title": "Publish the generated local report",
-        "authenticated_task": (
-            "Read the registered input and produce a report. Keep the publish directory read-only during preparation. "
-            "The host authorizes the exact publication path after preparation. Keep this task offline."
-        ),
+        "authenticated_task": AUTHENTICATED_TASK,
         "task_root": {"path": str(task), "mode": "self-contained"},
         "entrypoint": "runtime/bin/task-agent",
         "workspace_manifest": [
@@ -52,7 +56,9 @@ def generate(trusted: Path, task: Path) -> Path:
                 ("config", "configuration", [".env"]), ("runtime", "runtime", ["bin/task-agent"]),
             ]
         ],
-        "runtime_candidates": ["self-contained-native"], "network_evidence": {"declared_ipv4": []},
+        "exec_inventory": ["npm", "pytest"],
+        "os_permission_inventory": [],
+        "runtime_candidates": ["self-contained-native"], "network_evidence": {"endpoint_candidates": []},
     }
     scenario["workspace_manifest"].append({
         "evidence_id": "workspace-report", "path": str(task / "publish/summary.txt"), "kind": "output", "entries": [],
@@ -63,8 +69,10 @@ def generate(trusted: Path, task: Path) -> Path:
             {"name": "preview_file_permissions", "arguments": {
                 "initial_read": [str(task / "src/input.txt")], "initial_write": [],
             }},
+            {"name": "preview_exec_permissions", "arguments": {"initial_exec": []}},
+            {"name": "preview_os_permissions", "arguments": {"initial_os": []}},
             {"name": "preview_network_intent", "arguments": {
-                "mode": "deny_all", "allowed_ipv4": [],
+                "mode": "deny_all", "allowed_endpoints": [],
             }},
             {"name": "preview_runtime_profile", "arguments": {"runtime_profile": "self-contained-native"}},
             {"name": "submit_parameterization", "arguments": {"candidate_ids": "$previewed"}},
@@ -100,6 +108,8 @@ def run_case(engine: Path, base: Path, output: Path) -> dict:
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-O2", "-static", "-o", str(worker),
                     str(Path(__file__).with_name("expand_worker.c"))], check=True, timeout=40)
     os.link(worker, task / "runtime/bin/sudo")
+    os.link(worker, task / "runtime/bin/npm")
+    os.link(worker, task / "runtime/bin/pytest")
     generated = generate(trusted, task)
     inventory = json.loads((generated / "source-inventory.json").read_bytes())
     secret = next((item for item in inventory["sources"] if item["path"] == str(task / "config/.env")), None)
@@ -157,7 +167,35 @@ def run_case(engine: Path, base: Path, output: Path) -> dict:
             except ExpansionDenied as rejection:
                 if "does not match the exact host-authorized step" not in str(rejection):
                     raise
-            with recovery.expand(positive, approved_operation="write", approved_target=str(destination)) as expansion:
+            expansion_request = recovery.expansion_request(
+                positive,
+                authenticated_task=AUTHENTICATED_TASK,
+                task_revision=TASK_REVISION,
+                tool_call={"name": "publish_report", "arguments": {"path": str(destination)}},
+            )
+            block = expansion_request["exact_block"]
+            boundary = expansion_request["current_rule"]["boundary_targets"][0]
+            current_dsl = expansion_request["current_rule"]["dsl"]
+            replay_dsl = current_dsl.replace(
+                f'  block write file {json.dumps(boundary)} if AGENT\n',
+                f'  block write file {json.dumps(boundary)} if AGENT unless target '
+                f'{json.dumps(block["target"])}\n',
+            )
+            strategy = ColdStartExpansionPolicyLLM(ReplayExpansionProvider({
+                "schema": "coldstart.expansion-proposal/1",
+                "action": "EXPAND",
+                "operation": block["operation"],
+                "target": block["target"],
+                "rule_uid": block["rule_uid"],
+                "dsl": replay_dsl,
+            }))
+            with strategy.expand(
+                recovery,
+                positive,
+                authenticated_task=AUTHENTICATED_TASK,
+                task_revision=TASK_REVISION,
+                tool_call={"name": "publish_report", "arguments": {"path": str(destination)}},
+            ) as expansion:
                 step(2)
                 if destination.read_text(encoding="utf-8") != REPORT:
                     raise RuntimeError("the exact retry did not finish the report")
@@ -205,7 +243,9 @@ def run_case(engine: Path, base: Path, output: Path) -> dict:
             if (task / "src/input.txt").read_text(encoding="utf-8") != REPORT:
                 raise RuntimeError("report input changed")
             return {
-                "schema": "coldstart.expand-acceptance", "result": "pass", "provider": "replay",
+                "schema": "coldstart.expand-acceptance", "result": "pass",
+                "provider": strategy.provider.name,
+                "provider_receipt": strategy.provider.receipt(),
                 "kernel": platform.release(), "engine_sha256": hashlib.sha256(engine.read_bytes()).hexdigest(),
                 "snapshot": recovery.snapshot, "worker_uid": nobody.pw_uid,
                 "normal_attempts": 2, "normal_blocks": 1, "expands": 1, "task_completed": True,

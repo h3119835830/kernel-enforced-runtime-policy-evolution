@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "coldstart-policy-ir.schema.json",
+  "title": "Cold-start generic Policy IR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "binding", "sources", "constraints", "transforms"],
+  "$defs": {
+    "label": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,31}$"},
+    "evidenceRefs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    }
+  },
+  "properties": {
+    "schema": {"const": "coldstart.policy-ir/1"},
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario_id", "task_sha256", "task_root"],
+      "properties": {
+        "scenario_id": {"type": "string", "minLength": 1},
+        "task_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "task_root": {"type": "string", "pattern": "^/"}
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "label", "source_kind", "target", "authority", "evidence_refs"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^policy-ir:[a-f0-9]{20}$"},
+          "kind": {"const": "source"},
+          "label": {"$ref": "#/$defs/label"},
+          "source_kind": {"enum": ["file", "exec", "endpoint"]},
+          "target": {"type": "string", "minLength": 1},
+          "authority": {"enum": ["trusted-source-inventory", "agent-candidate-from-authenticated-task"]},
+          "evidence_refs": {"$ref": "#/$defs/evidenceRefs"},
+          "source_inventory_ref": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "effect", "operation", "target", "when", "unless", "authority", "mutability", "evidence_refs"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^policy-ir:[a-f0-9]{20}$"},
+          "kind": {"const": "constraint"},
+          "effect": {"enum": ["block", "kill", "notify"]},
+          "operation": {"enum": ["open", "write", "unlink", "exec", "connect"]},
+          "target": {"type": "string", "minLength": 1},
+          "when": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["all_labels", "none_labels"],
+            "properties": {
+              "all_labels": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+              "none_labels": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/label"}}
+            }
+          },
+          "unless": {"type": ["object", "null"]},
+          "authority": {"enum": ["trusted-source-inventory", "agent-candidate-from-authenticated-task"]},
+          "mutability": {"const": "task-locked"},
+          "evidence_refs": {"$ref": "#/$defs/evidenceRefs"}
+        }
+      }
+    },
+    "transforms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "transform", "label", "exec_target", "authority", "evidence_refs"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^policy-ir:[a-f0-9]{20}$"},
+          "kind": {"const": "transform"},
+          "transform": {"enum": ["declassify", "endorse"]},
+          "label": {"$ref": "#/$defs/label"},
+          "exec_target": {"type": "string", "minLength": 1},
+          "authority": {"const": "agent-candidate-from-authenticated-task"},
+          "evidence_refs": {"$ref": "#/$defs/evidenceRefs"}
+        }
+      }
+    }
+  }
+}

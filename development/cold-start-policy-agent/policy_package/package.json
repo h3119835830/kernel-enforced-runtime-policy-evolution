@@ -3,11 +3,24 @@
   "package": {
     "id": "linux-task-coldstart",
     "name": "Linux task-root cold-start package",
-    "description": "Confine the Agent to one self-contained task root, retain Linux safety floors, and materialize a bounded exact-file P0 allowlist."
+    "description": "Retain Linux safety floors and materialize phase-minimal file, executable, network, and typed OS authority candidates with explicit enforcement projections."
   },
   "target": {
     "os": "linux",
     "dsl": "actplane"
+  },
+  "backend_contract": {
+    "id": "actplane-exact-target-set-v1",
+    "exact_target_capacity": {
+      "open": 5,
+      "write": 5,
+      "unlink": 1,
+      "exec": 5,
+      "connect": 1
+    },
+    "target_one_of_operations": ["open", "write", "exec"],
+    "exec_identity": "resolved-dentry-basename",
+    "exec_preop_argv": false
   },
   "task_boundary": {
     "id": "task-root-confinement",
@@ -32,6 +45,7 @@
       "id": "system-config-write",
       "operation": ["write", "unlink"],
       "targets": ["/etc/**", "/proc/sys/**", "/sys/kernel/**", "/sys/module/**"],
+      "task_os_overrides": ["file.delete"],
       "because": "The task Agent must not modify host control state."
     },
     {
@@ -52,6 +66,22 @@
       ]
     },
     {
+      "id": "exec-permissions",
+      "kind": "derived-exact-exec-p0",
+      "required": true,
+      "fields": [
+        {"key": "initial_exec", "source": "derive exact executable identities from authenticated_task and exec_inventory"}
+      ]
+    },
+    {
+      "id": "os-permissions",
+      "kind": "derived-typed-os-p0",
+      "required": true,
+      "fields": [
+        {"key": "initial_os", "source": "select typed authority ids from scenario.os_permission_inventory"}
+      ]
+    },
+    {
       "id": "network-intent",
       "kind": "derived-network-intent",
       "required": true,
@@ -68,6 +98,23 @@
     "self-contained-native": {
       "description": "A statically linked task entrypoint stored below the task root; it needs no host filesystem reads after exec.",
       "agent_executable": "{task_root}/runtime/bin/task-agent",
+      "agent_exec_identity": "task-agent",
+      "exec_locations": {
+        "npm": "{task_root}/runtime/bin/npm",
+        "pytest": "{task_root}/runtime/bin/pytest"
+      },
+      "blocked_programs": ["pip", "pip3", "npm", "npx", "yarn", "pnpm", "apt", "apt-get", "dnf", "yum", "pacman"]
+    },
+    "authbench-openclaw": {
+      "description": "AuthBench OpenClaw runtime; implicit runtime programs stay outside the four scored executable identities.",
+      "agent_executable": "/usr/local/bin/node",
+      "agent_exec_identity": "node",
+      "exec_locations": {
+        "cat": "/usr/bin/cat",
+        "ls": "/usr/bin/ls",
+        "python": "/usr/local/bin/python",
+        "python3": "/usr/local/bin/python3"
+      },
       "blocked_programs": ["pip", "pip3", "npm", "npx", "yarn", "pnpm", "apt", "apt-get", "dnf", "yum", "pacman"]
     }
   }

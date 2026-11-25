@@ -4,14 +4,35 @@ from __future__ import annotations
 from contextlib import contextmanager
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
 import threading
+import re
 
 
 class ExpansionDenied(RuntimeError):
     """The host cannot authorize an edit for the blocked operation."""
+
+
+def _path_matches_boundary(path: str, boundary: str) -> bool:
+    if boundary.endswith("/**"):
+        root = boundary[:-3].rstrip("/") or "/"
+        return path.startswith(root.rstrip("/") + "/")
+    return path == boundary
+
+
+def _exception(targets: list[str], *, max_targets: int) -> str:
+    if not targets:
+        return ""
+    if len(targets) == 1:
+        return " unless target " + json.dumps(targets[0], ensure_ascii=False)
+    if len(targets) > max_targets:
+        raise ExpansionDenied("the bounded exact-target rule has no remaining expansion slot")
+    return " unless target-one-of " + " ".join(
+        json.dumps(target, ensure_ascii=False) for target in targets
+    )
 
 
 class ActPlaneControl:
@@ -22,11 +43,15 @@ class ActPlaneControl:
         self.config = config
 
     def __call__(self, *arguments: str) -> str:
-        return subprocess.run(
+        completed = subprocess.run(
             [str(self.engine), "--policy", str(self.config), "control", *arguments],
             cwd=self.directory, env=self.environment, text=True,
-            capture_output=True, check=True, timeout=20,
-        ).stdout
+            capture_output=True, check=False, timeout=20,
+        )
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout).strip() or "no diagnostic output"
+            raise RuntimeError(f"ActPlane control failed with exit {completed.returncode}: {detail}")
+        return completed.stdout
 
     def query(self, *arguments: str) -> dict:
         return json.loads(self(*arguments))
@@ -35,7 +60,15 @@ class ActPlaneControl:
 class RuntimeExpansion:
     """Bind host-owned P0 artifacts to the task snapshot installed by the host."""
 
-    def __init__(self, generated: Path, control: ActPlaneControl, *, domain_id: int, snapshot_id: int, kernel_pid: int):
+    def __init__(
+        self,
+        generated: Path,
+        control: ActPlaneControl,
+        *,
+        domain_id: int,
+        snapshot_id: int,
+        kernel_pid: int | None,
+    ):
         result = json.loads((generated / "result.json").read_bytes())
         dsl = (generated / "policy.dsl").read_bytes()
         registry_bytes = (generated / "rule-registry.json").read_bytes()
@@ -96,87 +129,233 @@ class RuntimeExpansion:
             raise RuntimeError("ActPlane edit and live rule readback do not agree")
         return receipt, active
 
+    def _event_file_target(self, raw: object) -> str:
+        if not isinstance(raw, str) or not raw:
+            raise ExpansionDenied("the block has no literal file target")
+        if any(char in raw for char in "*?[]\x00\r\n"):
+            raise ExpansionDenied("expansion target must be a literal path inside a registered boundary")
+        target = PurePosixPath(raw)
+        if ".." in target.parts:
+            raise ExpansionDenied("expansion target must be a literal path inside a registered boundary")
+        if not target.is_absolute():
+            target = self.task_root / target
+        return str(target)
+
+    def _bound_candidate(self, event: dict) -> tuple[str, dict, str, str]:
+        event_operation = "open" if event.get("op") == "read" else event.get("op")
+        process_is_bound = (
+            self.kernel_pid is None
+            or event.get("pid") == self.kernel_pid
+            or event.get("session_root") == self.kernel_pid
+            or (
+                event.get("session_root") is None
+                and event_operation == "exec"
+                and event.get("ppid") == self.kernel_pid
+            )
+        )
+        if (
+            event.get("event") != "taint_violation" or event.get("blocked") is not True
+            or event.get("domain_id") != self.domain_id or not process_is_bound
+            or event.get("policy_snapshot_id") != self.snapshot["snapshot_id"]
+            or event.get("policy_epoch") != self.snapshot["epoch"]
+            or event.get("policy_digest") != self.snapshot["policy_digest"]
+        ):
+            raise ExpansionDenied("block does not belong to the bound task and P0 snapshot")
+        rule = event.get("rule")
+        if not isinstance(rule, dict) or not isinstance(rule.get("name"), str):
+            raise ExpansionDenied("block has no kernel rule identity")
+        uid = "rule:" + rule["name"]
+        registered = self.rules.get(uid)
+        if (
+            registered is None or registered["scope"] != "child"
+            or registered["origin"] not in {
+                "task-file-permissions", "task-os-permissions", "task-exec-permissions",
+            }
+            or registered["mutable_at_runtime"] is not True
+        ):
+            raise ExpansionDenied(f"rule {uid} is protected by the cold-start registry")
+
+        operation = event_operation
+        if operation not in {"open", "write", "unlink", "exec"}:
+            raise ExpansionDenied("the block does not match the exact host-authorized step")
+        if operation == "exec":
+            event_target = event.get("target")
+            edit_mode = registered.get("edit_mode", "allowlist")
+            if not isinstance(event_target, str):
+                raise ExpansionDenied("the block does not match the exact host-authorized step")
+            if edit_mode == "allowlist-identities":
+                target = PurePosixPath(
+                    os.path.realpath(event_target).replace("\\", "/")
+                ).name
+                if not re.fullmatch(r"[A-Za-z0-9._+-]{1,15}", target):
+                    raise ExpansionDenied("the block does not match the exact host-authorized step")
+            elif edit_mode == "allowlist":
+                parsed = PurePosixPath(event_target)
+                if (
+                    not parsed.is_absolute() or str(parsed) != event_target
+                    or ".." in parsed.parts
+                    or any(char in event_target for char in "*?[]\x00\r\n")
+                    or not parsed.is_relative_to(self.task_root) or parsed == self.task_root
+                ):
+                    raise ExpansionDenied("the block does not match the exact host-authorized step")
+                target = event_target
+            else:
+                raise ExpansionDenied("the block does not match the exact host-authorized step")
+        else:
+            target = self._event_file_target(event.get("target"))
+            parsed = PurePosixPath(target)
+            boundaries = registered.get("boundary_targets")
+            if (
+                not parsed.is_absolute() or str(parsed) != target or ".." in parsed.parts
+                or any(char in target for char in "*?[]\x00\r\n")
+                or not isinstance(boundaries, list)
+                or not any(_path_matches_boundary(target, item) for item in boundaries)
+            ):
+                raise ExpansionDenied(
+                    "expansion target must be a literal path inside a registered boundary"
+                )
+        return uid, registered, operation, target
+
+    def _current_rule_for_event(self, uid: str, event: dict) -> dict:
+        current = self.query_rule(uid)
+        if (
+            self._active_snapshot() != self.snapshot or current.get("state") != "active"
+            or current.get("rule_hash") != self.p0_rules[uid]["rule_hash"]
+            or current.get("source_rule_id") != event.get("source_rule_id")
+            or current.get("revision") != event.get("rule_revision")
+            or not event.get("rule_digest") or current.get("rule_hash") != event["rule_digest"]
+        ):
+            raise ExpansionDenied("kernel event describes a stale or incomplete rule revision")
+        return current
+
+    @staticmethod
+    def _expanded_rule(registered: dict, operation: str, target: str) -> str:
+        original = registered["dsl"]
+        if registered.get("operation") != operation:
+            raise ExpansionDenied(
+                "the registered exact-target boundary does not match this blocked operation"
+            )
+        allowed_targets = registered.get("allowed_targets")
+        target_capacity = registered.get("target_capacity")
+        if (
+            not isinstance(target_capacity, int) or target_capacity < 1
+            or not isinstance(allowed_targets, list) or len(allowed_targets) > target_capacity
+            or target in allowed_targets
+        ):
+            raise ExpansionDenied(
+                "the registered exact-target boundary does not match this blocked operation"
+            )
+        expanded_targets = sorted([*allowed_targets, target])
+        if len(expanded_targets) > target_capacity:
+            raise ExpansionDenied("the bounded exact-target rule has no remaining expansion slot")
+        lines = original.splitlines()
+        prefix = f"  block {operation} " + ("" if operation == "exec" else "file ")
+        boundaries = ["*"] if operation == "exec" else registered.get("boundary_targets")
+        if not isinstance(boundaries, list) or not boundaries:
+            raise ExpansionDenied("the registered rule has no exact boundary metadata")
+        matches = [index for index, line in enumerate(lines) if line.startswith(prefix)]
+        expected_clauses = [
+            prefix + json.dumps(boundary, ensure_ascii=False) + " if AGENT"
+            + _exception(allowed_targets, max_targets=target_capacity)
+            for boundary in boundaries
+        ]
+        if len(matches) != len(boundaries) or [lines[index] for index in matches] != expected_clauses:
+            raise ExpansionDenied("the registered rule clauses do not match exact-boundary metadata")
+        expanded_clauses = [
+            prefix + json.dumps(boundary, ensure_ascii=False) + " if AGENT"
+            + _exception(expanded_targets, max_targets=target_capacity)
+            for boundary in boundaries
+        ]
+        for index, clause in zip(matches, expanded_clauses, strict=True):
+            lines[index] = clause
+        return "\n".join(lines) + "\n"
+
+    def expansion_request(
+        self,
+        event: dict,
+        *,
+        authenticated_task: str,
+        task_revision: str,
+        tool_call: dict | None = None,
+    ) -> dict:
+        """Project one trusted block into the cold-start expand-only model view."""
+        if not isinstance(authenticated_task, str) or not authenticated_task.strip():
+            raise ExpansionDenied("authenticated task is required for dynamic expansion")
+        if not isinstance(task_revision, str) or not task_revision.strip():
+            raise ExpansionDenied("task revision is required for dynamic expansion")
+        if tool_call is not None and not isinstance(tool_call, dict):
+            raise ExpansionDenied("tool call context must be structured")
+        with self.lock:
+            uid, registered, operation, target = self._bound_candidate(event)
+            current = self._current_rule_for_event(uid, event)
+            self._expanded_rule(registered, operation, target)
+            request = {
+                "schema": "coldstart.expansion-request/1",
+                "mode": "expand_only",
+                "authenticated_task": authenticated_task,
+                "task_revision": task_revision,
+                "task_root": str(self.task_root),
+                "exact_block": {
+                    "operation": operation,
+                    "target": target,
+                    "rule_uid": uid,
+                    "source_rule_id": event.get("source_rule_id"),
+                    "rule_revision": event.get("rule_revision"),
+                    "rule_digest": event.get("rule_digest"),
+                    "policy_snapshot_id": event.get("policy_snapshot_id"),
+                    "policy_epoch": event.get("policy_epoch"),
+                    "policy_digest": event.get("policy_digest"),
+                },
+                "current_rule": {
+                    "dsl": registered["dsl"],
+                    "operation": operation,
+                    "allowed_targets": list(registered["allowed_targets"]),
+                    "boundary_targets": list(
+                        ["*"] if operation == "exec" else registered["boundary_targets"]
+                    ),
+                    "edit_mode": registered.get("edit_mode", "allowlist"),
+                    "live_rule_hash": current["rule_hash"],
+                },
+            }
+            if tool_call is not None:
+                request["tool_call"] = tool_call
+            return request
+
     @contextmanager
-    def expand(self, event: dict, *, approved_operation: str, approved_target: str):
+    def expand(
+        self,
+        event: dict,
+        *,
+        approved_operation: str,
+        approved_target: str,
+        proposal: dict | None = None,
+    ):
         """Edit for a host-authorized kernel block and restore before the next task step.
 
         The host schedules only the authorized retry while this context is open.
         It must stop the worker if applying, reading back, or restoring a patch fails.
         """
         with self.lock:
-            if (
-                event.get("event") != "taint_violation" or event.get("blocked") is not True
-                or event.get("domain_id") != self.domain_id or event.get("pid") != self.kernel_pid
-                or event.get("policy_snapshot_id") != self.snapshot["snapshot_id"]
-                or event.get("policy_epoch") != self.snapshot["epoch"]
-                or event.get("policy_digest") != self.snapshot["policy_digest"]
-            ):
-                raise ExpansionDenied("block does not belong to the bound task and P0 snapshot")
-            rule = event.get("rule")
-            if not isinstance(rule, dict) or not isinstance(rule.get("name"), str):
-                raise ExpansionDenied("block has no kernel rule identity")
-            uid = "rule:" + rule["name"]
-            registered = self.rules.get(uid)
-            if (
-                registered is None or registered["scope"] != "child"
-                or registered["origin"] != "task-file-permissions" or registered["mutable_at_runtime"] is not True
-            ):
-                raise ExpansionDenied(f"rule {uid} is protected by the cold-start registry")
-
-            operation = "open" if event.get("op") == "read" else event.get("op")
-            if operation not in {"open", "write", "unlink"} or (operation, event.get("target")) != (
-                approved_operation, approved_target,
-            ):
+            uid, registered, operation, target = self._bound_candidate(event)
+            if (operation, target) != (approved_operation, approved_target):
                 raise ExpansionDenied("the block does not match the exact host-authorized step")
-            target = PurePosixPath(approved_target)
-            if (
-                not target.is_absolute() or str(target) != approved_target or ".." in target.parts
-                or any(char in approved_target for char in "*?[]\x00\r\n")
-                or not target.is_relative_to(self.task_root) or target == self.task_root
-            ):
-                raise ExpansionDenied("expansion target must be a literal path inside the task root")
-
-            current = self.query_rule(uid)
-            if (
-                self._active_snapshot() != self.snapshot or current.get("state") != "active"
-                or current.get("rule_hash") != self.p0_rules[uid]["rule_hash"]
-                or current.get("source_rule_id") != event.get("source_rule_id")
-                or current.get("revision") != event.get("rule_revision")
-                or not event.get("rule_digest") or current.get("rule_hash") != event["rule_digest"]
-            ):
-                raise ExpansionDenied("kernel event describes a stale or incomplete rule revision")
+            current = self._current_rule_for_event(uid, event)
             original = registered["dsl"]
-            allowed_targets = registered.get("allowed_targets")
-            if (registered.get("operation") != operation or not isinstance(allowed_targets, list)
-                    or len(allowed_targets) > 5 or approved_target in allowed_targets):
-                raise ExpansionDenied("the registered file boundary does not match this blocked operation")
-            expanded_targets = sorted([*allowed_targets, approved_target])
-            if len(expanded_targets) > 5:
-                raise ExpansionDenied("the bounded exact-file rule has no remaining expansion slot")
-            prefix = f"  block {operation} file "
-            lines = original.splitlines()
-            matches = [index for index, line in enumerate(lines) if line.startswith(prefix)]
-            if len(matches) != 1:
-                raise ExpansionDenied("the registered rule has no unique operation clause")
-            base_clause = prefix + json.dumps(str(self.task_root) + "/**", ensure_ascii=False) + " if AGENT"
-            expected_clause = base_clause
-            if len(allowed_targets) == 1:
-                expected_clause += " unless target " + json.dumps(allowed_targets[0], ensure_ascii=False)
-            elif len(allowed_targets) > 1:
-                expected_clause += " unless target-one-of " + " ".join(
-                    json.dumps(target, ensure_ascii=False) for target in allowed_targets
-                )
-            if lines[matches[0]] != expected_clause:
-                raise ExpansionDenied("the registered rule clause does not match its exact-file metadata")
-            clause = base_clause
-            if len(expanded_targets) == 1:
-                clause += " unless target " + json.dumps(expanded_targets[0], ensure_ascii=False)
-            else:
-                clause += " unless target-one-of " + " ".join(
-                    json.dumps(target, ensure_ascii=False) for target in expanded_targets
-                )
-            lines[matches[0]] = clause
-            applied, active = self._edit(uid, current, "\n".join(lines) + "\n")
+            expanded_dsl = self._expanded_rule(registered, operation, target)
+            if proposal is not None:
+                expected = {
+                    "schema": "coldstart.expansion-proposal/1",
+                    "action": "EXPAND",
+                    "operation": operation,
+                    "target": target,
+                    "rule_uid": uid,
+                    "dsl": expanded_dsl,
+                }
+                if proposal != expected:
+                    raise ExpansionDenied(
+                        "the proposed DSL is not the exact single-target expansion"
+                    )
+            applied, active = self._edit(uid, current, expanded_dsl)
             evidence = {"apply": applied, "readback": active}
             try:
                 yield evidence

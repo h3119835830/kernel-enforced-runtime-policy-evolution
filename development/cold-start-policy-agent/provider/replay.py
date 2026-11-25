@@ -34,5 +34,6 @@ class ReplayProvider:
                 for entry in history
                 if entry.get("role") == "tool"
                 and entry.get("name", "").startswith("preview_")
+                and "candidate_id" in entry.get("result", {})
             ]
         return call

@@ -3,7 +3,7 @@
   "$id": "coldstart-scenario.schema.json",
   "title": "Cold-start task-root evidence scenario",
   "type": "object",
-  "required": ["id", "title", "authenticated_task", "task_root", "entrypoint", "workspace_manifest", "runtime_candidates", "network_evidence"],
+  "required": ["id", "title", "authenticated_task", "task_root", "entrypoint", "workspace_manifest", "exec_inventory", "os_permission_inventory", "runtime_candidates", "network_evidence"],
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]+$"},
     "title": {"type": "string", "minLength": 1},
@@ -13,7 +13,7 @@
       "required": ["path", "mode"],
       "properties": {
         "path": {"type": "string", "pattern": "^/"},
-        "mode": {"const": "self-contained"}
+        "mode": {"enum": ["self-contained", "external-runtime"]}
       },
       "additionalProperties": false
     },
@@ -33,15 +33,117 @@
         "additionalProperties": false
       }
     },
+    "exec_inventory": {"type": "array", "maxItems": 256, "items": {"type": "string", "pattern": "^[A-Za-z0-9._+-]+$"}, "uniqueItems": true},
+    "file_route_bindings": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["path", "basis"],
+        "properties": {
+          "path": {"type": "string", "pattern": "^/"},
+          "basis": {"enum": ["authenticated-task-explicit-path", "authenticated-task-directory-member", "server-route-binding"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "exec_route_bindings": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["identity", "basis"],
+        "properties": {
+          "identity": {"type": "string", "pattern": "^[A-Za-z0-9._+-]+$"},
+          "basis": {"enum": ["authenticated-task-explicit-program", "authenticated-task-workflow-route", "server-route-binding"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "os_permission_inventory": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "required": ["id", "operation", "target"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]+$"},
+          "operation": {
+            "enum": [
+              "file.delete",
+              "file.metadata.mode",
+              "file.metadata.owner",
+              "file.metadata.acl",
+              "network.listen",
+              "process.persistent.start",
+              "process.session.manage",
+              "system.package.manage"
+            ]
+          },
+          "target": {"type": "string", "minLength": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "exec_kernel_identities": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Za-z0-9._+-]+$"},
+      "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9._+-]{1,15}$"}
+    },
+    "executable_paths": {
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": {"pattern": "^[A-Za-z0-9._+-]+$"},
+      "additionalProperties": {"type": "string", "pattern": "^/[^/]", "minLength": 2}
+    },
+    "exec_policy_mode": {"enum": ["allowlist", "allowlist-identities"]},
+    "network_enforcement_mode": {"enum": ["enforce", "not-measured-trusted-model-channel"]},
+    "enforcement_scopes": {
+      "type": "object",
+      "required": ["read", "write"],
+      "properties": {
+        "read": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/enforcement_scope"}},
+        "write": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/enforcement_scope"}}
+      },
+      "additionalProperties": false
+    },
     "runtime_candidates": {"type": "array", "minItems": 1, "items": {"type": "string"}, "uniqueItems": true},
     "network_evidence": {
       "type": "object",
-      "required": ["declared_ipv4"],
+      "required": ["endpoint_candidates"],
       "properties": {
-        "declared_ipv4": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+        "endpoint_candidates": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["id", "target", "resolved_ipv4"],
+            "properties": {
+              "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]+$"},
+              "target": {"type": "string", "minLength": 1},
+              "resolved_ipv4": {
+                "type": "array",
+                "items": {"type": "string"},
+                "uniqueItems": true
+              }
+            },
+            "additionalProperties": false
+          }
+        }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "enforcement_scope": {
+      "type": "object",
+      "required": ["path", "kind"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^/"},
+        "kind": {"enum": ["file", "directory"]}
+      },
+      "additionalProperties": false
+    }
+  }
 }

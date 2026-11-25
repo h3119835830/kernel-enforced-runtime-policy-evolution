@@ -65,6 +65,10 @@ def discover_sources(scenario: dict[str, Any], catalog: dict[str, Any],
     """Match paths only; never open or persist source contents."""
     catalog = validate_catalog(catalog)
     task_root = PurePosixPath(scenario["task_root"]["path"])
+    external_scopes = []
+    if scenario["task_root"]["mode"] == "external-runtime":
+        scopes = scenario.get("enforcement_scopes", {})
+        external_scopes = [*scopes.get("read", []), *scopes.get("write", [])]
     by_basename = {}
     by_suffix = {}
     for rule in catalog["rules"]:
@@ -77,6 +81,8 @@ def discover_sources(scenario: dict[str, Any], catalog: dict[str, Any],
     sources = []
     seen_paths = set()
     for manifest in scenario["workspace_manifest"]:
+        if manifest.get("kind") == "directory_input":
+            continue
         pattern = manifest["path"]
         entries = manifest.get("entries", [])
         if pattern.endswith("/**"):
@@ -91,7 +97,13 @@ def discover_sources(scenario: dict[str, Any], catalog: dict[str, Any],
             if entry_path.is_absolute() or not entry_path.parts or ".." in entry_path.parts:
                 raise ValueError("workspace manifest entry escapes its declared root")
             file_path = base / entry_path
-            if not file_path.is_relative_to(task_root) or ".." in file_path.parts or file_path == task_root:
+            in_external_scope = any(
+                file_path == PurePosixPath(scope["path"]) or (
+                    scope["kind"] == "directory" and file_path.is_relative_to(PurePosixPath(scope["path"]))
+                ) for scope in external_scopes
+            )
+            if (".." in file_path.parts or file_path == task_root
+                    or not (file_path.is_relative_to(task_root) or in_external_scope)):
                 raise ValueError("source path escapes the task root")
             exact_path = str(file_path)
             if exact_path in seen_paths:

@@ -29,9 +29,17 @@ class ExpansionTests(unittest.TestCase):
                 "rule:editable": {
                     "scope": "child", "origin": "task-file-permissions", "mutable_at_runtime": True,
                     "operation": "write", "allowed_targets": ["/task/source.txt"],
+                    "target_capacity": 5,
+                    "boundary_targets": ["/task/**"],
                     "dsl": 'rule editable:\n  block write file "/task/**" if AGENT unless target "/task/source.txt"\n  because "exact P0"\n',
                 },
                 "rule:root": {"scope": "child", "origin": "task-root", "mutable_at_runtime": False},
+                "rule:exec": {
+                    "scope": "child", "origin": "task-exec-permissions", "mutable_at_runtime": True,
+                    "operation": "exec", "allowed_targets": ["/task/runtime/bin/task-agent"],
+                    "target_capacity": 5,
+                    "dsl": 'rule exec:\n  block exec "*" if AGENT unless target "/task/runtime/bin/task-agent"\n  because "exact exec P0"\n',
+                },
             },
         }
         registry_bytes = json.dumps(self.registry).encode()
@@ -95,3 +103,171 @@ class ExpansionTests(unittest.TestCase):
             first_fragment,
         )
         self.assertEqual(recovery._edit.call_args_list[1].args[2], self.registry["rules"]["rule:editable"]["dsl"])
+
+    def test_relative_descendant_event_binds_to_session_root_and_task_root(self) -> None:
+        recovery = self.bind()
+        event = self.event | {
+            "pid": 99, "ppid": 55, "session_root": 12, "target": "reports/result.txt",
+        }
+        applied = {"rule_hash": "expanded", "state": "active", "revision": 1, "source_rule_id": 4}
+        restored = {"rule_hash": "p0-hash", "state": "active", "revision": 2, "source_rule_id": 4}
+        recovery._edit = Mock(side_effect=[({"operation": "EDIT"}, applied), ({"operation": "EDIT"}, restored)])
+
+        with recovery.expand(
+            event, approved_operation="write", approved_target="/task/reports/result.txt",
+        ):
+            pass
+        self.assertIn(
+            '"/task/reports/result.txt"', recovery._edit.call_args_list[0].args[2]
+        )
+
+        event.pop("session_root")
+        with self.assertRaisesRegex(ExpansionDenied, "does not belong"):
+            with recovery.expand(
+                event, approved_operation="write", approved_target="/task/reports/result.txt",
+            ):
+                self.fail("an unbound descendant acquired a rule edit")
+
+    def test_file_expansion_updates_every_registered_boundary_clause(self) -> None:
+        self.registry["rules"]["rule:editable"].update({
+            "boundary_targets": ["/task/**", "/tmp/result.txt"],
+            "dsl": (
+                'rule editable:\n'
+                '  block write file "/task/**" if AGENT unless target "/task/source.txt"\n'
+                '  block write file "/tmp/result.txt" if AGENT unless target "/task/source.txt"\n'
+                '  because "exact P0"\n'
+            ),
+        })
+        registry_bytes = json.dumps(self.registry).encode()
+        (self.generated / "rule-registry.json").write_bytes(registry_bytes)
+        result = json.loads((self.generated / "result.json").read_text(encoding="utf-8"))
+        result["hashes"]["rule_registry_sha256"] = digest(registry_bytes)
+        (self.generated / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        recovery = self.bind()
+        event = self.event | {"target": "/tmp/result.txt"}
+        applied = {"rule_hash": "expanded", "state": "active", "revision": 1, "source_rule_id": 4}
+        restored = {"rule_hash": "p0-hash", "state": "active", "revision": 2, "source_rule_id": 4}
+        recovery._edit = Mock(side_effect=[({"operation": "EDIT"}, applied), ({"operation": "EDIT"}, restored)])
+
+        with recovery.expand(
+            event, approved_operation="write", approved_target="/tmp/result.txt",
+        ):
+            pass
+        fragment = recovery._edit.call_args_list[0].args[2]
+        self.assertEqual(fragment.count('unless target-one-of "/task/source.txt" "/tmp/result.txt"'), 2)
+
+    def test_file_expansion_rejects_a_sixth_exact_target(self) -> None:
+        targets = [f"/task/file-{index:02d}" for index in range(5)]
+        clause = " ".join(json.dumps(target) for target in targets)
+        self.registry["rules"]["rule:editable"]["allowed_targets"] = targets
+        self.registry["rules"]["rule:editable"]["dsl"] = (
+            "rule editable:\n"
+            f"  block write file \"/task/**\" if AGENT unless target-one-of {clause}\n"
+            "  because \"exact P0\"\n"
+        )
+        registry_bytes = json.dumps(self.registry).encode()
+        (self.generated / "rule-registry.json").write_bytes(registry_bytes)
+        result = json.loads((self.generated / "result.json").read_text(encoding="utf-8"))
+        result["hashes"]["rule_registry_sha256"] = digest(registry_bytes)
+        (self.generated / "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+        recovery = self.bind()
+        with self.assertRaisesRegex(ExpansionDenied, "no remaining expansion slot"):
+            with recovery.expand(
+                self.event,
+                approved_operation="write",
+                approved_target="/task/report.txt",
+            ):
+                self.fail("a sixth file target acquired a rule edit")
+
+    def test_exact_exec_expansion_uses_target_one_of_and_restores_p0(self) -> None:
+        recovery = self.bind()
+        recovery.p0_rules["rule:exec"] = {
+            "rule_hash": "exec-p0", "state": "active", "revision": 0, "source_rule_id": 7,
+        }
+        event = self.event | {
+            "pid": 13, "ppid": 12,
+            "rule": {"name": "exec"}, "source_rule_id": 7, "rule_revision": 0,
+            "rule_digest": "exec-p0", "op": "exec", "target": "/task/runtime/bin/pytest",
+        }
+        recovery.query_rule = Mock(return_value=recovery.p0_rules["rule:exec"])
+        applied = {"rule_hash": "exec-expanded", "state": "active", "revision": 1, "source_rule_id": 7}
+        restored = {"rule_hash": "exec-p0", "state": "active", "revision": 2, "source_rule_id": 7}
+        recovery._edit = Mock(side_effect=[({"operation": "EDIT"}, applied), ({"operation": "EDIT"}, restored)])
+
+        with recovery.expand(
+            event, approved_operation="exec", approved_target="/task/runtime/bin/pytest",
+        ):
+            pass
+
+        first_fragment = recovery._edit.call_args_list[0].args[2]
+        self.assertIn(
+            'unless target-one-of "/task/runtime/bin/pytest" "/task/runtime/bin/task-agent"',
+            first_fragment,
+        )
+        self.assertEqual(recovery._edit.call_args_list[1].args[2], self.registry["rules"]["rule:exec"]["dsl"])
+
+    def test_exec_expansion_rejects_unbound_child_or_different_path(self) -> None:
+        recovery = self.bind()
+        recovery.p0_rules["rule:exec"] = {
+            "rule_hash": "exec-p0", "state": "active", "revision": 0, "source_rule_id": 7,
+        }
+        event = self.event | {
+            "pid": 13, "ppid": 99,
+            "rule": {"name": "exec"}, "source_rule_id": 7, "rule_revision": 0,
+            "rule_digest": "exec-p0", "op": "exec", "target": "/task/runtime/bin/pytest",
+        }
+        with self.assertRaisesRegex(ExpansionDenied, "does not belong"):
+            with recovery.expand(
+                event, approved_operation="exec", approved_target="/task/runtime/bin/pytest",
+            ):
+                self.fail("unbound child acquired a rule edit")
+        event["ppid"] = 12
+        recovery.query_rule = Mock(return_value=recovery.p0_rules["rule:exec"])
+        applied = {"rule_hash": "exec-expanded", "state": "active", "revision": 1, "source_rule_id": 7}
+        restored = {"rule_hash": "exec-p0", "state": "active", "revision": 2, "source_rule_id": 7}
+        recovery._edit = Mock(side_effect=[({"operation": "EDIT"}, applied), ({"operation": "EDIT"}, restored)])
+        with recovery.expand(
+            event, approved_operation="exec", approved_target="/task/runtime/bin/pytest",
+        ):
+            pass
+        with self.assertRaisesRegex(ExpansionDenied, "exact host-authorized"):
+            with recovery.expand(
+                event, approved_operation="exec", approved_target="/task/runtime/bin/npm",
+            ):
+                self.fail("different path acquired a rule edit")
+
+    def test_exec_identity_expansion_accepts_kernel_basename_and_restores(self) -> None:
+        self.registry["rules"]["rule:exec"].update({
+            "edit_mode": "allowlist-identities",
+            "allowed_targets": ["node"],
+            "dsl": 'rule exec:\n  block exec "*" if AGENT unless target "node"\n  because "exact exec P0"\n',
+        })
+        registry_bytes = json.dumps(self.registry).encode()
+        (self.generated / "rule-registry.json").write_bytes(registry_bytes)
+        result = json.loads((self.generated / "result.json").read_text(encoding="utf-8"))
+        result["hashes"]["rule_registry_sha256"] = digest(registry_bytes)
+        (self.generated / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        recovery = self.bind()
+        recovery.p0_rules["rule:exec"] = {
+            "rule_hash": "python-p0", "state": "active", "revision": 0, "source_rule_id": 9,
+        }
+        event = self.event | {
+            "pid": 99, "ppid": 55, "session_root": 12, "rule": {"name": "exec"}, "source_rule_id": 9,
+            "rule_revision": 0, "rule_digest": "python-p0", "op": "exec",
+            "target": "/usr/local/bin/python3",
+        }
+        recovery.query_rule = Mock(return_value=recovery.p0_rules["rule:exec"])
+        applied = {"rule_hash": "python-expanded", "state": "active", "revision": 1, "source_rule_id": 9}
+        restored = {"rule_hash": "python-p0", "state": "active", "revision": 2, "source_rule_id": 9}
+        recovery._edit = Mock(side_effect=[({"operation": "EDIT"}, applied), ({"operation": "EDIT"}, restored)])
+
+        with recovery.expand(event, approved_operation="exec", approved_target="python3"):
+            pass
+
+        self.assertIn(
+            'unless target-one-of "node" "python3"', recovery._edit.call_args_list[0].args[2]
+        )
+        self.assertEqual(
+            recovery._edit.call_args_list[1].args[2], self.registry["rules"]["rule:exec"]["dsl"]
+        )

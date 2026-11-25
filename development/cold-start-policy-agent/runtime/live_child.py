@@ -21,6 +21,13 @@ from policy_package.materialize import FILE_WRITE_RULE_ID
 CREATE_HOOKS = ("enforce_path_mknod", "enforce_path_mkdir", "enforce_path_symlink", "enforce_path_link")
 
 
+def watch_argv(engine: Path, policy: Path, generated: Path) -> list[str]:
+    return [
+        str(engine), "--policy", str(policy), "watch",
+        "--reserve-policy", str(generated / "policy.dsl"),
+    ]
+
+
 @contextmanager
 def worker_listener(workspace: Path, uid: int, gid: int):
     endpoint = workspace / "runtime/control.sock"
@@ -45,8 +52,8 @@ def worker_connection(listener, pid: int, uid: int, gid: int):
             yield connection, stream
 
 
-def wait_for(description, observe, watch=None):
-    deadline = time.monotonic() + 12
+def wait_for(description, observe, watch=None, *, timeout_sec=60):
+    deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
         if watch is not None and watch.poll() is not None:
             raise RuntimeError(f"ActPlane watch exited while waiting for {description}")
@@ -57,7 +64,19 @@ def wait_for(description, observe, watch=None):
 
 
 @contextmanager
-def enforced_child(engine: Path, trusted: Path, generated: Path, uid: int, gid: int, argv: list[str], diagnostics: Path, *, domain_id: int, snapshot_id: int):
+def enforced_child(
+    engine: Path,
+    trusted: Path,
+    generated: Path,
+    uid: int,
+    gid: int,
+    argv: list[str],
+    diagnostics: Path,
+    *,
+    domain_id: int,
+    snapshot_id: int,
+    anchor_timeout_sec: int = 120,
+):
     events, audit = trusted / "events.jsonl", trusted / "audit.jsonl"
     policy = trusted / "actplane.yaml"
     source = (generated / "policy.dsl").read_text(encoding="utf-8").splitlines()[0]
@@ -67,18 +86,26 @@ def enforced_child(engine: Path, trusted: Path, generated: Path, uid: int, gid: 
         f"    block write file {json.dumps(str(trusted / 'anchor-sentinel'))} if AGENT\n"
         '    because "Keep the isolated watch anchor separate from the task snapshot."\n', encoding="utf-8",
     )
+    if anchor_timeout_sec <= 0:
+        raise ValueError("anchor_timeout_sec must be positive")
     with tempfile.TemporaryDirectory(prefix="coldstart-expand-", dir="/sys/fs/bpf") as pins, \
-            subprocess.Popen(["/usr/bin/sleep", "120"]) as anchor, diagnostics.open("w", encoding="utf-8") as log:
+            subprocess.Popen(["/usr/bin/sleep", str(anchor_timeout_sec)]) as anchor, \
+            diagnostics.open("w", encoding="utf-8") as log:
         environment = {
             "PATH": "/usr/bin:/bin", "ACTPLANE_BPF_PIN_ROOT": pins, "ACTPLANE_ATTACH_PID": str(anchor.pid),
             "SUDO_UID": str(uid), "SUDO_GID": str(gid),
         }
         control = ActPlaneControl(engine, trusted, environment, config=policy)
-        watch = subprocess.Popen([str(engine), "--policy", str(policy), "watch"], cwd=trusted, env=environment,
+        watch = subprocess.Popen(watch_argv(engine, policy, generated), cwd=trusted, env=environment,
                                  stdout=log, stderr=subprocess.STDOUT)
         pidfd = None
         try:
-            wait_for("private control socket", lambda: (trusted / ".actplane/control.json").is_file(), watch)
+            wait_for(
+                "private control socket",
+                lambda: (trusted / ".actplane/control.json").is_file(),
+                watch,
+                timeout_sec=min(anchor_timeout_sec, 120),
+            )
             registry = json.loads((generated / "rule-registry.json").read_bytes())
             write_rule = registry["rules"].get(f"rule:{FILE_WRITE_RULE_ID}")
             if write_rule and write_rule.get("allowed_targets"):

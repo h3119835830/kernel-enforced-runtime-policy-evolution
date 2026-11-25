@@ -10,10 +10,10 @@
 
 | 模块 | 当前职责 | 当前边界 |
 | --- | --- | --- |
-| `development/cold-start-policy-agent/` | 根据认证任务、目录/文件名和服务端证据生成初始 P0 | 已验证合成场景和精确文件 P0；父域 safety floor 与子域 P0 仍在同一策略包中 |
+| `development/cold-start-policy-agent/` | 从认证任务和服务端证据生成 P0，或校验两阶段定稿后整案编译 | 读、写分别绑定，执行可按镜像中的解析路径授权。父域 safety floor 与子域 P0 仍在同一策略包中。 |
 | `development/task-agent/` | 执行认证任务并记录公开工具轨迹，消费 KEEP/EXPAND 反馈 | 不生成策略、不审批权限、不直接调用 ActPlane 改策略 |
 | `development/policy-llm/` | 对真实子域 kernel block 做逐事件 `KEEP / EXPAND` 判断，并产生受约束候选 | 当前活动宿主只做 TRACE 盲评，不在线应用候选 |
-| `development/kernel-actplane/` | 编译策略，以 Rust runtime 和 eBPF/BPF-LSM 在 OS 操作处执行规则 | 可做静态策略、snapshot 和单规则 query/edit/delete；可信多规则 bundle adapter 尚未完成真实内核验收 |
+| `development/kernel-actplane/` | 编译策略，以 Rust runtime 和 eBPF/BPF-LSM 在 OS 操作处执行规则 | 静态执行白名单支持 `exec-path-in`。snapshot 和单规则 query/edit/delete 的验收范围见模块文档。可信多规则 bundle adapter 仍待真实内核验收。 |
 
 目标闭环是：
 
