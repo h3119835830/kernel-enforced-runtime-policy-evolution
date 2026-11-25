@@ -14,6 +14,8 @@ pub struct RuleFeedbackContext {
 
 #[derive(serde::Deserialize)]
 pub struct Violation {
+    #[serde(default)]
+    timestamp_ns: Option<u64>,
     pid: i32,
     ppid: i32,
     comm: String,
@@ -80,6 +82,7 @@ struct ViolationProvenance {
 /// Map the eBPF crate's violation into the collector's reporting struct.
 pub fn to_violation(v: &ebpf_ifc_engine::Violation) -> Violation {
     Violation {
+        timestamp_ns: Some(v.timestamp_ns),
         pid: v.pid,
         ppid: v.ppid,
         comm: v.comm.clone(),
@@ -278,6 +281,9 @@ pub fn append_violation_event_context(
         "taint_label": format!("0x{:x}", v.taint_label),
         "matched_label": format!("0x{:x}", v.matched_label),
     });
+    if let Some(ns) = v.timestamp_ns {
+        record["kernel_monotonic_ns"] = json!(ns);
+    }
     if let Some(op) = v.op {
         record["op"] = json!(kernel_op_name(op));
         record["op_code"] = json!(op);
@@ -514,6 +520,7 @@ mod tests {
             labels,
         };
         let v = Violation {
+            timestamp_ns: None,
             pid: 10,
             ppid: 1,
             comm: "git".to_string(),
@@ -590,6 +597,7 @@ mod tests {
             labels,
         };
         let v = Violation {
+            timestamp_ns: Some(987),
             pid: 10,
             ppid: 1,
             comm: "git".to_string(),
@@ -644,6 +652,7 @@ mod tests {
         assert_eq!(value["domain_id"], 23);
         assert_eq!(value["session_root"], 10);
         assert_eq!(value["tool_call_tag"], "123");
+        assert_eq!(value["kernel_monotonic_ns"], 987);
         assert_eq!(value["matched_labels"], "0x3");
         assert_eq!(value["matched_label_name"], "LOCAL_SECRET");
         assert_eq!(value["matched_label_names"][0], "LOCAL_SECRET");

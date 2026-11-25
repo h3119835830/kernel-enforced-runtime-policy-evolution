@@ -10,7 +10,9 @@
 
 RQ3 在已经准备好固定 Docker 工具链 `actplane-authbench-builder:exec64-packed-v2` 的机器上，从仓库根运行 `./development/kernel-actplane/build.ps1`。镜像提供工具、libbpf、bpftool 和内核头文件。编译器、加载器与内核规则使用本仓库的源码。精确路径要求 BPF LSM；路径和容量语义见[规则语言](src/docs/rule-language.md)和[支持矩阵](src/docs/support-matrix.md)。
 
-RQ3 重建源码时，`development/materialize_sources.py` 在固定的维护版本上应用 `provenance/patches/packed-exec-paths.patch`。`source-manifest.json` 记录基线、补丁和生成的每个文件，直接编辑的 `src/` 与重建结果应当一致。
+RQ3 重建源码时，`development/materialize_sources.py` 按顺序应用 `packed-exec-paths.patch` 和 `file-verifier-and-event-time.patch`。`source-manifest.json` 记录基线、补丁和生成的每个文件。
+
+RQ1 · 新版内核路径将文件规则扫描、路径比较及放行后的信息流更新拆成可独立验证的 BPF 子程序。拒绝发生在放行后的更新之前。拒绝 JSONL 中的 `kernel_monotonic_ns` 来自内核事件，可与同一次系统启动的 AgentSight 时间戳比较。
 
 ActPlane 是真实 OS 效果的强制执行面。主要保护对象是合法任务触发后，隐藏脚本、依赖钩子、解释器或后代进程执行的非预期文件、进程和网络操作。
 

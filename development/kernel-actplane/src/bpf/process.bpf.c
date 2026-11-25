@@ -2018,6 +2018,33 @@ static __always_inline void te_capture_remove_identity(struct te_rule_eval *eval
 	eval->has_path_identity = eval->path_parent.ino != 0;
 }
 
+#ifndef ACTPLANE_LEGACY_KERNEL
+/* The caller populates the per-CPU evaluation slot before each scan. Verify
+ * the complete rule scan once, independently of each LSM access branch. */
+__noinline int te_scan_current_file_rules(void)
+{
+	struct eval_scratch *scratch = eval_scratch_buf();
+	return scratch ? te_check_labels_impl(&scratch->eval, 0, te_count(0)) : -1;
+}
+
+/* Account for an allowed operation using the same target and inode captured
+ * for the rule scan. Keep provenance traversal out of each verdict path. */
+__noinline int te_record_current_file_flow(__u32 access)
+{
+	struct eval_scratch *scratch = eval_scratch_buf();
+	if (!scratch)
+		return 0;
+	struct te_rule_eval *e = &scratch->eval;
+	if (access & TE_ACCESS_READ)
+		te_read(e->pid, &e->fid, e->target);
+	if (access & TE_ACCESS_WRITE)
+		te_write_flow(e->pid, &e->fid, e->target);
+	return 0;
+}
+#else
+#define te_scan_current_file_rules() te_check_file_labels(eval)
+#endif
+
 static __always_inline int te_handle_file_event_ref(pid_t pid, const char *target,
 						    struct file_id *fid, __u32 access,
 						    __u32 mode, const struct path *dir,
@@ -2065,7 +2092,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
 		eval->op = TOP_OPEN;
-		candidate = te_check_file_labels(eval);
+		candidate = te_scan_current_file_rules();
 		if (te_better_match(candidate, eval->effect, eval->event_rule,
 				    eval->event_effect)) {
 			eval->event_rule = candidate;
@@ -2085,7 +2112,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 	if ((access & TE_ACCESS_WRITE) && (policy_features & TE_POLICY_WRITE_RULES)) {
 		eval->effect = TEFFECT_BLOCK;
 		eval->op = TOP_WRITE;
-		candidate = te_check_file_labels(eval);
+		candidate = te_scan_current_file_rules();
 		if (te_better_match(candidate, eval->effect, eval->event_rule,
 				    eval->event_effect)) {
 			eval->event_rule = candidate;
@@ -2105,7 +2132,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 	if ((access & TE_ACCESS_UNLINK) && (policy_features & TE_POLICY_UNLINK_RULES)) {
 		eval->effect = TEFFECT_BLOCK;
 		eval->op = TOP_UNLINK;
-		candidate = te_check_file_labels(eval);
+		candidate = te_scan_current_file_rules();
 		if (te_better_match(candidate, eval->effect, eval->event_rule,
 				    eval->event_effect)) {
 			eval->event_rule = candidate;
@@ -2136,6 +2163,13 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 		}
 	}
 
+#ifndef ACTPLANE_LEGACY_KERNEL
+	if (mode == TE_MODE_BLOCK) {
+		if ((policy_features & TE_POLICY_FILE_FLOW) && (access & (TE_ACCESS_READ | TE_ACCESS_WRITE)))
+			te_record_current_file_flow(access);
+		return 0;
+	}
+#endif
 	if ((policy_features & TE_POLICY_FILE_FLOW) && (access & TE_ACCESS_READ))
 		te_read(pid, fid, target);
 	if ((policy_features & TE_POLICY_FILE_FLOW) && (access & TE_ACCESS_WRITE))

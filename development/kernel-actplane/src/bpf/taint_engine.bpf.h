@@ -235,10 +235,12 @@ static long __taint_streq_cb(__u32 idx, void *_ctx)
 	return 0;
 }
 
-static __noinline int taint_streq(const char *a, const char *b)
+TE_MATCH_LINKAGE int taint_streq(const char *a, const char *b)
 {
 	struct __taint_cmp_ctx c = { .a = a, .b = b };
 
+	if (!a || !b)
+		return 0;
 	bpf_loop(TAINT_PAT_LEN, __taint_streq_cb, &c, 0);
 	return c.diff == 0;
 }
@@ -257,10 +259,12 @@ static long __taint_prefix_cb(__u32 idx, void *_ctx)
 	return 0;
 }
 
-static __noinline int taint_prefix(const char *text, const char *pre)
+TE_MATCH_LINKAGE int taint_prefix(const char *text, const char *pre)
 {
 	struct __taint_cmp_ctx c = { .a = text, .b = pre };
 
+	if (!text || !pre)
+		return 0;
 	bpf_loop(TAINT_PAT_LEN, __taint_prefix_cb, &c, 0);
 	return c.anynz != 0 && c.diff == 0;
 }
@@ -3332,7 +3336,7 @@ static int te_snapshot_rule_exec_complex_cb(__u32 i, void *vc)
  * The rule loop runs via bpf_loop() with the count from the ts_counts map, so
  * the callback is verified ONCE — verifier cost is independent of rule count,
  * which (with the branchless matchers) lets 100+ rules load in one program. */
-static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int start,
+static __always_inline int te_check_labels_impl(struct te_rule_eval *e, unsigned int start,
 					     unsigned int count)
 {
 	struct te_rule_ctx c = { .e = e };
@@ -3362,6 +3366,12 @@ static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int
 		e->matched_rule_digest = e->best_rule_digest;
 	}
 	return e->best_rule;
+}
+
+static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int start,
+					     unsigned int count)
+{
+	return te_check_labels_impl(e, start, count);
 }
 
 #ifdef ACTPLANE_LEGACY_KERNEL

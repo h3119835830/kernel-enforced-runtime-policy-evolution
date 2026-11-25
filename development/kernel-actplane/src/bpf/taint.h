@@ -223,8 +223,14 @@ static __always_inline long te_iszero64(unsigned long x)
 }
 
 #ifdef __BPF__
-static __noinline int taint_streq(const char *a, const char *b);
-static __noinline int taint_prefix(const char *text, const char *pre);
+#ifdef ACTPLANE_LEGACY_KERNEL
+#define TE_MATCH_LINKAGE static __noinline
+#else
+/* Global, typed subprograms let the verifier check byte comparisons once. */
+#define TE_MATCH_LINKAGE __noinline
+#endif
+TE_MATCH_LINKAGE int taint_streq(const char *a, const char *b);
+TE_MATCH_LINKAGE int taint_prefix(const char *text, const char *pre);
 #else
 /* Exact C-string comparison. Bytes after the shared NUL are not semantic. */
 static TAINT_NOINLINE int taint_streq(const char *a, const char *b)

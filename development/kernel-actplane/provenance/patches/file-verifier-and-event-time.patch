@@ -1,0 +1,209 @@
+diff --git a/bpf/process.bpf.c b/bpf/process.bpf.c
+index 9f93da6..5d2d752 100644
+--- a/bpf/process.bpf.c
++++ b/bpf/process.bpf.c
+@@ -2018,6 +2018,33 @@ static __always_inline void te_capture_remove_identity(struct te_rule_eval *eval
+ 	eval->has_path_identity = eval->path_parent.ino != 0;
+ }
+ 
++#ifndef ACTPLANE_LEGACY_KERNEL
++/* The caller populates the per-CPU evaluation slot before each scan. Verify
++ * the complete rule scan once, independently of each LSM access branch. */
++__noinline int te_scan_current_file_rules(void)
++{
++	struct eval_scratch *scratch = eval_scratch_buf();
++	return scratch ? te_check_labels_impl(&scratch->eval, 0, te_count(0)) : -1;
++}
++
++/* Account for an allowed operation using the same target and inode captured
++ * for the rule scan. Keep provenance traversal out of each verdict path. */
++__noinline int te_record_current_file_flow(__u32 access)
++{
++	struct eval_scratch *scratch = eval_scratch_buf();
++	if (!scratch)
++		return 0;
++	struct te_rule_eval *e = &scratch->eval;
++	if (access & TE_ACCESS_READ)
++		te_read(e->pid, &e->fid, e->target);
++	if (access & TE_ACCESS_WRITE)
++		te_write_flow(e->pid, &e->fid, e->target);
++	return 0;
++}
++#else
++#define te_scan_current_file_rules() te_check_file_labels(eval)
++#endif
++
+ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *target,
+ 						    struct file_id *fid, __u32 access,
+ 						    __u32 mode, const struct path *dir,
+@@ -2065,7 +2092,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
+ 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
+ 		eval->op = TOP_OPEN;
+-		candidate = te_check_file_labels(eval);
++		candidate = te_scan_current_file_rules();
+ 		if (te_better_match(candidate, eval->effect, eval->event_rule,
+ 				    eval->event_effect)) {
+ 			eval->event_rule = candidate;
+@@ -2085,7 +2112,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 	if ((access & TE_ACCESS_WRITE) && (policy_features & TE_POLICY_WRITE_RULES)) {
+ 		eval->effect = TEFFECT_BLOCK;
+ 		eval->op = TOP_WRITE;
+-		candidate = te_check_file_labels(eval);
++		candidate = te_scan_current_file_rules();
+ 		if (te_better_match(candidate, eval->effect, eval->event_rule,
+ 				    eval->event_effect)) {
+ 			eval->event_rule = candidate;
+@@ -2105,7 +2132,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 	if ((access & TE_ACCESS_UNLINK) && (policy_features & TE_POLICY_UNLINK_RULES)) {
+ 		eval->effect = TEFFECT_BLOCK;
+ 		eval->op = TOP_UNLINK;
+-		candidate = te_check_file_labels(eval);
++		candidate = te_scan_current_file_rules();
+ 		if (te_better_match(candidate, eval->effect, eval->event_rule,
+ 				    eval->event_effect)) {
+ 			eval->event_rule = candidate;
+@@ -2136,6 +2163,13 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 		}
+ 	}
+ 
++#ifndef ACTPLANE_LEGACY_KERNEL
++	if (mode == TE_MODE_BLOCK) {
++		if ((policy_features & TE_POLICY_FILE_FLOW) && (access & (TE_ACCESS_READ | TE_ACCESS_WRITE)))
++			te_record_current_file_flow(access);
++		return 0;
++	}
++#endif
+ 	if ((policy_features & TE_POLICY_FILE_FLOW) && (access & TE_ACCESS_READ))
+ 		te_read(pid, fid, target);
+ 	if ((policy_features & TE_POLICY_FILE_FLOW) && (access & TE_ACCESS_WRITE))
+diff --git a/bpf/taint.h b/bpf/taint.h
+index d555f01..c2fd81a 100644
+--- a/bpf/taint.h
++++ b/bpf/taint.h
+@@ -223,8 +223,14 @@ static __always_inline long te_iszero64(unsigned long x)
+ }
+ 
+ #ifdef __BPF__
+-static __noinline int taint_streq(const char *a, const char *b);
+-static __noinline int taint_prefix(const char *text, const char *pre);
++#ifdef ACTPLANE_LEGACY_KERNEL
++#define TE_MATCH_LINKAGE static __noinline
++#else
++/* Global, typed subprograms let the verifier check byte comparisons once. */
++#define TE_MATCH_LINKAGE __noinline
++#endif
++TE_MATCH_LINKAGE int taint_streq(const char *a, const char *b);
++TE_MATCH_LINKAGE int taint_prefix(const char *text, const char *pre);
+ #else
+ /* Exact C-string comparison. Bytes after the shared NUL are not semantic. */
+ static TAINT_NOINLINE int taint_streq(const char *a, const char *b)
+diff --git a/bpf/taint_engine.bpf.h b/bpf/taint_engine.bpf.h
+index b7354f9..94965b6 100644
+--- a/bpf/taint_engine.bpf.h
++++ b/bpf/taint_engine.bpf.h
+@@ -235,10 +235,12 @@ static long __taint_streq_cb(__u32 idx, void *_ctx)
+ 	return 0;
+ }
+ 
+-static __noinline int taint_streq(const char *a, const char *b)
++TE_MATCH_LINKAGE int taint_streq(const char *a, const char *b)
+ {
+ 	struct __taint_cmp_ctx c = { .a = a, .b = b };
+ 
++	if (!a || !b)
++		return 0;
+ 	bpf_loop(TAINT_PAT_LEN, __taint_streq_cb, &c, 0);
+ 	return c.diff == 0;
+ }
+@@ -257,10 +259,12 @@ static long __taint_prefix_cb(__u32 idx, void *_ctx)
+ 	return 0;
+ }
+ 
+-static __noinline int taint_prefix(const char *text, const char *pre)
++TE_MATCH_LINKAGE int taint_prefix(const char *text, const char *pre)
+ {
+ 	struct __taint_cmp_ctx c = { .a = text, .b = pre };
+ 
++	if (!text || !pre)
++		return 0;
+ 	bpf_loop(TAINT_PAT_LEN, __taint_prefix_cb, &c, 0);
+ 	return c.anynz != 0 && c.diff == 0;
+ }
+@@ -3332,7 +3336,7 @@ static int te_snapshot_rule_exec_complex_cb(__u32 i, void *vc)
+  * The rule loop runs via bpf_loop() with the count from the ts_counts map, so
+  * the callback is verified ONCE — verifier cost is independent of rule count,
+  * which (with the branchless matchers) lets 100+ rules load in one program. */
+-static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int start,
++static __always_inline int te_check_labels_impl(struct te_rule_eval *e, unsigned int start,
+ 					     unsigned int count)
+ {
+ 	struct te_rule_ctx c = { .e = e };
+@@ -3364,6 +3368,12 @@ static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int
+ 	return e->best_rule;
+ }
+ 
++static __noinline int te_check_labels_range(struct te_rule_eval *e, unsigned int start,
++					     unsigned int count)
++{
++	return te_check_labels_impl(e, start, count);
++}
++
+ #ifdef ACTPLANE_LEGACY_KERNEL
+ #define te_check_labels(e) te_check_labels_range((e), te_rule_start((e)->op), te_rule_count((e)->op))
+ #define te_check_file_labels(e) te_check_labels_range((e), 0, legacy_n_file_rules)
+diff --git a/crates/actplane-runtime/src/report.rs b/crates/actplane-runtime/src/report.rs
+index d0b7e12..aa427d0 100644
+--- a/crates/actplane-runtime/src/report.rs
++++ b/crates/actplane-runtime/src/report.rs
+@@ -14,6 +14,8 @@ pub struct RuleFeedbackContext {
+ 
+ #[derive(serde::Deserialize)]
+ pub struct Violation {
++    #[serde(default)]
++    timestamp_ns: Option<u64>,
+     pid: i32,
+     ppid: i32,
+     comm: String,
+@@ -80,6 +82,7 @@ struct ViolationProvenance {
+ /// Map the eBPF crate's violation into the collector's reporting struct.
+ pub fn to_violation(v: &ebpf_ifc_engine::Violation) -> Violation {
+     Violation {
++        timestamp_ns: Some(v.timestamp_ns),
+         pid: v.pid,
+         ppid: v.ppid,
+         comm: v.comm.clone(),
+@@ -278,6 +281,9 @@ pub fn append_violation_event_context(
+         "taint_label": format!("0x{:x}", v.taint_label),
+         "matched_label": format!("0x{:x}", v.matched_label),
+     });
++    if let Some(ns) = v.timestamp_ns {
++        record["kernel_monotonic_ns"] = json!(ns);
++    }
+     if let Some(op) = v.op {
+         record["op"] = json!(kernel_op_name(op));
+         record["op_code"] = json!(op);
+@@ -514,6 +520,7 @@ mod tests {
+             labels,
+         };
+         let v = Violation {
++            timestamp_ns: None,
+             pid: 10,
+             ppid: 1,
+             comm: "git".to_string(),
+@@ -590,6 +597,7 @@ mod tests {
+             labels,
+         };
+         let v = Violation {
++            timestamp_ns: Some(987),
+             pid: 10,
+             ppid: 1,
+             comm: "git".to_string(),
+@@ -644,6 +652,7 @@ mod tests {
+         assert_eq!(value["domain_id"], 23);
+         assert_eq!(value["session_root"], 10);
+         assert_eq!(value["tool_call_tag"], "123");
++        assert_eq!(value["kernel_monotonic_ns"], 987);
+         assert_eq!(value["matched_labels"], "0x3");
+         assert_eq!(value["matched_label_name"], "LOCAL_SECRET");
+         assert_eq!(value["matched_label_names"][0], "LOCAL_SECRET");
