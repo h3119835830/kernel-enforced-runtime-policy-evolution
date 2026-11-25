@@ -84,6 +84,7 @@ SPECS = {
             ("cargo", "test", "-p", "actplane-ifc-compiler"),
         ),
         exclusions=("bpf/prebuilt/*.o", "libbpf submodule payload", "bpftool submodule payload", "local runtime state"),
+        overlay_patches=("provenance/patches/packed-exec-paths.patch",),
     ),
 }
 

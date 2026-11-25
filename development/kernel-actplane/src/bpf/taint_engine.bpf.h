@@ -344,7 +344,9 @@ static __always_inline int te_path_match(unsigned int kind, const char *text,
 #ifdef ACTPLANE_LEGACY_KERNEL
 	__u32 key = 0;
 	struct te_path_cmp_scratch *s = bpf_map_lookup_elem(&ts_path_cmp, &key);
-	__u64 diff = 0;
+	/* Volatile keeps Clang from rewriting the aggregate into 128 early-exit
+	 * branches, which would explode verifier states inside the outer set loop. */
+	volatile __u64 diff = 0;
 	if (!s) return 0;
 	if (kind == TAINT_MATCH_ANY || kind == TAINT_MATCH_CONTAINS)
 		return kind == TAINT_MATCH_ANY;
@@ -636,20 +638,6 @@ static __always_inline int te_snapshot_path_anchor_match(
 			return 1;
 	}
 	return 0;
-}
-
-static __always_inline int te_snapshot_cond_anchor_match_at(
-		const struct taint_rule *r, struct te_rule_eval *e, int index)
-{
-	__u8 kind = r->cond_anchor_kind[index];
-	__u64 ino = r->cond_anchor_ino[index];
-	__u64 name_hash = r->cond_anchor_name_hash[index];
-	__u32 dev = r->cond_anchor_dev[index];
-
-	if (!e->has_path_identity || !ino || kind != TE_PATH_ANCHOR_EXACT_PARENT)
-		return 0;
-	return te_file_id_matches_anchor(&e->path_parent, ino, dev) &&
-	       name_hash && te_fnv1a(e->path_name) == name_hash;
 }
 
 struct eval_scratch {
@@ -2549,8 +2537,142 @@ static __always_inline void te_recv_flow(__u32 ip, pid_t pid)
 	}
 }
 
-static __always_inline int te_cond_satisfied(const struct taint_rule *r,
-					     struct te_rule_eval *e)
+/* Keep each target-set matcher operation-specific.  Rule scans already execute
+ * inside bpf_loop callbacks, so a second nested bpf_loop here would silently
+ * skip its callback at runtime on supported kernels.  Instead, use one bounded
+ * native loop and a branchless, fully-unrolled exact comparison.  Both buffers
+ * are zero-filled fixed-size ABI fields, so comparing the complete field is
+ * equivalent to C-string equality without multiplying verifier branches. */
+/* Exec identities are compiler-limited to 31 bytes.  Comparing the complete
+ * 32-byte field (including the NUL terminator) keeps the comparison exact while
+ * avoiding the verifier state explosion caused by 128 byte-wise branches. */
+#define TE_EXEC_IDENTITY_FIELD_LEN 32
+static __always_inline int te_target_set_exec_exact_equal(const char *actual,
+							   const char *expected)
+{
+	__u64 diff = 0;
+
+#pragma clang loop unroll(full)
+	for (int i = 0; i < TE_EXEC_IDENTITY_FIELD_LEN; i += sizeof(__u64)) {
+		__u64 ac, ec;
+
+		__builtin_memcpy(&ac, actual + i, sizeof(ac));
+		__builtin_memcpy(&ec, expected + i, sizeof(ec));
+		diff |= ac ^ ec;
+		barrier_var(diff);
+	}
+	return diff == 0;
+}
+
+static __noinline int te_target_set_endpoint_match(const struct taint_rule *r,
+						    struct te_rule_eval *e)
+{
+	TAINT_UNROLL
+	for (int i = 0; i < MAX_TAINT_TARGET_SET; i++) {
+		if (i >= r->cond_count)
+			break;
+		if ((e->ip & r->cond_ipv4_mask[i]) == r->cond_ipv4[i])
+			return 1;
+	}
+	return 0;
+}
+
+static __always_inline __u64 te_exec_target_set_hash(
+		const struct taint_rule *r, int index)
+{
+	if (index < MAX_TAINT_TARGET_SET)
+		return r->cond_anchor_ino[index];
+	return r->cond_anchor_name_hash[index - MAX_TAINT_TARGET_SET];
+}
+
+static __always_inline const char *te_exec_target_set_identity(
+		const struct taint_rule *r, int index)
+{
+	int slot = index >> 2;
+	int offset = (index & 3) * TE_EXEC_IDENTITY_FIELD_LEN;
+
+	if (slot < 0 || slot >= MAX_TAINT_TARGET_SET)
+		return 0;
+	barrier_var(slot);
+	barrier_var(offset);
+	return &r->cond_pat[slot][offset];
+}
+
+static __noinline int te_target_set_exec_match(const struct taint_rule *r,
+						struct te_rule_eval *e)
+{
+	__u64 target_hash = te_fnv1a(e->target);
+
+	TAINT_UNROLL
+	for (int i = 0; i < MAX_TAINT_EXEC_TARGET_SET; i++) {
+		const char *expected;
+
+		if (i >= r->cond_count)
+			break;
+		if (te_exec_target_set_hash(r, i) != target_hash)
+			continue;
+		expected = te_exec_target_set_identity(r, i);
+		return expected &&
+		       te_target_set_exec_exact_equal(e->target, expected);
+	}
+	return 0;
+}
+
+static __noinline int te_target_set_anchor_match(const struct taint_rule *r,
+						  struct te_rule_eval *e)
+{
+	__u64 name_hash;
+
+	if (!e->has_path_identity)
+		return 0;
+	name_hash = te_fnv1a(e->path_name);
+	TAINT_UNROLL
+	for (int i = 0; i < MAX_TAINT_TARGET_SET; i++) {
+		if (i >= r->cond_count)
+			break;
+		if (r->cond_anchor_kind[i] != TE_PATH_ANCHOR_EXACT_PARENT ||
+		    !r->cond_anchor_ino[i] || !r->cond_anchor_name_hash[i])
+			continue;
+		if (te_file_id_matches_anchor(&e->path_parent,
+				r->cond_anchor_ino[i], r->cond_anchor_dev[i]) &&
+		    name_hash == r->cond_anchor_name_hash[i])
+			return 1;
+	}
+	return 0;
+}
+
+/* Exec hooks use dedicated callbacks.  Keep their condition evaluator separate
+ * so the verifier never has to explore the 128-byte file-path matcher while it
+ * is proving an exec program. */
+static __noinline int te_exec_path_allowed(const struct taint_rule *r,
+					   struct te_rule_eval *e)
+{
+	if (!(policy_features & TE_POLICY_EXEC_PATHS) || e->op != TOP_EXEC || e->path_name[0] != '/')
+		return 0;
+	__u64 hash = te_fnv1a(e->path_name);
+#pragma clang loop unroll(disable)
+	for (int i = 0; i < MAX_TAINT_EXEC_TARGET_SET; i++) {
+		if (i >= r->cond_count)
+			break;
+		if (te_exec_target_set_hash(r, i) != hash)
+			continue;
+		const char *expected = &r->cond_pat[i / 2][(i % 2) * 64];
+		__u64 diff = 0;
+#pragma clang loop unroll(full)
+		for (int j = 0; j < 64; j += sizeof(__u64)) {
+			__u64 a, b;
+			__builtin_memcpy(&a, e->path_name + j, sizeof(a));
+			__builtin_memcpy(&b, expected + j, sizeof(b));
+			diff |= a ^ b;
+			barrier_var(diff);
+		}
+		return diff == 0;
+	}
+	return 0;
+}
+
+static __noinline int te_exec_cond_satisfied(const struct taint_rule *r,
+					      struct te_rule_eval *e)
 {
 	if (r->cond_kind == TCOND_NONE)
 		return 0;
@@ -2560,57 +2682,56 @@ static __always_inline int te_cond_satisfied(const struct taint_rule *r,
 	}
 	if (r->cond_kind == TCOND_AFTER)
 		return te_after_satisfied(r, e->pid);
+	if (r->cond_kind == TCOND_EXEC_PATHS)
+		return te_exec_path_allowed(r, e);
+	if (r->cond_kind == TCOND_TARGET_ONE_OF)
+		return te_target_set_exec_match(r, e);
+	if (r->cond_kind == TCOND_TARGET) {
+		int m = te_exec_rule_match(r->cond_match, e->target,
+					   r->cond_pat[0]);
+		return r->cond_neg ? !m : m;
+	}
+	return 0;
+}
+
+static __noinline int te_cond_satisfied(const struct taint_rule *r,
+					struct te_rule_eval *e)
+{
+	if (r->cond_kind == TCOND_EXEC_PATHS)
+		return 0; /* No trusted pre-exec path in this evaluator. */
+	if (r->cond_kind == TCOND_NONE)
+		return 0;
+	if (r->cond_kind == TCOND_LINEAGE) {
+		struct proc_state *p = te_get_domain(e->pid, r->domain_id);
+		return p && (p->lin_gates & r->gate);
+	}
+	if (r->cond_kind == TCOND_AFTER)
+		return te_after_satisfied(r, e->pid);
 	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
-		int m = 0;
-		if (e->op == TOP_EXEC) {
-			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
-			if (r->cond_count > 1)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
-			if (r->cond_count > 2)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
-			if (r->cond_count > 3)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
-			if (r->cond_count > 4)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
-		} else if (e->use_path_anchor) {
-			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
-			if (r->cond_count > 1)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
-			if (r->cond_count > 2)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
-			if (r->cond_count > 3)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
-			if (r->cond_count > 4)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
-		} else {
-			m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
-			if (r->cond_count > 1)
-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
-			if (r->cond_count > 2)
-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
-			if (r->cond_count > 3)
-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
-			if (r->cond_count > 4)
-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
-		}
-		return m;
+		if (e->op == TOP_CONNECT || e->op == TOP_RECV)
+			return te_target_set_endpoint_match(r, e);
+		/* File target sets are absolute exact paths.  The trusted loader
+		 * materializes each path as parent inode/device plus basename hash,
+		 * which remains exact without a verifier-expensive 32x128-byte scan. */
+		return te_target_set_anchor_match(r, e);
 	}
 	/* TCOND_TARGET */
 	int m;
 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
-		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
-	else if (e->op == TOP_EXEC)
-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
-	else if (e->op == TOP_UNLINK || e->use_path_anchor)
+		m = ((e->ip & r->cond_ipv4_mask[0]) == r->cond_ipv4[0]);
+	else if (e->op == TOP_UNLINK ||
+		 (e->use_path_anchor && r->cond_anchor_kind[0]))
 		m = te_snapshot_path_anchor_match(r, e, 1);
 	else
 		m = te_path_match(r->cond_match, e->target, r->cond_pat[0]);
 	return r->cond_neg ? !m : m;
 }
 
-static __always_inline int te_snapshot_cond_satisfied(const struct taint_rule *r,
-						      struct te_rule_eval *e)
+static __noinline int te_snapshot_cond_satisfied(const struct taint_rule *r,
+						 struct te_rule_eval *e)
 {
+	if (r->cond_kind == TCOND_EXEC_PATHS)
+		return 0;
 	if (r->cond_kind == TCOND_NONE)
 		return 0;
 	if (r->cond_kind == TCOND_LINEAGE) {
@@ -2620,46 +2741,15 @@ static __always_inline int te_snapshot_cond_satisfied(const struct taint_rule *r
 	if (r->cond_kind == TCOND_AFTER)
 		return te_after_satisfied(r, e->pid);
 	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
-		int m = 0;
-		if (e->op == TOP_EXEC) {
-			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
-			if (r->cond_count > 1)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
-			if (r->cond_count > 2)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
-			if (r->cond_count > 3)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
-			if (r->cond_count > 4)
-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
-		} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
-			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
-			if (r->cond_count > 1)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
-			if (r->cond_count > 2)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
-			if (r->cond_count > 3)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
-			if (r->cond_count > 4)
-				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
-		} else {
-			m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[0]);
-			if (r->cond_count > 1)
-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[1]);
-			if (r->cond_count > 2)
-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[2]);
-			if (r->cond_count > 3)
-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[3]);
-			if (r->cond_count > 4)
-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[4]);
-		}
-		return m;
+		if (e->op == TOP_CONNECT || e->op == TOP_RECV)
+			return te_target_set_endpoint_match(r, e);
+		return te_target_set_anchor_match(r, e);
 	}
 	int m;
 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
-		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
-	else if (e->op == TOP_EXEC)
-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
-	else if (e->op == TOP_UNLINK || e->use_path_anchor)
+		m = ((e->ip & r->cond_ipv4_mask[0]) == r->cond_ipv4[0]);
+	else if (e->op == TOP_UNLINK ||
+		 (e->use_path_anchor && r->cond_anchor_kind[0]))
 		m = te_snapshot_path_anchor_match(r, e, 1);
 	else
 		m = te_snapshot_event_path_match(r->cond_match, e, r->cond_pat[0]);
@@ -2707,7 +2797,8 @@ static __noinline int te_rule_effect(struct te_rule_eval *e, unsigned int idx)
 	} else if (e->op == TOP_EXEC) {
 		if (!te_exec_rule_match(rp->match, e->target, rp->target))
 			return -1;
-	} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
+	} else if (e->op == TOP_UNLINK ||
+		   (e->use_path_anchor && rp->path_anchor_kind)) {
 		if (!te_snapshot_path_anchor_match(rp, e, 0))
 			return -1;
 	} else if (!te_path_match(rp->match, e->target, rp->target)) {
@@ -2778,7 +2869,7 @@ static __noinline int te_rule_effect_exec_simple(struct te_rule_eval *e,
 	if (!te_exec_simple_match(rp->match, e->target, rp->target))
 		return -1;
 #ifdef ACTPLANE_LEGACY_KERNEL
-	if (te_cond_satisfied(rp, e))
+	if (te_exec_cond_satisfied(rp, e))
 		return -1;
 #endif
 #ifndef ACTPLANE_LEGACY_KERNEL
@@ -2845,7 +2936,7 @@ static __noinline int te_rule_effect_exec_complex(struct te_rule_eval *e,
 		if (!a || !taint_arg_match(a->slots, rp->arg))
 			return -1;
 	}
-	if (te_cond_satisfied(rp, e))
+	if (te_exec_cond_satisfied(rp, e))
 		return -1;
 	e->matched_rule = (int)rp->rule_id;
 	e->matched_index = (int)idx;
@@ -2874,7 +2965,8 @@ static __noinline int te_rule_effect_no_args(struct te_rule_eval *e,
 
 	if (!cap_policy_rule_bound(rp->domain_id, idx))
 		return -1;
-	if (rp->op != e->op)
+	/* This callback is used only by the pre-exec LSM path. */
+	if (rp->op != TOP_EXEC)
 		return -1;
 	if (rp->domain_id != 0 && rp->domain_id != e->current_domain_id &&
 	    !cap_domain_matches_pid(e->pid, rp->domain_id))
@@ -2892,19 +2984,13 @@ static __noinline int te_rule_effect_no_args(struct te_rule_eval *e,
 		labels = e->current_labels;
 	else
 		labels = te_labels_for_domain(e->pid, rp->domain_id);
-	if (e->include_file_labels && e->has_fid)
-		labels |= te_file_stored_labels_domain(&e->fid, e->pid, rp->domain_id);
 	if (!taint_mask_ok(labels, rp->req, rp->forbid))
 		return -1;
-	if (e->op == TOP_EXEC) {
-		if (rp->arg[0] != '\0')
-			return -1;
-		if (!taint_exec_match(rp->match, e->target, rp->target))
-			return -1;
-	} else {
+	if (rp->arg[0] != '\0')
 		return -1;
-	}
-	if (te_cond_satisfied(rp, e))
+	if (!taint_exec_match(rp->match, e->target, rp->target))
+		return -1;
+	if (te_exec_cond_satisfied(rp, e))
 		return -1;
 	e->matched_rule = (int)rp->rule_id;
 	e->matched_index = (int)idx;
@@ -3004,7 +3090,8 @@ static __noinline int te_snapshot_rule_effect_entry(struct te_rule_eval *e,
 		} else if (!taint_exec_match(rp->match, e->target, rp->target)) {
 			return -1;
 		}
-	} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
+	} else if (e->op == TOP_UNLINK ||
+		   (e->use_path_anchor && rp->path_anchor_kind)) {
 		if (!te_snapshot_path_anchor_match(rp, e, 0))
 			return -1;
 	} else if (!te_snapshot_event_path_match(rp->match, e, rp->target)) {
@@ -3016,9 +3103,15 @@ static __noinline int te_snapshot_rule_effect_entry(struct te_rule_eval *e,
 		if (!a || !taint_arg_match(a->slots, rp->arg))
 			return -1;
 	}
-	if (mode != TE_SNAPSHOT_RULE_EXEC_SIMPLE &&
-	    te_snapshot_cond_satisfied(rp, e))
-		return -1;
+	if (mode != TE_SNAPSHOT_RULE_EXEC_SIMPLE) {
+		if (mode == TE_SNAPSHOT_RULE_EXEC_COMPLEX ||
+		    mode == TE_SNAPSHOT_RULE_EXEC_NO_ARGS) {
+			if (te_exec_cond_satisfied(rp, e))
+				return -1;
+		} else if (te_snapshot_cond_satisfied(rp, e)) {
+			return -1;
+		}
+	}
 	e->matched_rule = (int)rp->rule_id;
 	e->matched_index = (int)(MAX_TAINT_RULES + idx);
 	e->matched_domain_id = rp->domain_id;

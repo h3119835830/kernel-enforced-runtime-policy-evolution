@@ -2,6 +2,8 @@
 // Copyright (c) 2026 eunomia-bpf org.
 //! Parsed form of the ActPlane taint DSL (docs/rule-language.md §2).
 
+pub(crate) const MAX_TARGET_SET: usize = 64;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     File,
@@ -49,10 +51,14 @@ pub enum Cond {
         negate: bool,
         pattern: String,
     },
-    /// A bounded set of exact file targets. This is intentionally distinct
+    /// A bounded set of exact file, executable, or endpoint targets. This is intentionally distinct
     /// from repeated `unless target` clauses: the entries are ORed inside one
     /// kernel rule, so every listed path is an exception to the block.
     TargetOneOf {
+        patterns: Vec<String>,
+    },
+    /// Resolved executable locations, compared only at the pre-exec LSM hook.
+    ExecPaths {
         patterns: Vec<String>,
     },
     LineageIncludes {

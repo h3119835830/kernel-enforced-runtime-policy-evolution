@@ -1184,8 +1184,9 @@ fn render_dsl_cond(cond: &Cond) -> String {
                 format!("target \"{}\"", dsl_literal(pattern))
             }
         }
-        Cond::TargetOneOf { patterns } => format!(
-            "target-one-of {}",
+        Cond::TargetOneOf { patterns } | Cond::ExecPaths { patterns } => format!(
+            "{} {}",
+            if matches!(cond, Cond::ExecPaths { .. }) { "exec-path-in" } else { "target-one-of" },
             patterns
                 .iter()
                 .map(|pattern| format!("\"{}\"", dsl_literal(pattern)))
@@ -2189,8 +2190,9 @@ fn cond_summary(cond: &Cond) -> String {
                 format!("target \"{}\"", pattern)
             }
         }
-        Cond::TargetOneOf { patterns } => format!(
-            "target-one-of {}",
+        Cond::TargetOneOf { patterns } | Cond::ExecPaths { patterns } => format!(
+            "{} {}",
+            if matches!(cond, Cond::ExecPaths { .. }) { "exec-path-in" } else { "target-one-of" },
             patterns
                 .iter()
                 .map(|pattern| format!("\"{}\"", pattern))

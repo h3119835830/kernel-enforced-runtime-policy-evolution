@@ -38,7 +38,7 @@
 
 绝对精确路径和目录前缀文件策略会物化为可信文件系统身份锚点。在受支持的配置中，BPF-LSM hook 覆盖普通写入、截断式打开、create、link、symlink、mkdir、unlink、rmdir、rename-to、rename-away 和原子替换。
 
-`unlink` 仍是独立操作。精确 `target-one-of` 集合允许配置 2 至 5 个有界文件或可执行文件例外，不会把多个精确目标压缩成含义模糊的单个字符串规则。
+`unlink` 独立授权。文件和按程序名匹配的规则使用有界的 `target-one-of`。按文件位置授权时使用 `block exec "*" if AGENT unless exec-path-in ...`。内核根据待执行文件解析路径，允许链接到同一目标的软链接，拒绝仅同名的其他位置。
 
 effect 为 BLOCK、KILL 或 NOTIFY 的 snapshot 文件规则统一使用权威 LSM 文件 matcher。open-exit tracepoint 只负责基本标签传播和 `since write` 失效，不重复执行 snapshot matcher。普通 file-flow 状态仅限普通文件和目录，因此 `/dev/tty` 等设备不会成为跨进程复用的标签储存对象。
 

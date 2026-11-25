@@ -839,7 +839,7 @@ impl SimState {
             COND_AFTER => self.after_satisfied(r, pid),
             COND_TARGET => {
                 let m = match ip {
-                    Some(ip32) => (ip32 & r.cond_ipv4_mask) == r.cond_ipv4,
+                    Some(ip32) => (ip32 & r.cond_ipv4_mask[0]) == r.cond_ipv4[0],
                     None => match r.op {
                         OP_EXEC => {
                             exec_match(r.cond_match, target.unwrap_or(""), r.cond_pat_str(0))
@@ -855,11 +855,23 @@ impl SimState {
                 if r.cond_neg != 0 { !m } else { m }
             }
             COND_TARGET_ONE_OF => {
-                let target = target.unwrap_or("");
-                (0..usize::from(r.cond_count.min(5))).any(|index| match r.op {
-                    OP_EXEC => exec_match(M_EXACT, target, r.cond_pat_str(index)),
-                    _ => path_match(M_EXACT, target, r.cond_pat_str(index), self.features),
-                })
+                (0..usize::from(r.cond_count.min(if r.op == OP_EXEC { 64 } else { 32 }))).any(
+                    |index| match ip {
+                        Some(ip32) => (ip32 & r.cond_ipv4_mask[index]) == r.cond_ipv4[index],
+                        None => {
+                            let target = target.unwrap_or("");
+                            match r.op {
+                                OP_EXEC => exec_match(M_EXACT, target, r.exec_cond_pat_str(index)),
+                                _ => path_match(
+                                    M_EXACT,
+                                    target,
+                                    r.cond_pat_str(index),
+                                    self.features,
+                                ),
+                            }
+                        }
+                    },
+                )
             }
             _ => false,
         }
@@ -1005,6 +1017,7 @@ trait CRuleExt {
     fn pat(&self) -> &str;
     fn arg_str(&self) -> &str;
     fn cond_pat_str(&self, index: usize) -> &str;
+    fn exec_cond_pat_str(&self, index: usize) -> &str;
 }
 
 impl CRuleExt for CRule {
@@ -1016,6 +1029,14 @@ impl CRuleExt for CRule {
     }
     fn cond_pat_str(&self, index: usize) -> &str {
         self.cond_pat.get(index).map_or("", |pattern| cstr(pattern))
+    }
+    fn exec_cond_pat_str(&self, index: usize) -> &str {
+        if index >= 64 {
+            return "";
+        }
+        let slot = index / 4;
+        let offset = (index % 4) * 32;
+        cstr(&self.cond_pat[slot][offset..offset + 32])
     }
 }
 

@@ -89,7 +89,8 @@ rule NAME:
 - `Φ` is a boolean over labels of the **subject**: `L`, `not L`, `Φ and Φ`, `Φ or Φ`, `true`.
 - `COND` (optional) relaxes the rule:
   - `target PAT` — only when the object also matches PAT (positive scope), or `target not PAT` (allow-listed region).
-  - `target-one-of PAT PAT [PAT [PAT [PAT]]]` — allow one of two to five exact targets. File `open`/`write` entries must be unique canonical absolute paths. `exec` entries must lower to unique exact executable identities, which are basename identities under the exec matching contract. The entries are ORed inside one rule; globs are rejected.
+  - `target-one-of PAT PAT ...` allows an exact set of file targets, executable basenames or IPv4 endpoint conditions. Each operation enforces its own capacity.
+  - `exec-path-in PATH ...` allows resolved absolute executable paths on a wildcard `block exec` rule without argument conditions. The BPF LSM compares the pathname of the file presented for execution. Symlinks resolve to the same target. Hard links at other paths require their own entry. The compiler rejects oversized paths, wildcard entries and duplicate entries.
   - `lineage-includes exec G` — **mandatory mediation**: allowed iff an ancestor (incl. self) exec'd `G`.
   - `after exec G [exits N] [since EV…]` — **temporal**: allowed iff `exec G` happened earlier in this process's lineage. With `exits N`, the gate opens only after the matching process exits normally with status `N`. Plain `after` is *latching* (satisfied once `G` ever ran). The optional `since EV…` tail makes the gate go **stale** when a later invalidating event `EV` occurs (§1.9).
 
@@ -246,7 +247,8 @@ op_pattern  := "exec" PATTERN [ARG]
 expr        := term (("and"|"or") term)*
 term        := ["not"] IDENT | "true"
 cond        := "target" ["not"] PATTERN
-             | "target-one-of" PATTERN PATTERN [PATTERN [PATTERN [PATTERN]]]
+             | "target-one-of" PATTERN PATTERN {PATTERN}
+             | "exec-path-in" PATH {PATH}
              | "lineage-includes" "exec" PATTERN
              | "after" gate_event [ "exits" EXIT_CODE ] [ "since" since_event ("or" since_event)* ]
 gate_event  := ("exec"|"read"|"write"|"open"|"unlink") PATTERN

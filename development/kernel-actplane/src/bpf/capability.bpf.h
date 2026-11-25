@@ -315,9 +315,10 @@ static __always_inline int cap_update_supported(const struct taint_update *u)
 static __always_inline int cap_rule_supported(const struct taint_rule *r)
 {
 	if (r->cond_kind == TCOND_TARGET_ONE_OF &&
-	    ((r->op != TOP_OPEN && r->op != TOP_WRITE && r->op != TOP_EXEC) ||
+	    ((r->op != TOP_OPEN && r->op != TOP_WRITE && r->op != TOP_UNLINK && r->op != TOP_EXEC &&
+	      r->op != TOP_CONNECT && r->op != TOP_RECV) ||
 	     r->cond_match != TAINT_MATCH_EXACT ||
-	     r->cond_count < 2 || r->cond_count > 5))
+	     r->cond_count < 2 || r->cond_count > MAX_TAINT_TARGET_SET))
 		return 0;
 	if (r->effect == TEFFECT_BLOCK) {
 		if (r->op == TOP_EXEC && r->arg[0] == '\0' &&
@@ -679,7 +680,7 @@ static __always_inline int cap_append_update_entry(const struct cap_append_updat
 	if (!count || !entry || *count >= MAX_TAINT_UPDATES)
 		return -1;
 
-	__builtin_memcpy(entry, &r->entry, sizeof(*entry));
+	TE_COPY(entry, sizeof(*entry), &r->entry);
 	entry->domain_id = r->target_id;
 	__u32 idx = *count;
 	if (bpf_map_update_elem(&ts_updates, &idx, entry, BPF_ANY) != 0)
@@ -699,7 +700,7 @@ static __always_inline int cap_append_rule_entry(const struct cap_append_rule *r
 	if (!count || !entry || *count >= MAX_TAINT_RULES)
 		return -1;
 
-	__builtin_memcpy(entry, &r->entry, sizeof(*entry));
+	TE_COPY(entry, sizeof(*entry), &r->entry);
 	entry->domain_id = r->target_id;
 	__u32 idx = *count;
 	if (bpf_map_update_elem(&ts_rules, &idx, entry, BPF_ANY) != 0)

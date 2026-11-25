@@ -1147,6 +1147,28 @@ static __always_inline void emit_violation(pid_t pid, unsigned int rule_id,
 	bpf_ringbuf_submit(v, 0);
 }
 
+/* Keep the nineteen-field ring-buffer ABI behind a small file-event call.
+ * Passing those fields directly from the already-large file LSM program makes
+ * clang spill them into the caller frame and can push the verifier's combined
+ * stack above 512 bytes.  The evaluation record already lives in a per-CPU
+ * map, so this subprogram can read the same authoritative values without a
+ * second stack-sized argument block. */
+static __noinline void emit_file_violation(struct te_rule_eval *eval,
+					    __u32 mode)
+{
+	emit_violation(eval->pid, eval->event_rule, eval->target, 0,
+		       TE_OBJ_FILE, &eval->fid, eval->event_domain_id,
+		       eval->event_labels, eval->event_op,
+		       eval->event_action == TE_MODE_BLOCK ||
+			       (eval->event_action == TE_MODE_KILL &&
+				mode == TE_MODE_BLOCK),
+		       eval->event_action == TE_MODE_KILL, eval->event_effect,
+		       eval->event_snapshot_id, eval->event_snapshot_epoch,
+		       eval->event_policy_digest, eval->event_rule_uid,
+		       eval->event_source_rule_id, eval->event_rule_revision,
+		       eval->event_rule_digest);
+}
+
 static __always_inline int file_path(struct file *file, char *path, int path_sz)
 {
 	if (bpf_d_path(&file->f_path, path, path_sz) > 0)
@@ -1960,9 +1982,13 @@ static __always_inline void te_capture_remove_identity(struct te_rule_eval *eval
 	struct dentry *parent;
 	const unsigned char *name;
 
-	if (!dir || !dentry)
+	if (!dentry)
 		return;
-	parent = BPF_CORE_READ(dir, dentry);
+	/* Path-mutation hooks supply the containing directory explicitly.  File
+	 * hooks instead supply the opened file dentry; in that case its stable
+	 * parent is the authorization anchor. */
+	parent = dir ? BPF_CORE_READ(dir, dentry) :
+			 BPF_CORE_READ(dentry, d_parent);
 	if (!parent)
 		return;
 	/*
@@ -2033,9 +2059,9 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 		eval->fid = *fid;
 		eval->has_fid = 1;
 	}
-	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))
+	if (dentry)
 		te_capture_remove_identity(eval, dir, dentry);
-	eval->use_path_anchor = (access & TE_ACCESS_PATH_MUTATION) ? 1 : 0;
+	eval->use_path_anchor = eval->has_path_identity ? 1 : 0;
 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
 		eval->op = TOP_OPEN;
@@ -2100,21 +2126,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
 	if (eval->event_rule >= 0) {
 		eval->event_action = te_effect_mode(mode, eval->event_effect);
 		if (eval->event_action != TE_MODE_UNSUPPORTED)
-			emit_violation(pid, eval->event_rule, target, 0, TE_OBJ_FILE, fid,
-				       eval->event_domain_id, eval->event_labels,
-				       eval->event_op,
-				       eval->event_action == TE_MODE_BLOCK ||
-					       (eval->event_action == TE_MODE_KILL &&
-						mode == TE_MODE_BLOCK),
-				       eval->event_action == TE_MODE_KILL,
-				       eval->event_effect,
-				       eval->event_snapshot_id,
-				       eval->event_snapshot_epoch,
-				       eval->event_policy_digest,
-				       eval->event_rule_uid,
-				       eval->event_source_rule_id,
-				       eval->event_rule_revision,
-				       eval->event_rule_digest);
+			emit_file_violation(eval, mode);
 		if (eval->event_action == TE_MODE_BLOCK)
 			return -EPERM;
 		if (eval->event_action == TE_MODE_KILL) {
@@ -2215,10 +2227,19 @@ static __always_inline int te_handle_file(__u32 ref_kind, const void *a,
 	if (!te_is_regular_or_dir(a, b, ref_kind))
 		return 0;
 	if (ref_kind == TE_REF_FILE) {
+		struct dentry *dentry = BPF_CORE_READ((struct file *)a,
+						       f_path.dentry);
 		file_basename((struct file *)a, scratch->name,
 			      sizeof(scratch->name));
 		return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
-						access, mode, 0, 0, scratch->name);
+						access, mode, 0, dentry,
+						scratch->name);
+	}
+	if (ref_kind == TE_REF_PATH) {
+		struct dentry *dentry = BPF_CORE_READ((const struct path *)a,
+						       dentry);
+		return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
+						access, mode, 0, dentry, 0);
 	}
 	return te_handle_file_event(pid, scratch->path, &scratch->fid, access, mode);
 }
@@ -2419,15 +2440,15 @@ static __always_inline int te_handle_file_permission(struct file *file,
 	file_basename(file, scratch->name, sizeof(scratch->name));
 	te_resolve_file_id(TE_REF_FILE, file, 0, scratch->path, &scratch->fid);
 
-	return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
-					access, mode, 0, 0, scratch->name);
+	return te_handle_file_event_ref(
+		pid, scratch->path, &scratch->fid, access, mode, 0,
+		BPF_CORE_READ(file, f_path.dentry), scratch->name);
 }
 
 static __always_inline int te_handle_net(__u32 ref_kind, const void *a,
 					 const void *b, __u32 access,
 					 __u32 mode)
 {
-	char target[TAINT_PAT_LEN] = {};
 	struct te_event ev = {};
 	__u32 ip = 0;
 	pid_t pid;
@@ -2451,14 +2472,15 @@ static __always_inline int te_handle_net(__u32 ref_kind, const void *a,
 	ev.obj_kind = TE_OBJ_ENDPOINT;
 	ev.access = access;
 	ev.mode = mode;
-	ev.target = target;
+	/* Endpoint authorization and audit identity use the numeric conn_ip.  A
+	 * redundant 128-byte empty filename buffer only consumed BPF stack. */
+	ev.target = 0;
 	ev.ip = ip;
 	return te_handle_event(&ev, 0);
 }
 
 static __always_inline int te_handle_net_ip(__u32 ip, __u32 access, __u32 mode)
 {
-	char target[TAINT_PAT_LEN] = {};
 	struct te_event ev = {};
 	pid_t pid;
 
@@ -2474,7 +2496,7 @@ static __always_inline int te_handle_net_ip(__u32 ip, __u32 access, __u32 mode)
 	ev.obj_kind = TE_OBJ_ENDPOINT;
 	ev.access = access;
 	ev.mode = mode;
-	ev.target = target;
+	ev.target = 0;
 	ev.ip = ip;
 	return te_handle_event(&ev, 0);
 }
@@ -2518,7 +2540,7 @@ static __always_inline int te_handle_channel(int fd, __u32 access, __u32 mode)
 
 static __always_inline int te_handle_exec_event(pid_t pid, const char *target,
 						const char *display,
-						__u32 mode)
+						__u32 mode, struct linux_binprm *bprm)
 {
 	struct eval_scratch *scratch = eval_scratch_buf();
 	struct te_rule_eval *eval;
@@ -2554,6 +2576,17 @@ static __always_inline int te_handle_exec_event(pid_t pid, const char *target,
 	eval->effect_mask = te_supported_effects(mode);
 	eval->op = TOP_EXEC;
 	te_copy_target(eval->target, target);
+	/* Only the LSM supplies the resolved file. A missing or oversized path
+	 * leaves the exception unsatisfied. Keep display/comm out of this test. */
+#ifndef ACTPLANE_LEGACY_KERNEL
+	if ((policy_features & TE_POLICY_EXEC_PATHS) && bprm && bprm->file) {
+		char resolved[64] = {};
+		long len = bpf_d_path(&bprm->file->f_path, resolved, sizeof(resolved));
+		if (len > 0 && len <= sizeof(resolved) &&
+		    bpf_probe_read_kernel_str(eval->path_name, sizeof(resolved), resolved) != len)
+			eval->path_name[0] = 0;
+	}
+#endif
 	rid = te_check_labels_no_args(eval);
 	effect = eval->effect;
 	matched_labels = eval->matched_labels;
@@ -2678,7 +2711,7 @@ static __always_inline int te_handle_exec(__u32 ref_kind, const void *a,
 		__builtin_memset(scratch, 0, sizeof(*scratch));
 		if (bprm_basename((struct linux_binprm *)a, scratch->match,
 				  sizeof(scratch->match)) < 0)
-			return 0;
+			scratch->match[0] = 0;
 		if (bprm_filename((struct linux_binprm *)a, scratch->display,
 				  sizeof(scratch->display)) < 0)
 			te_copy_target(scratch->display, scratch->match);
@@ -2699,7 +2732,8 @@ static __always_inline int te_handle_exec(__u32 ref_kind, const void *a,
 		return 0;
 	}
 
-	return te_handle_exec_event(pid, target, shown, mode);
+	return te_handle_exec_event(pid, target, shown, mode,
+				    ref_kind == TE_REF_BPRM ? (struct linux_binprm *)a : NULL);
 }
 
 SEC("lsm/bprm_check_security")

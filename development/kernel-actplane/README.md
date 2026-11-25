@@ -1,5 +1,17 @@
 # Kernel / ActPlane
 
+## RQ3 · 从维护源码构建精确执行路径规则
+
+| 入口 | 职责 |
+| --- | --- |
+| `src/crates/actplane-ifc-compiler` | 编译 `block exec "*" if AGENT unless exec-path-in ...`，校验路径、数量和规则形状。 |
+| `src/bpf` | 加载器检查执行模式，BPF LSM 按实际待执行文件的解析路径匹配。 |
+| [build.ps1](build.ps1) | 从本目录的源码重建 Rust CLI 和内嵌 BPF 对象，并运行编译器测试，将 Linux 可执行文件导出到仓库内的 `.local/actplane-build/actplane`。 |
+
+RQ3 在已经准备好固定 Docker 工具链 `actplane-authbench-builder:exec64-packed-v2` 的机器上，从仓库根运行 `./development/kernel-actplane/build.ps1`。镜像提供工具、libbpf、bpftool 和内核头文件。编译器、加载器与内核规则使用本仓库的源码。精确路径要求 BPF LSM；路径和容量语义见[规则语言](src/docs/rule-language.md)和[支持矩阵](src/docs/support-matrix.md)。
+
+RQ3 重建源码时，`development/materialize_sources.py` 在固定的维护版本上应用 `provenance/patches/packed-exec-paths.patch`。`source-manifest.json` 记录基线、补丁和生成的每个文件，直接编辑的 `src/` 与重建结果应当一致。
+
 ActPlane 是真实 OS 效果的强制执行面。主要保护对象是合法任务触发后，隐藏脚本、依赖钩子、解释器或后代进程执行的非预期文件、进程和网络操作。
 
 ## 父域与子域

@@ -677,7 +677,7 @@ rule secret:
 
     #[test]
     fn config_blob_is_fixed_size() {
-        const TAINT_CONFIG_SIZE: usize = 195_592;
+        const TAINT_CONFIG_SIZE: usize = 742_408;
         // every policy produces the same fixed-size struct taint_config blob
         let a = ok("rule r:\n  block exec \"git\" if A\n  because \"x\"\n");
         let b = ok(
@@ -696,7 +696,7 @@ rule secret:
         )
         .unwrap();
         assert_eq!(fragment.rule_count(), 1);
-        assert_eq!(fragment.rule_bytes().len(), 1008);
+        assert_eq!(fragment.rule_bytes().len(), 5_280);
         fragment.remap_rule_ids(&[77]).unwrap();
         fragment.set_source_rule_identity(9, 3, 0x1234).unwrap();
     }
@@ -723,7 +723,7 @@ rule secret:
 
     #[test]
     fn policy_corpus_files_compile() {
-        const TAINT_CONFIG_SIZE: usize = 195_592;
+        const TAINT_CONFIG_SIZE: usize = 742_408;
         let policies = corpus_policy_sources();
         let mut blob_len = None;
         for (path, src) in &policies {

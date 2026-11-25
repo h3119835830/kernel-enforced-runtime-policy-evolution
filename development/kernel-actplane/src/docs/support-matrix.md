@@ -36,9 +36,9 @@ kill > block > notify
 | --- | --- | --- | --- | --- |
 | `exec "git"` | Yes, with BPF-LSM | Yes | Basename/exact target supported and live-tested | Snapshot and single-rule patch probes cover a blocked target and an unaffected executable. |
 | `exec "git" "push"` | Not pre-op today | Yes | Not accepted for V1 hard-block claims | Argv-token predicates are observed after exec; use `kill` outside the snapshot claim. |
-| `open file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | V1 treats open/read as one pre-read sink operation; suffix/contains are rejected. `target-one-of` provides a bounded 2–5 path exact exception set. |
+| `open file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | V1 treats open/read as one pre-read sink operation; suffix/contains are rejected. `target-one-of` provides a bounded exact path exception set. |
 | `read file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | A descriptor opened after engine attachment remains mediated after snapshot replacement. File-source propagation is still outside the V1 snapshot claim. |
-| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes and truncating opens. `path_mknod` checks regular `O_CREAT` before a directory entry exists. `path_mkdir`, `path_link`, `path_symlink` and rename-to check destination mutations with the same path anchor. `target-one-of` stages an identity anchor for each of 2–5 exact exceptions. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
+| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes and truncating opens. `path_mknod` checks regular `O_CREAT` before a directory entry exists. `path_mkdir`, `path_link`, `path_symlink` and rename-to check destination mutations with the same path anchor. `target-one-of` stages an identity anchor for each exact exception. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
 | `unlink file PAT` | Yes, with BPF-LSM | Yes | absolute exact/directory-prefix supported and live-tested | Covers `path_unlink`, `path_rmdir`, and rename-away of a protected source. |
 | `connect endpoint PAT` | Yes for supported endpoint forms, with BPF-LSM | Yes | Numeric IPv4 supported and live-tested | Hostname and IPv6 forms are not part of the snapshot acceptance. |
 | `recv endpoint PAT` | Yes for connected IPv4 recv, with BPF-LSM | Yes | Not accepted | Endpoint-source ingress requires a broader hook profile. |
@@ -51,7 +51,8 @@ kill > block > notify
 | Exec path glob, e.g. `exec "**/pytest"` | Supported | Review lowered matchers with `compile --explain`. |
 | Single argv token, e.g. `exec "git" "push"` | Supported post-exec | Use `kill` or `notify`; not pre-op `block`. |
 | File exact/prefix/suffix/any globs | Profile-dependent | V1 snapshots accept exact/prefix/any only. Absolute write and unlink exact/prefix rules are materialized to trusted filesystem identity anchors before activation, including rename/atomic-replace mediation. Linux device numbers are normalized to kernel `s_dev` encoding; suffix/contains are rejected. |
-| Exact exception set, e.g. `unless target-one-of "/work/a" "/work/b"` or `unless target-one-of "task-agent" "pytest"` | Supported for open/write and exec | Two to five unique exact targets. File entries are canonical absolute paths; exec entries are exact executable basename identities. Not supported by the Linux 5.10 compatibility path. |
+| `unless target-one-of ...` | Supported for file, exec and IPv4 endpoint sets | File and endpoint sets allow up to 32 entries. Exec basename sets allow up to 64. |
+| `unless exec-path-in "/usr/local/bin/python3.13"` | Pre-exec block with BPF LSM | One to 64 canonical absolute paths, each up to 63 UTF-8 bytes. Tracepoint-only and legacy modes reject this condition. |
 | Endpoint numeric IPv4, e.g. `10.0.0.` or `127.` | Supported | This is the recommended endpoint policy form today. |
 | Hostname endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |
 | IPv6 endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |

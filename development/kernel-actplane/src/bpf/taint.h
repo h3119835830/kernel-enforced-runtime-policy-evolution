@@ -73,6 +73,9 @@
  * same session — the build-system "stale target" idea. Capped at 64 so the set
  * of invalidators that reset a given rule fits one u64 mask (since_mask). */
 #define MAX_TAINT_INVALS  64
+#define MAX_TAINT_TARGET_SET 32
+#define MAX_TAINT_EXEC_TARGET_SET 64
+#define TE_POLICY_EXEC_PATHS (1U << 11)
 #define TAINT_LABEL_NONE  0ULL
 #define TAINT_GATE_IMMEDIATE (-1)
 
@@ -101,6 +104,7 @@ enum taint_cond {
 	TCOND_AFTER   = 2, /* allowed if gate fired; for `since`, also still fresh */
 	TCOND_TARGET  = 3, /* allowed if object matches cond_pat (neg flips) */
 	TCOND_TARGET_ONE_OF = 4, /* allowed if object matches one exact cond_pat */
+	TCOND_EXEC_PATHS = 5, /* 1..64 literal resolved paths, 2 entries per 128-byte slot */
 };
 
 /* rule result */
@@ -134,8 +138,8 @@ struct taint_rule {
 	unsigned char effect;     /* enum taint_effect */
 	char target[TAINT_PAT_LEN];
 	char arg[TAINT_ARG_LEN];  /* exec @arg token, "" = ignore */
-	char cond_pat[5][TAINT_PAT_LEN];
-	unsigned char cond_count; /* TCOND_TARGET_ONE_OF: populated entries, 2..5 */
+	char cond_pat[MAX_TAINT_TARGET_SET][TAINT_PAT_LEN];
+	unsigned char cond_count; /* TCOND_TARGET_ONE_OF: populated entries, 2..64 */
 	unsigned char _cond_pad[1];
 	unsigned long long req;    /* all these label bits must be set */
 	unsigned long long forbid; /* none of these may be set */
@@ -152,8 +156,8 @@ struct taint_rule {
 	/* TOP_CONNECT: numeric IPv4 match (avoids in-kernel string formatting) */
 	unsigned int ipv4;
 	unsigned int ipv4_mask;
-	unsigned int cond_ipv4;      /* TCOND_TARGET on connect */
-	unsigned int cond_ipv4_mask;
+	unsigned int cond_ipv4[MAX_TAINT_TARGET_SET]; /* target condition addresses */
+	unsigned int cond_ipv4_mask[MAX_TAINT_TARGET_SET];
 	/* v2 staleness (TCOND_AFTER only). gate_idx is the gates[] slot of the X
 	 * gate; since_mask is the set of invals[] slots (Y) that reset it. When
 	 * since_mask == 0 the rule keeps v1 latching semantics (gate fired ever). */
@@ -164,16 +168,18 @@ struct taint_rule {
 	 * exact rules store the parent directory identity and basename; prefix rules
 	 * store the protected/excepted directory identity. */
 	unsigned long long path_anchor_ino;
-	unsigned long long cond_anchor_ino[5];
-	/* Exact path anchors also bind the final component.  The trusted stager
-	 * hashes a NUL-padded TAINT_PAT_LEN basename with the same FNV-1a helper
-	 * used by BPF; prefix anchors leave these fields zero. */
+	unsigned long long cond_anchor_ino[MAX_TAINT_TARGET_SET];
+	/* Before path-anchor materialization, target-one-of stores the FNV-1a hash
+	 * of each complete NUL-padded condition field here.  The matcher uses it to
+	 * select one candidate and then performs an exact comparison.  For exact
+	 * write/unlink anchors the trusted stager replaces the value with the
+	 * NUL-padded basename hash; prefix anchors leave it zero. */
 	unsigned long long path_anchor_name_hash;
-	unsigned long long cond_anchor_name_hash[5];
+	unsigned long long cond_anchor_name_hash[MAX_TAINT_TARGET_SET];
 	unsigned int path_anchor_dev;
-	unsigned int cond_anchor_dev[5];
+	unsigned int cond_anchor_dev[MAX_TAINT_TARGET_SET];
 	unsigned char path_anchor_kind;
-	unsigned char cond_anchor_kind[5];
+	unsigned char cond_anchor_kind[MAX_TAINT_TARGET_SET];
 	unsigned char _anchor_pad[2];
 };
 
@@ -189,8 +195,8 @@ struct taint_config {
 };
 
 _Static_assert(sizeof(struct taint_update) == 208, "taint_update ABI drift");
-_Static_assert(sizeof(struct taint_rule) == 1008, "taint_rule ABI drift");
-_Static_assert(sizeof(struct taint_config) == 195592, "taint_config ABI drift");
+_Static_assert(sizeof(struct taint_rule) == 5280, "taint_rule ABI drift");
+_Static_assert(sizeof(struct taint_config) == 742408, "taint_config ABI drift");
 
 /* ---- pure matching predicates ----
  *

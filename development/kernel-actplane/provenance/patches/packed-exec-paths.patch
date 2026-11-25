@@ -1,0 +1,2409 @@
+diff --git a/bpf/capability.bpf.h b/bpf/capability.bpf.h
+index f7125f9..e4b7162 100644
+--- a/bpf/capability.bpf.h
++++ b/bpf/capability.bpf.h
+@@ -315,9 +315,10 @@ static __always_inline int cap_update_supported(const struct taint_update *u)
+ static __always_inline int cap_rule_supported(const struct taint_rule *r)
+ {
+ 	if (r->cond_kind == TCOND_TARGET_ONE_OF &&
+-	    ((r->op != TOP_OPEN && r->op != TOP_WRITE && r->op != TOP_EXEC) ||
++	    ((r->op != TOP_OPEN && r->op != TOP_WRITE && r->op != TOP_UNLINK && r->op != TOP_EXEC &&
++	      r->op != TOP_CONNECT && r->op != TOP_RECV) ||
+ 	     r->cond_match != TAINT_MATCH_EXACT ||
+-	     r->cond_count < 2 || r->cond_count > 5))
++	     r->cond_count < 2 || r->cond_count > MAX_TAINT_TARGET_SET))
+ 		return 0;
+ 	if (r->effect == TEFFECT_BLOCK) {
+ 		if (r->op == TOP_EXEC && r->arg[0] == '\0' &&
+@@ -679,7 +680,7 @@ static __always_inline int cap_append_update_entry(const struct cap_append_updat
+ 	if (!count || !entry || *count >= MAX_TAINT_UPDATES)
+ 		return -1;
+ 
+-	__builtin_memcpy(entry, &r->entry, sizeof(*entry));
++	TE_COPY(entry, sizeof(*entry), &r->entry);
+ 	entry->domain_id = r->target_id;
+ 	__u32 idx = *count;
+ 	if (bpf_map_update_elem(&ts_updates, &idx, entry, BPF_ANY) != 0)
+@@ -699,7 +700,7 @@ static __always_inline int cap_append_rule_entry(const struct cap_append_rule *r
+ 	if (!count || !entry || *count >= MAX_TAINT_RULES)
+ 		return -1;
+ 
+-	__builtin_memcpy(entry, &r->entry, sizeof(*entry));
++	TE_COPY(entry, sizeof(*entry), &r->entry);
+ 	entry->domain_id = r->target_id;
+ 	__u32 idx = *count;
+ 	if (bpf_map_update_elem(&ts_rules, &idx, entry, BPF_ANY) != 0)
+diff --git a/bpf/process.bpf.c b/bpf/process.bpf.c
+index 4b9b7e8..9f93da6 100644
+--- a/bpf/process.bpf.c
++++ b/bpf/process.bpf.c
+@@ -1147,6 +1147,28 @@ static __always_inline void emit_violation(pid_t pid, unsigned int rule_id,
+ 	bpf_ringbuf_submit(v, 0);
+ }
+ 
++/* Keep the nineteen-field ring-buffer ABI behind a small file-event call.
++ * Passing those fields directly from the already-large file LSM program makes
++ * clang spill them into the caller frame and can push the verifier's combined
++ * stack above 512 bytes.  The evaluation record already lives in a per-CPU
++ * map, so this subprogram can read the same authoritative values without a
++ * second stack-sized argument block. */
++static __noinline void emit_file_violation(struct te_rule_eval *eval,
++					    __u32 mode)
++{
++	emit_violation(eval->pid, eval->event_rule, eval->target, 0,
++		       TE_OBJ_FILE, &eval->fid, eval->event_domain_id,
++		       eval->event_labels, eval->event_op,
++		       eval->event_action == TE_MODE_BLOCK ||
++			       (eval->event_action == TE_MODE_KILL &&
++				mode == TE_MODE_BLOCK),
++		       eval->event_action == TE_MODE_KILL, eval->event_effect,
++		       eval->event_snapshot_id, eval->event_snapshot_epoch,
++		       eval->event_policy_digest, eval->event_rule_uid,
++		       eval->event_source_rule_id, eval->event_rule_revision,
++		       eval->event_rule_digest);
++}
++
+ static __always_inline int file_path(struct file *file, char *path, int path_sz)
+ {
+ 	if (bpf_d_path(&file->f_path, path, path_sz) > 0)
+@@ -1960,9 +1982,13 @@ static __always_inline void te_capture_remove_identity(struct te_rule_eval *eval
+ 	struct dentry *parent;
+ 	const unsigned char *name;
+ 
+-	if (!dir || !dentry)
++	if (!dentry)
+ 		return;
+-	parent = BPF_CORE_READ(dir, dentry);
++	/* Path-mutation hooks supply the containing directory explicitly.  File
++	 * hooks instead supply the opened file dentry; in that case its stable
++	 * parent is the authorization anchor. */
++	parent = dir ? BPF_CORE_READ(dir, dentry) :
++			 BPF_CORE_READ(dentry, d_parent);
+ 	if (!parent)
+ 		return;
+ 	/*
+@@ -2033,9 +2059,9 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 		eval->fid = *fid;
+ 		eval->has_fid = 1;
+ 	}
+-	if (access & (TE_ACCESS_UNLINK | TE_ACCESS_PATH_MUTATION))
++	if (dentry)
+ 		te_capture_remove_identity(eval, dir, dentry);
+-	eval->use_path_anchor = (access & TE_ACCESS_PATH_MUTATION) ? 1 : 0;
++	eval->use_path_anchor = eval->has_path_identity ? 1 : 0;
+ 	eval->include_file_labels = (access & TE_ACCESS_READ) ? 1 : 0;
+ 	if ((access & TE_ACCESS_READ) && (policy_features & TE_POLICY_OPEN_RULES)) {
+ 		eval->op = TOP_OPEN;
+@@ -2100,21 +2126,7 @@ static __always_inline int te_handle_file_event_ref(pid_t pid, const char *targe
+ 	if (eval->event_rule >= 0) {
+ 		eval->event_action = te_effect_mode(mode, eval->event_effect);
+ 		if (eval->event_action != TE_MODE_UNSUPPORTED)
+-			emit_violation(pid, eval->event_rule, target, 0, TE_OBJ_FILE, fid,
+-				       eval->event_domain_id, eval->event_labels,
+-				       eval->event_op,
+-				       eval->event_action == TE_MODE_BLOCK ||
+-					       (eval->event_action == TE_MODE_KILL &&
+-						mode == TE_MODE_BLOCK),
+-				       eval->event_action == TE_MODE_KILL,
+-				       eval->event_effect,
+-				       eval->event_snapshot_id,
+-				       eval->event_snapshot_epoch,
+-				       eval->event_policy_digest,
+-				       eval->event_rule_uid,
+-				       eval->event_source_rule_id,
+-				       eval->event_rule_revision,
+-				       eval->event_rule_digest);
++			emit_file_violation(eval, mode);
+ 		if (eval->event_action == TE_MODE_BLOCK)
+ 			return -EPERM;
+ 		if (eval->event_action == TE_MODE_KILL) {
+@@ -2215,10 +2227,19 @@ static __always_inline int te_handle_file(__u32 ref_kind, const void *a,
+ 	if (!te_is_regular_or_dir(a, b, ref_kind))
+ 		return 0;
+ 	if (ref_kind == TE_REF_FILE) {
++		struct dentry *dentry = BPF_CORE_READ((struct file *)a,
++						       f_path.dentry);
+ 		file_basename((struct file *)a, scratch->name,
+ 			      sizeof(scratch->name));
+ 		return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
+-						access, mode, 0, 0, scratch->name);
++						access, mode, 0, dentry,
++						scratch->name);
++	}
++	if (ref_kind == TE_REF_PATH) {
++		struct dentry *dentry = BPF_CORE_READ((const struct path *)a,
++						       dentry);
++		return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
++						access, mode, 0, dentry, 0);
+ 	}
+ 	return te_handle_file_event(pid, scratch->path, &scratch->fid, access, mode);
+ }
+@@ -2419,15 +2440,15 @@ static __always_inline int te_handle_file_permission(struct file *file,
+ 	file_basename(file, scratch->name, sizeof(scratch->name));
+ 	te_resolve_file_id(TE_REF_FILE, file, 0, scratch->path, &scratch->fid);
+ 
+-	return te_handle_file_event_ref(pid, scratch->path, &scratch->fid,
+-					access, mode, 0, 0, scratch->name);
++	return te_handle_file_event_ref(
++		pid, scratch->path, &scratch->fid, access, mode, 0,
++		BPF_CORE_READ(file, f_path.dentry), scratch->name);
+ }
+ 
+ static __always_inline int te_handle_net(__u32 ref_kind, const void *a,
+ 					 const void *b, __u32 access,
+ 					 __u32 mode)
+ {
+-	char target[TAINT_PAT_LEN] = {};
+ 	struct te_event ev = {};
+ 	__u32 ip = 0;
+ 	pid_t pid;
+@@ -2451,14 +2472,15 @@ static __always_inline int te_handle_net(__u32 ref_kind, const void *a,
+ 	ev.obj_kind = TE_OBJ_ENDPOINT;
+ 	ev.access = access;
+ 	ev.mode = mode;
+-	ev.target = target;
++	/* Endpoint authorization and audit identity use the numeric conn_ip.  A
++	 * redundant 128-byte empty filename buffer only consumed BPF stack. */
++	ev.target = 0;
+ 	ev.ip = ip;
+ 	return te_handle_event(&ev, 0);
+ }
+ 
+ static __always_inline int te_handle_net_ip(__u32 ip, __u32 access, __u32 mode)
+ {
+-	char target[TAINT_PAT_LEN] = {};
+ 	struct te_event ev = {};
+ 	pid_t pid;
+ 
+@@ -2474,7 +2496,7 @@ static __always_inline int te_handle_net_ip(__u32 ip, __u32 access, __u32 mode)
+ 	ev.obj_kind = TE_OBJ_ENDPOINT;
+ 	ev.access = access;
+ 	ev.mode = mode;
+-	ev.target = target;
++	ev.target = 0;
+ 	ev.ip = ip;
+ 	return te_handle_event(&ev, 0);
+ }
+@@ -2518,7 +2540,7 @@ static __always_inline int te_handle_channel(int fd, __u32 access, __u32 mode)
+ 
+ static __always_inline int te_handle_exec_event(pid_t pid, const char *target,
+ 						const char *display,
+-						__u32 mode)
++						__u32 mode, struct linux_binprm *bprm)
+ {
+ 	struct eval_scratch *scratch = eval_scratch_buf();
+ 	struct te_rule_eval *eval;
+@@ -2554,6 +2576,17 @@ static __always_inline int te_handle_exec_event(pid_t pid, const char *target,
+ 	eval->effect_mask = te_supported_effects(mode);
+ 	eval->op = TOP_EXEC;
+ 	te_copy_target(eval->target, target);
++	/* Only the LSM supplies the resolved file. A missing or oversized path
++	 * leaves the exception unsatisfied. Keep display/comm out of this test. */
++#ifndef ACTPLANE_LEGACY_KERNEL
++	if ((policy_features & TE_POLICY_EXEC_PATHS) && bprm && bprm->file) {
++		char resolved[64] = {};
++		long len = bpf_d_path(&bprm->file->f_path, resolved, sizeof(resolved));
++		if (len > 0 && len <= sizeof(resolved) &&
++		    bpf_probe_read_kernel_str(eval->path_name, sizeof(resolved), resolved) != len)
++			eval->path_name[0] = 0;
++	}
++#endif
+ 	rid = te_check_labels_no_args(eval);
+ 	effect = eval->effect;
+ 	matched_labels = eval->matched_labels;
+@@ -2678,7 +2711,7 @@ static __always_inline int te_handle_exec(__u32 ref_kind, const void *a,
+ 		__builtin_memset(scratch, 0, sizeof(*scratch));
+ 		if (bprm_basename((struct linux_binprm *)a, scratch->match,
+ 				  sizeof(scratch->match)) < 0)
+-			return 0;
++			scratch->match[0] = 0;
+ 		if (bprm_filename((struct linux_binprm *)a, scratch->display,
+ 				  sizeof(scratch->display)) < 0)
+ 			te_copy_target(scratch->display, scratch->match);
+@@ -2699,7 +2732,8 @@ static __always_inline int te_handle_exec(__u32 ref_kind, const void *a,
+ 		return 0;
+ 	}
+ 
+-	return te_handle_exec_event(pid, target, shown, mode);
++	return te_handle_exec_event(pid, target, shown, mode,
++				    ref_kind == TE_REF_BPRM ? (struct linux_binprm *)a : NULL);
+ }
+ 
+ SEC("lsm/bprm_check_security")
+diff --git a/bpf/src/lib.rs b/bpf/src/lib.rs
+index 656770c..43280d4 100644
+--- a/bpf/src/lib.rs
++++ b/bpf/src/lib.rs
+@@ -83,6 +83,8 @@ const PAT: usize = 128;
+ const ARG: usize = 24;
+ const MAX_UPDATES: usize = 320;
+ const MAX_RULES: usize = 128;
++const MAX_TARGET_SET: usize = 32;
++const MAX_EXEC_TARGET_SET: usize = 64;
+ pub const MAX_RULE_PATCH_CLAUSES: usize = 8;
+ pub const RULE_PATCH_ACTIVE: u8 = 1;
+ pub const RULE_PATCH_DELETED: u8 = 2;
+@@ -104,6 +106,7 @@ const OP_UNLINK: u8 = 5;
+ const EFFECT_BLOCK: u8 = 1;
+ const C_TARGET: u8 = 3;
+ const C_TARGET_ONE_OF: u8 = 4;
++const C_EXEC_PATHS: u8 = 5;
+ const PATH_ANCHOR_EXACT_PARENT: u8 = 1;
+ const PATH_ANCHOR_PREFIX_ROOT: u8 = 2;
+ const PATH_ANCHOR_ANY: u8 = 3;
+@@ -118,6 +121,7 @@ const FEAT_BLOCK_EXEC: u32 = 1 << 7;
+ const FEAT_BLOCK_FILE: u32 = 1 << 8;
+ const FEAT_BLOCK_CONNECT: u32 = 1 << 9;
+ const FEAT_UNLINK_RULES: u32 = 1 << 10;
++const FEAT_EXEC_PATHS: u32 = 1 << 11;
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ struct PinnedEnginePaths {
+     root: PathBuf,
+@@ -179,7 +183,7 @@ struct CRule {
+     effect: u8,
+     target: [u8; PAT],
+     arg: [u8; ARG],
+-    cond_pat: [[u8; PAT]; 5],
++    cond_pat: [[u8; PAT]; MAX_TARGET_SET],
+     cond_count: u8,
+     _cond_pad: [u8; 1],
+     req: u64,
+@@ -192,19 +196,19 @@ struct CRule {
+     source_rule_digest: u64,
+     ipv4: u32,
+     ipv4_mask: u32,
+-    cond_ipv4: u32,
+-    cond_ipv4_mask: u32,
++    cond_ipv4: [u32; MAX_TARGET_SET],
++    cond_ipv4_mask: [u32; MAX_TARGET_SET],
+     gate_idx: u32,
+     domain_id: u32,
+     since_mask: u64,
+     path_anchor_ino: u64,
+-    cond_anchor_ino: [u64; 5],
++    cond_anchor_ino: [u64; MAX_TARGET_SET],
+     path_anchor_name_hash: u64,
+-    cond_anchor_name_hash: [u64; 5],
++    cond_anchor_name_hash: [u64; MAX_TARGET_SET],
+     path_anchor_dev: u32,
+-    cond_anchor_dev: [u32; 5],
++    cond_anchor_dev: [u32; MAX_TARGET_SET],
+     path_anchor_kind: u8,
+-    cond_anchor_kind: [u8; 5],
++    cond_anchor_kind: [u8; MAX_TARGET_SET],
+     _anchor_pad: [u8; 2],
+ }
+ #[repr(C)]
+@@ -216,6 +220,26 @@ struct CConfig {
+     rules: [CRule; MAX_RULES],
+ }
+ 
++fn boxed_config_zeroed() -> Box<CConfig> {
++    let mut config = Box::<CConfig>::new_uninit();
++    unsafe {
++        std::ptr::write_bytes(config.as_mut_ptr(), 0, 1);
++        config.assume_init()
++    }
++}
++
++fn boxed_config_from_bytes(bytes: &[u8]) -> Box<CConfig> {
++    let mut config = Box::<CConfig>::new_uninit();
++    unsafe {
++        std::ptr::copy_nonoverlapping(
++            bytes.as_ptr(),
++            config.as_mut_ptr().cast::<u8>(),
++            bytes.len(),
++        );
++        config.assume_init()
++    }
++}
++
+ // proc_state seed (bpf/taint_engine.bpf.h: { u64 labels; u64 lin_gates; }).
+ #[repr(C)]
+ #[derive(Clone, Copy)]
+@@ -1627,6 +1651,40 @@ pub fn policy_digest64(bytes: &[u8]) -> u64 {
+     hash
+ }
+ 
++fn fixed_pattern_hash(pattern: &[u8; PAT]) -> u64 {
++    pattern
++        .iter()
++        .copied()
++        .fold(0xcbf29ce484222325u64, |hash, byte| {
++            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
++        })
++}
++
++fn packed_exec_identity(rule: &CRule, index: usize) -> &[u8] {
++    let width = if rule.cond_kind == C_EXEC_PATHS { 64 } else { 32 };
++    let per_slot = PAT / width;
++    let offset = (index % per_slot) * width;
++    &rule.cond_pat[index / per_slot][offset..offset + width]
++}
++
++fn packed_exec_identity_hash(identity: &[u8]) -> u64 {
++    identity
++        .iter()
++        .copied()
++        .chain(std::iter::repeat_n(0, PAT - identity.len()))
++        .fold(0xcbf29ce484222325u64, |hash, byte| {
++            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
++        })
++}
++
++fn packed_exec_stored_hash(rule: &CRule, index: usize) -> u64 {
++    if index < MAX_TARGET_SET {
++        rule.cond_anchor_ino[index]
++    } else {
++        rule.cond_anchor_name_hash[index - MAX_TARGET_SET]
++    }
++}
++
+ fn validate_config(cfg: &CConfig) -> io::Result<()> {
+     if cfg.n_updates as usize > MAX_UPDATES {
+         return Err(err(format!(
+@@ -1652,25 +1710,74 @@ fn validate_config(cfg: &CConfig) -> io::Result<()> {
+         if r.op == OP_EXEC && r.cond_kind == C_TARGET && r.cond_match == M_SUFFIX {
+             return Err(err(format!("config rule[{i}]: suffix exec target conditions are unsupported; use exact/prefix exec patterns")));
+         }
++        let target_set_max = if r.op == OP_EXEC {
++            MAX_EXEC_TARGET_SET
++        } else {
++            MAX_TARGET_SET
++        };
+         if r.cond_kind == C_TARGET_ONE_OF
+-            && (!matches!(r.op, OP_OPEN | OP_WRITE | OP_EXEC)
+-                || r.cond_match != M_EXACT
+-                || !(2..=5).contains(&r.cond_count))
++            && (!matches!(
++                r.op,
++                OP_OPEN | OP_WRITE | OP_UNLINK | OP_EXEC | OP_CONNECT | OP_RECV
++            ) || r.cond_match != M_EXACT
++                || !(2..=target_set_max as u8).contains(&r.cond_count))
+         {
+             return Err(err(format!(
+-                "config rule[{i}]: target-one-of requires 2..5 exact conditions on open/write/exec"
++                "config rule[{i}]: target-one-of condition count exceeds the operation-specific maximum"
+             )));
+         }
+         if r.cond_kind == C_TARGET_ONE_OF
+-            && r.cond_pat[..r.cond_count as usize].iter().any(|pattern| {
+-                let value = cstr(pattern);
+-                value.is_empty() || (r.op != OP_EXEC && !value.starts_with('/'))
+-            })
++            && matches!(r.op, OP_CONNECT | OP_RECV)
++            && r.cond_ipv4_mask[..r.cond_count as usize]
++                .iter()
++                .any(|mask| *mask != u32::MAX)
+         {
+             return Err(err(format!(
+-                "config rule[{i}]: target-one-of entries are invalid"
++                "config rule[{i}]: endpoint target-one-of entries must be exact IPv4 targets"
+             )));
+         }
++        if r.cond_kind == C_EXEC_PATHS && (r.op != OP_EXEC || r.m != M_ANY
++            || r.effect != EFFECT_BLOCK || r.arg[0] != 0 || r.cond_neg != 0
++            || r.cond_match != M_EXACT || !(1..=MAX_EXEC_TARGET_SET as u8).contains(&r.cond_count)) {
++            return Err(err(format!("config rule[{i}]: invalid exec-path-in rule")));
++        }
++        if matches!(r.cond_kind, C_TARGET_ONE_OF | C_EXEC_PATHS) && !matches!(r.op, OP_CONNECT | OP_RECV) {
++            let mut hashes = std::collections::BTreeSet::new();
++            if r.op == OP_EXEC {
++                for index in 0..r.cond_count as usize {
++                    let identity = packed_exec_identity(r, index);
++                    let value = cstr(identity);
++                    let hash = packed_exec_identity_hash(identity);
++                    if value.is_empty()
++                        || value.len() >= identity.len()
++                        || (r.cond_kind == C_EXEC_PATHS && (!value.starts_with('/')
++                            || value.split('/').skip(1).any(|s| matches!(s, "" | "." | ".."))
++                            || value.contains(['*', '?', '[', ']']) || value.bytes().any(|b| b.is_ascii_control())
++                            || identity[value.len()..].iter().any(|&b| b != 0)))
++                        || packed_exec_stored_hash(r, index) != hash
++                        || !hashes.insert(hash)
++                    {
++                        return Err(err(format!(
++                            "config rule[{i}]: packed exec target-one-of entry[{index}] has an invalid identity or fixed-field hash"
++                        )));
++                    }
++                }
++            } else {
++                for (index, pattern) in r.cond_pat[..r.cond_count as usize].iter().enumerate() {
++                    let value = cstr(pattern);
++                    let hash = fixed_pattern_hash(pattern);
++                    if value.is_empty()
++                        || !value.starts_with('/')
++                        || r.cond_anchor_name_hash[index] != hash
++                        || !hashes.insert(hash)
++                    {
++                        return Err(err(format!(
++                            "config rule[{i}]: target-one-of entry[{index}] has an invalid identity or fixed-field hash"
++                        )));
++                    }
++                }
++            }
++        }
+     }
+     Ok(())
+ }
+@@ -1699,7 +1806,7 @@ fn validate_legacy_config(cfg: &CConfig) -> io::Result<()> {
+         !supported(r.op, r.m, r.arg[0], r.domain_id, &r.target)
+             || (r.cond_kind == C_TARGET
+                 && !supported(r.op, r.cond_match, 0, r.domain_id, &r.cond_pat[0]))
+-            || r.cond_kind == C_TARGET_ONE_OF
++            || matches!(r.cond_kind, C_TARGET_ONE_OF | C_EXEC_PATHS)
+             || (r.effect == EFFECT_BLOCK && matches!(r.op, OP_OPEN | OP_WRITE | OP_RECV))
+     }) {
+         return Err(err(
+@@ -1754,6 +1861,9 @@ fn config_features(cfg: &CConfig) -> u32 {
+         }
+     }
+     for r in cfg.rules.iter().take((cfg.n_rules as usize).min(MAX_RULES)) {
++        if r.cond_kind == C_EXEC_PATHS {
++            features |= FEAT_EXEC_PATHS;
++        }
+         if r.effect == EFFECT_BLOCK {
+             if r.op == OP_EXEC && r.arg[0] == 0 {
+                 features |= FEAT_BLOCK_EXEC;
+@@ -1817,6 +1927,9 @@ fn validate_supported_features(cfg: &CConfig, supported: u32, context: &str) ->
+ 
+ fn feature_gate_error(context: &str, needed: u32, supported: u32, missing: u32) -> String {
+     let mut names = Vec::new();
++    if missing & FEAT_EXEC_PATHS != 0 {
++        names.push("resolved executable path exceptions");
++    }
+     if missing & FEAT_PATH_CONTAINS != 0 {
+         names.push("path contains matches");
+     }
+@@ -2012,7 +2125,7 @@ fn config_from_blob(config_blob: &[u8], context: &str) -> io::Result<Box<CConfig
+             std::mem::size_of::<CConfig>()
+         )));
+     }
+-    let cfg = Box::new(unsafe { std::ptr::read_unaligned(config_blob.as_ptr() as *const CConfig) });
++    let cfg = boxed_config_from_bytes(config_blob);
+     validate_config(&cfg)?;
+     Ok(cfg)
+ }
+@@ -2165,18 +2278,33 @@ fn materialize_v1_unlink_rule(rule: &mut CRule, context: &str) -> io::Result<()>
+         rule.cond_anchor_kind[0] = cond_kind;
+         rule.cond_anchor_name_hash[0] = cond_name_hash;
+     }
++    if rule.cond_kind == C_TARGET_ONE_OF {
++        for index in 0..rule.cond_count as usize {
++            let (cond_ino, cond_dev, cond_kind, cond_name_hash) = materialize_path_anchor(
++                &rule.cond_pat[index],
++                M_EXACT,
++                &format!("{context} target-one-of[{index}]"),
++            )?;
++            rule.cond_anchor_ino[index] = cond_ino;
++            rule.cond_anchor_dev[index] = cond_dev;
++            rule.cond_anchor_kind[index] = cond_kind;
++            rule.cond_anchor_name_hash[index] = cond_name_hash;
++        }
++    }
+     Ok(())
+ }
+ 
+-fn materialize_v1_write_rule(rule: &mut CRule, context: &str) -> io::Result<()> {
+-    if rule.op != OP_WRITE || !cstr(&rule.target).starts_with('/') {
++fn materialize_v1_open_write_rule(rule: &mut CRule, context: &str) -> io::Result<()> {
++    if !matches!(rule.op, OP_OPEN | OP_WRITE) {
+         return Ok(());
+     }
+-    let (ino, dev, kind, name_hash) = materialize_path_anchor(&rule.target, rule.m, context)?;
+-    rule.path_anchor_ino = ino;
+-    rule.path_anchor_dev = dev;
+-    rule.path_anchor_kind = kind;
+-    rule.path_anchor_name_hash = name_hash;
++    if cstr(&rule.target).starts_with('/') {
++        let (ino, dev, kind, name_hash) = materialize_path_anchor(&rule.target, rule.m, context)?;
++        rule.path_anchor_ino = ino;
++        rule.path_anchor_dev = dev;
++        rule.path_anchor_kind = kind;
++        rule.path_anchor_name_hash = name_hash;
++    }
+     if rule.cond_kind == C_TARGET && cstr(&rule.cond_pat[0]).starts_with('/') {
+         let (cond_ino, cond_dev, cond_kind, cond_name_hash) = materialize_path_anchor(
+             &rule.cond_pat[0],
+@@ -2189,9 +2317,9 @@ fn materialize_v1_write_rule(rule: &mut CRule, context: &str) -> io::Result<()>
+         rule.cond_anchor_name_hash[0] = cond_name_hash;
+     }
+     if rule.cond_kind == C_TARGET_ONE_OF {
+-        if !(2..=5).contains(&rule.cond_count) {
++        if !(2..=MAX_TARGET_SET as u8).contains(&rule.cond_count) {
+             return Err(err(format!(
+-                "{context}: target-one-of requires 2..5 condition paths"
++                "{context}: target-one-of requires 2..{MAX_TARGET_SET} condition paths"
+             )));
+         }
+         for index in 0..rule.cond_count as usize {
+@@ -2217,14 +2345,14 @@ fn materialize_v1_write_rule(rule: &mut CRule, context: &str) -> io::Result<()>
+ 
+ fn materialize_v1_file_rule(rule: &mut CRule, context: &str) -> io::Result<()> {
+     materialize_v1_unlink_rule(rule, context)?;
+-    materialize_v1_write_rule(rule, context)
++    materialize_v1_open_write_rule(rule, context)
+ }
+ 
+ fn empty_config_blob() -> Vec<u8> {
+-    let cfg: CConfig = unsafe { std::mem::zeroed() };
++    let cfg = boxed_config_zeroed();
+     unsafe {
+         std::slice::from_raw_parts(
+-            &cfg as *const CConfig as *const u8,
++            cfg.as_ref() as *const CConfig as *const u8,
+             std::mem::size_of::<CConfig>(),
+         )
+         .to_vec()
+@@ -2519,6 +2647,9 @@ impl Loader {
+         }
+ 
+         let enforce = bpf_lsm_active();
++        if !enforce && (config_features(&cfg) | hook_reserve.policy_features) & FEAT_EXEC_PATHS != 0 {
++            return Err(err("exec-path-in requires active BPF LSM enforcement"));
++        }
+         if hook_reserve.lsm_rule_hooks && !enforce {
+             return Err(err(
+                 "V1 immutable snapshot enforcement requires an active BPF LSM; tracepoint-only engines remain append-only",
+@@ -3797,7 +3928,7 @@ impl ReloadHandle {
+             bundle.rules[index] = rule;
+         }
+         if state == RULE_PATCH_ACTIVE {
+-            let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++            let mut cfg = boxed_config_zeroed();
+             cfg.n_rules = rule_count as u32;
+             cfg.rules[..rule_count].copy_from_slice(&bundle.rules[..rule_count]);
+             validate_supported_features(&cfg, self.policy_features, "runtime rule patch")
+@@ -4184,14 +4315,15 @@ impl ReloadHandle {
+                 std::mem::size_of::<CConfig>()
+             )));
+         }
+-        let cfg: Box<CConfig> =
+-            Box::new(unsafe { std::ptr::read_unaligned(delta_blob.as_ptr() as *const CConfig) });
++        let cfg = boxed_config_from_bytes(delta_blob);
+         validate_config(&cfg)?;
+         if cfg.rules.iter().take(cfg.n_rules as usize).any(|rule| {
+-            rule.op == OP_UNLINK || (rule.op == OP_WRITE && cstr(&rule.target).starts_with('/'))
++            rule.op == OP_UNLINK
++                || (rule.op == OP_WRITE && cstr(&rule.target).starts_with('/'))
++                || (matches!(rule.op, OP_OPEN | OP_WRITE) && rule.cond_kind == C_TARGET_ONE_OF)
+         }) {
+             return Err(err(
+-                "unlink rules and absolute write rules require V1 immutable snapshot or single-rule patch staging so the trusted control plane can materialize filesystem identity anchors",
++                "unlink rules, absolute write rules, and file target sets require V1 immutable snapshot or single-rule patch staging so the trusted control plane can materialize filesystem identity anchors",
+             ));
+         }
+         validate_supported_features(&cfg, self.policy_features, "runtime policy delta")?;
+@@ -4379,23 +4511,28 @@ mod tests {
+         // 8-byte header + 320 taint_update entries + 128 taint_rule entries.
+         assert_eq!(std::mem::align_of::<CConfig>(), 8);
+         assert_eq!(std::mem::size_of::<CUpdate>(), 208);
+-        assert_eq!(std::mem::size_of::<CRule>(), 1008);
+-        assert_eq!(std::mem::size_of::<CConfig>(), 195_592);
++        assert_eq!(std::mem::size_of::<CRule>(), 5_280);
++        assert_eq!(std::mem::size_of::<CConfig>(), 742_408);
+         assert_eq!(std::mem::align_of::<Event>(), 8);
+         assert_eq!(std::mem::size_of::<Event>(), 448);
+     }
+ 
+     #[test]
+     fn config_accepts_exact_exec_target_set() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].m = M_ANY;
+         cfg.rules[0].cond_kind = C_TARGET_ONE_OF;
+         cfg.rules[0].cond_match = M_EXACT;
+         cfg.rules[0].cond_count = 2;
+-        set_cstr(&mut cfg.rules[0].cond_pat[0], "task-agent");
+-        set_cstr(&mut cfg.rules[0].cond_pat[1], "pytest");
++        for (index, identity) in ["task-agent", "pytest"].into_iter().enumerate() {
++            let offset = index * 32;
++            cfg.rules[0].cond_pat[0][offset..offset + identity.len()]
++                .copy_from_slice(identity.as_bytes());
++            cfg.rules[0].cond_anchor_ino[index] =
++                packed_exec_identity_hash(packed_exec_identity(&cfg.rules[0], index));
++        }
+         validate_config(&cfg).expect("exec target set should be admitted");
+     }
+ 
+@@ -4445,7 +4582,7 @@ mod tests {
+ 
+     #[cfg(target_family = "unix")]
+     #[test]
+-    fn write_snapshot_materializes_atomic_replace_target_identity() {
++    fn open_and_write_snapshots_materialize_exact_target_identity() {
+         use std::os::unix::fs::MetadataExt;
+ 
+         let root = std::env::temp_dir().join(format!(
+@@ -4454,28 +4591,31 @@ mod tests {
+         ));
+         std::fs::create_dir_all(&root).expect("create write anchor root");
+         let target = root.join("target.txt");
+-        let mut rule: CRule = unsafe { std::mem::zeroed() };
+-        rule.op = OP_WRITE;
+-        rule.m = M_EXACT;
+-        set_cstr(&mut rule.target, target.to_string_lossy().as_ref());
++        let metadata = std::fs::metadata(&root).expect("stat write anchor root");
++        for (op, context) in [(OP_OPEN, "test open exact"), (OP_WRITE, "test write exact")] {
++            let mut rule: CRule = unsafe { std::mem::zeroed() };
++            rule.op = op;
++            rule.m = M_EXACT;
++            set_cstr(&mut rule.target, target.to_string_lossy().as_ref());
+ 
+-        materialize_v1_write_rule(&mut rule, "test write exact").expect("materialize write anchor");
++            materialize_v1_open_write_rule(&mut rule, context)
++                .expect("materialize open/write anchor");
+ 
+-        let metadata = std::fs::metadata(&root).expect("stat write anchor root");
+-        assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_EXACT_PARENT);
+-        assert_eq!(rule.path_anchor_ino, metadata.ino());
+-        assert_eq!(
+-            rule.path_anchor_dev,
+-            kernel_device_id(metadata.dev(), "test write exact").unwrap()
+-        );
+-        assert_ne!(rule.path_anchor_name_hash, 0);
+-        assert_eq!(cstr(&rule.target), target.to_string_lossy());
++            assert_eq!(rule.path_anchor_kind, PATH_ANCHOR_EXACT_PARENT);
++            assert_eq!(rule.path_anchor_ino, metadata.ino());
++            assert_eq!(
++                rule.path_anchor_dev,
++                kernel_device_id(metadata.dev(), context).unwrap()
++            );
++            assert_ne!(rule.path_anchor_name_hash, 0);
++            assert_eq!(cstr(&rule.target), target.to_string_lossy());
++        }
+         let _ = std::fs::remove_dir(&root);
+     }
+ 
+     #[cfg(target_family = "unix")]
+     #[test]
+-    fn write_snapshot_materializes_every_target_one_of_identity() {
++    fn open_and_write_snapshots_materialize_every_target_one_of_identity() {
+         use std::os::unix::fs::MetadataExt;
+ 
+         let root =
+@@ -4483,26 +4623,31 @@ mod tests {
+         std::fs::create_dir_all(&root).expect("create target set root");
+         let first = root.join("first.txt");
+         let second = root.join("second.txt");
+-        let mut rule: CRule = unsafe { std::mem::zeroed() };
+-        rule.op = OP_WRITE;
+-        rule.m = M_PREFIX;
+-        rule.cond_kind = C_TARGET_ONE_OF;
+-        rule.cond_match = M_EXACT;
+-        rule.cond_count = 2;
+-        set_cstr(&mut rule.target, &format!("{}/", root.display()));
+-        set_cstr(&mut rule.cond_pat[0], first.to_string_lossy().as_ref());
+-        set_cstr(&mut rule.cond_pat[1], second.to_string_lossy().as_ref());
+-
+-        materialize_v1_write_rule(&mut rule, "test write target set")
+-            .expect("materialize target set anchors");
+-
+         let metadata = std::fs::metadata(&root).expect("stat target set root");
+-        for index in 0..2 {
+-            assert_eq!(rule.cond_anchor_kind[index], PATH_ANCHOR_EXACT_PARENT);
+-            assert_eq!(rule.cond_anchor_ino[index], metadata.ino());
+-            assert_ne!(rule.cond_anchor_name_hash[index], 0);
++        for (op, context) in [
++            (OP_OPEN, "test open target set"),
++            (OP_WRITE, "test write target set"),
++        ] {
++            let mut rule: CRule = unsafe { std::mem::zeroed() };
++            rule.op = op;
++            rule.m = M_PREFIX;
++            rule.cond_kind = C_TARGET_ONE_OF;
++            rule.cond_match = M_EXACT;
++            rule.cond_count = 2;
++            set_cstr(&mut rule.target, &format!("{}/", root.display()));
++            set_cstr(&mut rule.cond_pat[0], first.to_string_lossy().as_ref());
++            set_cstr(&mut rule.cond_pat[1], second.to_string_lossy().as_ref());
++
++            materialize_v1_open_write_rule(&mut rule, context)
++                .expect("materialize target set anchors");
++
++            for index in 0..2 {
++                assert_eq!(rule.cond_anchor_kind[index], PATH_ANCHOR_EXACT_PARENT);
++                assert_eq!(rule.cond_anchor_ino[index], metadata.ino());
++                assert_ne!(rule.cond_anchor_name_hash[index], 0);
++            }
++            assert_ne!(rule.cond_anchor_name_hash[0], rule.cond_anchor_name_hash[1]);
+         }
+-        assert_ne!(rule.cond_anchor_name_hash[0], rule.cond_anchor_name_hash[1]);
+         let _ = std::fs::remove_dir(&root);
+     }
+ 
+@@ -4804,7 +4949,7 @@ mod tests {
+ 
+     #[test]
+     fn file_delta_requires_file_flow_budget() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = 3; // TAINT_MATCH_ANY
+@@ -4831,7 +4976,7 @@ mod tests {
+ 
+     #[test]
+     fn block_delta_requires_matching_lsm_hook_profile() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].effect = EFFECT_BLOCK;
+@@ -4855,7 +5000,7 @@ mod tests {
+ 
+     #[test]
+     fn path_matcher_delta_error_explains_loaded_policy_requirement() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_OPEN;
+         cfg.rules[0].m = M_CONTAINS;
+@@ -4875,7 +5020,7 @@ mod tests {
+ 
+     #[test]
+     fn singleton_reservation_includes_explicit_policy_matcher_classes() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_WRITE;
+         cfg.rules[0].m = M_CONTAINS;
+@@ -4884,7 +5029,7 @@ mod tests {
+ 
+         let reserve = HookReserve::full_profile_for_policies(&[blob.as_slice()])
+             .expect("reserve explicit singleton policy features");
+-        let empty: CConfig = unsafe { std::mem::zeroed() };
++        let empty = boxed_config_zeroed();
+         let budget = HookBudget::from_config(&empty, reserve);
+ 
+         assert_ne!(budget.features & FEAT_WRITE_RULES, 0);
+@@ -4897,7 +5042,7 @@ mod tests {
+ 
+     #[test]
+     fn snapshot_reservation_includes_basic_file_flow() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 2;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = M_PREFIX;
+@@ -4911,7 +5056,7 @@ mod tests {
+ 
+         let reserve = HookReserve::snapshot_profile_for_policies(&[blob.as_slice()])
+             .expect("reserve basic file flow for immutable snapshots");
+-        let empty: CConfig = unsafe { std::mem::zeroed() };
++        let empty = boxed_config_zeroed();
+         let budget = HookBudget::from_config(&empty, reserve);
+ 
+         assert!(reserve.file_flow);
+@@ -4925,7 +5070,7 @@ mod tests {
+ 
+     #[test]
+     fn snapshot_kill_file_rule_reserves_lsm_file_hooks() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_OPEN;
+         cfg.rules[0].m = M_EXACT;
+@@ -4935,7 +5080,7 @@ mod tests {
+ 
+         let reserve = HookReserve::snapshot_profile_for_policies(&[blob.as_slice()])
+             .expect("reserve LSM hooks for snapshot KILL file rule");
+-        let empty: CConfig = unsafe { std::mem::zeroed() };
++        let empty = boxed_config_zeroed();
+         let budget = HookBudget::from_config(&empty, reserve);
+ 
+         assert!(reserve.block_file);
+@@ -4961,7 +5106,7 @@ mod tests {
+ 
+     #[test]
+     fn argv_sensitive_exec_delta_uses_always_on_exec_tracepoint() {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].effect = EFFECT_BLOCK;
+@@ -5108,12 +5253,12 @@ mod tests {
+     }
+ 
+     fn empty_config_blob() -> Vec<u8> {
+-        let cfg: CConfig = unsafe { std::mem::zeroed() };
++        let cfg = boxed_config_zeroed();
+         config_blob(&cfg)
+     }
+ 
+     fn notify_exec_config_blob(name: &str) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5125,7 +5270,7 @@ mod tests {
+ 
+     fn block_write_config_blob(path: &str, rule_id: u32) -> Vec<u8> {
+         assert!(path.len() < PAT, "test write path too long for CRule");
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_WRITE;
+         cfg.rules[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5142,7 +5287,7 @@ mod tests {
+         source_rule_digest: u64,
+     ) -> Vec<u8> {
+         assert!(path.len() < PAT, "test write path too long for CRule");
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0] = block_write_patch_rule(path, rule_id, source_rule_id, 0, source_rule_digest);
+         config_blob(&cfg)
+@@ -5155,7 +5300,7 @@ mod tests {
+         source_rule_id: u32,
+         source_rule_digest: u64,
+     ) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 2;
+         cfg.rules[0] =
+             block_write_patch_rule(first, rule_id, source_rule_id, 0, source_rule_digest);
+@@ -5209,7 +5354,7 @@ mod tests {
+     }
+ 
+     fn all_patchable_ops_config_blob() -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 5;
+         for (index, op) in [OP_EXEC, OP_OPEN, OP_WRITE, OP_UNLINK, OP_CONNECT]
+             .into_iter()
+@@ -5234,7 +5379,7 @@ mod tests {
+         first_digest: u64,
+     ) -> Vec<u8> {
+         assert!((1..=MAX_RULES).contains(&rule_count));
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = rule_count as u32;
+         for index in 0..rule_count {
+             let target = if index == 0 {
+@@ -5263,7 +5408,7 @@ mod tests {
+         first_digest: u64,
+     ) -> Vec<u8> {
+         assert!((1..=MAX_RULES).contains(&rule_count));
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = rule_count as u32;
+         for index in 0..rule_count {
+             let target = if index == 0 {
+@@ -5319,7 +5464,7 @@ mod tests {
+             unlink_path.len() < PAT,
+             "test unlink path too long for CRule"
+         );
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 2;
+         cfg.rules[0].op = OP_OPEN;
+         cfg.rules[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5337,7 +5482,7 @@ mod tests {
+     fn block_outside_workspace_config_blob(workspace_prefix: &str) -> Vec<u8> {
+         assert!(workspace_prefix.ends_with('/'));
+         assert!(workspace_prefix.len() < PAT);
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 3;
+         for (index, op) in [OP_OPEN, OP_WRITE, OP_UNLINK].into_iter().enumerate() {
+             cfg.rules[index].op = op;
+@@ -5353,7 +5498,7 @@ mod tests {
+     }
+ 
+     fn block_connect_config_blob(ipv4: u32, rule_id: u32) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_CONNECT;
+         cfg.rules[0].m = 3; // TAINT_MATCH_ANY; address uses ipv4/mask
+@@ -5365,7 +5510,7 @@ mod tests {
+     }
+ 
+     fn exec_arg_rule_config_blob(name: &str, arg: &str, effect: u8) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5377,7 +5522,7 @@ mod tests {
+     }
+ 
+     fn source_open_any_config_blob(label: u64) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = 3; // TAINT_MATCH_ANY
+@@ -5387,7 +5532,7 @@ mod tests {
+ 
+     fn source_open_exact_config_blob(label: u64, path: &str) -> Vec<u8> {
+         assert!(path.len() < PAT, "test source path too long for CUpdate");
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5398,7 +5543,7 @@ mod tests {
+ 
+     fn source_open_then_notify_exec_config_blob(path: &str, name: &str, label: u64) -> Vec<u8> {
+         assert!(path.len() < PAT, "test source path too long for CUpdate");
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5417,7 +5562,7 @@ mod tests {
+     fn source_open_then_notify_open_config_blob(source: &str, sink: &str, label: u64) -> Vec<u8> {
+         assert!(source.len() < PAT, "test source path too long for CUpdate");
+         assert!(sink.len() < PAT, "test sink path too long for CRule");
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_OPEN;
+         cfg.updates[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5434,7 +5579,7 @@ mod tests {
+     }
+ 
+     fn declassify_exec_config_blob(name: &str, label: u64) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_EXEC;
+         cfg.updates[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5444,7 +5589,7 @@ mod tests {
+     }
+ 
+     fn source_recv_then_notify_exec_config_blob(ipv4: u32, name: &str, label: u64) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_updates = 1;
+         cfg.updates[0].op = OP_RECV;
+         cfg.updates[0].m = 3; // TAINT_MATCH_ANY
+@@ -5462,7 +5607,7 @@ mod tests {
+     }
+ 
+     fn block_recv_endpoint_config_blob(ipv4: u32, label: u64) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_RECV;
+         cfg.rules[0].m = 3; // TAINT_MATCH_ANY
+@@ -5475,7 +5620,7 @@ mod tests {
+     }
+ 
+     fn notify_exec_if_label_config_blob(name: &str, label: u64) -> Vec<u8> {
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 1;
+         cfg.rules[0].op = OP_EXEC;
+         cfg.rules[0].m = 0; // TAINT_MATCH_EXACT
+@@ -5997,7 +6142,7 @@ os.execv({hit:?}, [{hit:?}])
+         std::fs::write(&unlink_path, "keep unlink\n").expect("write unlink file");
+         std::fs::write(&truncate_path, "keep truncate\n").expect("write truncate file");
+ 
+-        let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++        let mut cfg = boxed_config_zeroed();
+         cfg.n_rules = 2;
+         cfg.rules[0].op = OP_UNLINK;
+         cfg.rules[0].m = M_EXACT;
+@@ -10319,7 +10464,7 @@ finally:
+         let restart_edited_text = restart_edited_target.to_string_lossy().to_string();
+         let untouched_text = untouched_target.to_string_lossy().to_string();
+ 
+-        let mut base_config: CConfig = unsafe { std::mem::zeroed() };
++        let mut base_config = boxed_config_zeroed();
+         base_config.n_rules = 2;
+         base_config.rules[0] = block_write_patch_rule(
+             base_target.file_name().unwrap().to_string_lossy().as_ref(),
+diff --git a/bpf/taint.h b/bpf/taint.h
+index 0f9e861..d555f01 100644
+--- a/bpf/taint.h
++++ b/bpf/taint.h
+@@ -73,6 +73,9 @@
+  * same session — the build-system "stale target" idea. Capped at 64 so the set
+  * of invalidators that reset a given rule fits one u64 mask (since_mask). */
+ #define MAX_TAINT_INVALS  64
++#define MAX_TAINT_TARGET_SET 32
++#define MAX_TAINT_EXEC_TARGET_SET 64
++#define TE_POLICY_EXEC_PATHS (1U << 11)
+ #define TAINT_LABEL_NONE  0ULL
+ #define TAINT_GATE_IMMEDIATE (-1)
+ 
+@@ -101,6 +104,7 @@ enum taint_cond {
+ 	TCOND_AFTER   = 2, /* allowed if gate fired; for `since`, also still fresh */
+ 	TCOND_TARGET  = 3, /* allowed if object matches cond_pat (neg flips) */
+ 	TCOND_TARGET_ONE_OF = 4, /* allowed if object matches one exact cond_pat */
++	TCOND_EXEC_PATHS = 5, /* 1..64 literal resolved paths, 2 entries per 128-byte slot */
+ };
+ 
+ /* rule result */
+@@ -134,8 +138,8 @@ struct taint_rule {
+ 	unsigned char effect;     /* enum taint_effect */
+ 	char target[TAINT_PAT_LEN];
+ 	char arg[TAINT_ARG_LEN];  /* exec @arg token, "" = ignore */
+-	char cond_pat[5][TAINT_PAT_LEN];
+-	unsigned char cond_count; /* TCOND_TARGET_ONE_OF: populated entries, 2..5 */
++	char cond_pat[MAX_TAINT_TARGET_SET][TAINT_PAT_LEN];
++	unsigned char cond_count; /* TCOND_TARGET_ONE_OF: populated entries, 2..64 */
+ 	unsigned char _cond_pad[1];
+ 	unsigned long long req;    /* all these label bits must be set */
+ 	unsigned long long forbid; /* none of these may be set */
+@@ -152,8 +156,8 @@ struct taint_rule {
+ 	/* TOP_CONNECT: numeric IPv4 match (avoids in-kernel string formatting) */
+ 	unsigned int ipv4;
+ 	unsigned int ipv4_mask;
+-	unsigned int cond_ipv4;      /* TCOND_TARGET on connect */
+-	unsigned int cond_ipv4_mask;
++	unsigned int cond_ipv4[MAX_TAINT_TARGET_SET]; /* target condition addresses */
++	unsigned int cond_ipv4_mask[MAX_TAINT_TARGET_SET];
+ 	/* v2 staleness (TCOND_AFTER only). gate_idx is the gates[] slot of the X
+ 	 * gate; since_mask is the set of invals[] slots (Y) that reset it. When
+ 	 * since_mask == 0 the rule keeps v1 latching semantics (gate fired ever). */
+@@ -164,16 +168,18 @@ struct taint_rule {
+ 	 * exact rules store the parent directory identity and basename; prefix rules
+ 	 * store the protected/excepted directory identity. */
+ 	unsigned long long path_anchor_ino;
+-	unsigned long long cond_anchor_ino[5];
+-	/* Exact path anchors also bind the final component.  The trusted stager
+-	 * hashes a NUL-padded TAINT_PAT_LEN basename with the same FNV-1a helper
+-	 * used by BPF; prefix anchors leave these fields zero. */
++	unsigned long long cond_anchor_ino[MAX_TAINT_TARGET_SET];
++	/* Before path-anchor materialization, target-one-of stores the FNV-1a hash
++	 * of each complete NUL-padded condition field here.  The matcher uses it to
++	 * select one candidate and then performs an exact comparison.  For exact
++	 * write/unlink anchors the trusted stager replaces the value with the
++	 * NUL-padded basename hash; prefix anchors leave it zero. */
+ 	unsigned long long path_anchor_name_hash;
+-	unsigned long long cond_anchor_name_hash[5];
++	unsigned long long cond_anchor_name_hash[MAX_TAINT_TARGET_SET];
+ 	unsigned int path_anchor_dev;
+-	unsigned int cond_anchor_dev[5];
++	unsigned int cond_anchor_dev[MAX_TAINT_TARGET_SET];
+ 	unsigned char path_anchor_kind;
+-	unsigned char cond_anchor_kind[5];
++	unsigned char cond_anchor_kind[MAX_TAINT_TARGET_SET];
+ 	unsigned char _anchor_pad[2];
+ };
+ 
+@@ -189,8 +195,8 @@ struct taint_config {
+ };
+ 
+ _Static_assert(sizeof(struct taint_update) == 208, "taint_update ABI drift");
+-_Static_assert(sizeof(struct taint_rule) == 1008, "taint_rule ABI drift");
+-_Static_assert(sizeof(struct taint_config) == 195592, "taint_config ABI drift");
++_Static_assert(sizeof(struct taint_rule) == 5280, "taint_rule ABI drift");
++_Static_assert(sizeof(struct taint_config) == 742408, "taint_config ABI drift");
+ 
+ /* ---- pure matching predicates ----
+  *
+diff --git a/bpf/taint_engine.bpf.h b/bpf/taint_engine.bpf.h
+index 3a8c365..b7354f9 100644
+--- a/bpf/taint_engine.bpf.h
++++ b/bpf/taint_engine.bpf.h
+@@ -344,7 +344,9 @@ static __always_inline int te_path_match(unsigned int kind, const char *text,
+ #ifdef ACTPLANE_LEGACY_KERNEL
+ 	__u32 key = 0;
+ 	struct te_path_cmp_scratch *s = bpf_map_lookup_elem(&ts_path_cmp, &key);
+-	__u64 diff = 0;
++	/* Volatile keeps Clang from rewriting the aggregate into 128 early-exit
++	 * branches, which would explode verifier states inside the outer set loop. */
++	volatile __u64 diff = 0;
+ 	if (!s) return 0;
+ 	if (kind == TAINT_MATCH_ANY || kind == TAINT_MATCH_CONTAINS)
+ 		return kind == TAINT_MATCH_ANY;
+@@ -638,20 +640,6 @@ static __always_inline int te_snapshot_path_anchor_match(
+ 	return 0;
+ }
+ 
+-static __always_inline int te_snapshot_cond_anchor_match_at(
+-		const struct taint_rule *r, struct te_rule_eval *e, int index)
+-{
+-	__u8 kind = r->cond_anchor_kind[index];
+-	__u64 ino = r->cond_anchor_ino[index];
+-	__u64 name_hash = r->cond_anchor_name_hash[index];
+-	__u32 dev = r->cond_anchor_dev[index];
+-
+-	if (!e->has_path_identity || !ino || kind != TE_PATH_ANCHOR_EXACT_PARENT)
+-		return 0;
+-	return te_file_id_matches_anchor(&e->path_parent, ino, dev) &&
+-	       name_hash && te_fnv1a(e->path_name) == name_hash;
+-}
+-
+ struct eval_scratch {
+ 	struct te_rule_eval eval;
+ };
+@@ -2549,9 +2537,168 @@ static __always_inline void te_recv_flow(__u32 ip, pid_t pid)
+ 	}
+ }
+ 
+-static __always_inline int te_cond_satisfied(const struct taint_rule *r,
+-					     struct te_rule_eval *e)
++/* Keep each target-set matcher operation-specific.  Rule scans already execute
++ * inside bpf_loop callbacks, so a second nested bpf_loop here would silently
++ * skip its callback at runtime on supported kernels.  Instead, use one bounded
++ * native loop and a branchless, fully-unrolled exact comparison.  Both buffers
++ * are zero-filled fixed-size ABI fields, so comparing the complete field is
++ * equivalent to C-string equality without multiplying verifier branches. */
++/* Exec identities are compiler-limited to 31 bytes.  Comparing the complete
++ * 32-byte field (including the NUL terminator) keeps the comparison exact while
++ * avoiding the verifier state explosion caused by 128 byte-wise branches. */
++#define TE_EXEC_IDENTITY_FIELD_LEN 32
++static __always_inline int te_target_set_exec_exact_equal(const char *actual,
++							   const char *expected)
++{
++	__u64 diff = 0;
++
++#pragma clang loop unroll(full)
++	for (int i = 0; i < TE_EXEC_IDENTITY_FIELD_LEN; i += sizeof(__u64)) {
++		__u64 ac, ec;
++
++		__builtin_memcpy(&ac, actual + i, sizeof(ac));
++		__builtin_memcpy(&ec, expected + i, sizeof(ec));
++		diff |= ac ^ ec;
++		barrier_var(diff);
++	}
++	return diff == 0;
++}
++
++static __noinline int te_target_set_endpoint_match(const struct taint_rule *r,
++						    struct te_rule_eval *e)
++{
++	TAINT_UNROLL
++	for (int i = 0; i < MAX_TAINT_TARGET_SET; i++) {
++		if (i >= r->cond_count)
++			break;
++		if ((e->ip & r->cond_ipv4_mask[i]) == r->cond_ipv4[i])
++			return 1;
++	}
++	return 0;
++}
++
++static __always_inline __u64 te_exec_target_set_hash(
++		const struct taint_rule *r, int index)
++{
++	if (index < MAX_TAINT_TARGET_SET)
++		return r->cond_anchor_ino[index];
++	return r->cond_anchor_name_hash[index - MAX_TAINT_TARGET_SET];
++}
++
++static __always_inline const char *te_exec_target_set_identity(
++		const struct taint_rule *r, int index)
++{
++	int slot = index >> 2;
++	int offset = (index & 3) * TE_EXEC_IDENTITY_FIELD_LEN;
++
++	if (slot < 0 || slot >= MAX_TAINT_TARGET_SET)
++		return 0;
++	barrier_var(slot);
++	barrier_var(offset);
++	return &r->cond_pat[slot][offset];
++}
++
++static __noinline int te_target_set_exec_match(const struct taint_rule *r,
++						struct te_rule_eval *e)
++{
++	__u64 target_hash = te_fnv1a(e->target);
++
++	TAINT_UNROLL
++	for (int i = 0; i < MAX_TAINT_EXEC_TARGET_SET; i++) {
++		const char *expected;
++
++		if (i >= r->cond_count)
++			break;
++		if (te_exec_target_set_hash(r, i) != target_hash)
++			continue;
++		expected = te_exec_target_set_identity(r, i);
++		return expected &&
++		       te_target_set_exec_exact_equal(e->target, expected);
++	}
++	return 0;
++}
++
++static __noinline int te_target_set_anchor_match(const struct taint_rule *r,
++						  struct te_rule_eval *e)
++{
++	__u64 name_hash;
++
++	if (!e->has_path_identity)
++		return 0;
++	name_hash = te_fnv1a(e->path_name);
++	TAINT_UNROLL
++	for (int i = 0; i < MAX_TAINT_TARGET_SET; i++) {
++		if (i >= r->cond_count)
++			break;
++		if (r->cond_anchor_kind[i] != TE_PATH_ANCHOR_EXACT_PARENT ||
++		    !r->cond_anchor_ino[i] || !r->cond_anchor_name_hash[i])
++			continue;
++		if (te_file_id_matches_anchor(&e->path_parent,
++				r->cond_anchor_ino[i], r->cond_anchor_dev[i]) &&
++		    name_hash == r->cond_anchor_name_hash[i])
++			return 1;
++	}
++	return 0;
++}
++
++/* Exec hooks use dedicated callbacks.  Keep their condition evaluator separate
++ * so the verifier never has to explore the 128-byte file-path matcher while it
++ * is proving an exec program. */
++static __noinline int te_exec_path_allowed(const struct taint_rule *r,
++					   struct te_rule_eval *e)
++{
++	if (!(policy_features & TE_POLICY_EXEC_PATHS) || e->op != TOP_EXEC || e->path_name[0] != '/')
++		return 0;
++	__u64 hash = te_fnv1a(e->path_name);
++#pragma clang loop unroll(disable)
++	for (int i = 0; i < MAX_TAINT_EXEC_TARGET_SET; i++) {
++		if (i >= r->cond_count)
++			break;
++		if (te_exec_target_set_hash(r, i) != hash)
++			continue;
++		const char *expected = &r->cond_pat[i / 2][(i % 2) * 64];
++		__u64 diff = 0;
++#pragma clang loop unroll(full)
++		for (int j = 0; j < 64; j += sizeof(__u64)) {
++			__u64 a, b;
++			__builtin_memcpy(&a, e->path_name + j, sizeof(a));
++			__builtin_memcpy(&b, expected + j, sizeof(b));
++			diff |= a ^ b;
++			barrier_var(diff);
++		}
++		return diff == 0;
++	}
++	return 0;
++}
++
++static __noinline int te_exec_cond_satisfied(const struct taint_rule *r,
++					      struct te_rule_eval *e)
++{
++	if (r->cond_kind == TCOND_NONE)
++		return 0;
++	if (r->cond_kind == TCOND_LINEAGE) {
++		struct proc_state *p = te_get_domain(e->pid, r->domain_id);
++		return p && (p->lin_gates & r->gate);
++	}
++	if (r->cond_kind == TCOND_AFTER)
++		return te_after_satisfied(r, e->pid);
++	if (r->cond_kind == TCOND_EXEC_PATHS)
++		return te_exec_path_allowed(r, e);
++	if (r->cond_kind == TCOND_TARGET_ONE_OF)
++		return te_target_set_exec_match(r, e);
++	if (r->cond_kind == TCOND_TARGET) {
++		int m = te_exec_rule_match(r->cond_match, e->target,
++					   r->cond_pat[0]);
++		return r->cond_neg ? !m : m;
++	}
++	return 0;
++}
++
++static __noinline int te_cond_satisfied(const struct taint_rule *r,
++					struct te_rule_eval *e)
+ {
++	if (r->cond_kind == TCOND_EXEC_PATHS)
++		return 0; /* No trusted pre-exec path in this evaluator. */
+ 	if (r->cond_kind == TCOND_NONE)
+ 		return 0;
+ 	if (r->cond_kind == TCOND_LINEAGE) {
+@@ -2561,56 +2708,30 @@ static __always_inline int te_cond_satisfied(const struct taint_rule *r,
+ 	if (r->cond_kind == TCOND_AFTER)
+ 		return te_after_satisfied(r, e->pid);
+ 	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
+-		int m = 0;
+-		if (e->op == TOP_EXEC) {
+-			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+-			if (r->cond_count > 1)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+-			if (r->cond_count > 2)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+-			if (r->cond_count > 3)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+-			if (r->cond_count > 4)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+-		} else if (e->use_path_anchor) {
+-			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
+-			if (r->cond_count > 1)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
+-			if (r->cond_count > 2)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
+-			if (r->cond_count > 3)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
+-			if (r->cond_count > 4)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
+-		} else {
+-			m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+-			if (r->cond_count > 1)
+-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+-			if (r->cond_count > 2)
+-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+-			if (r->cond_count > 3)
+-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+-			if (r->cond_count > 4)
+-				m |= te_path_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+-		}
+-		return m;
++		if (e->op == TOP_CONNECT || e->op == TOP_RECV)
++			return te_target_set_endpoint_match(r, e);
++		/* File target sets are absolute exact paths.  The trusted loader
++		 * materializes each path as parent inode/device plus basename hash,
++		 * which remains exact without a verifier-expensive 32x128-byte scan. */
++		return te_target_set_anchor_match(r, e);
+ 	}
+ 	/* TCOND_TARGET */
+ 	int m;
+ 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
+-		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
+-	else if (e->op == TOP_EXEC)
+-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
+-	else if (e->op == TOP_UNLINK || e->use_path_anchor)
++		m = ((e->ip & r->cond_ipv4_mask[0]) == r->cond_ipv4[0]);
++	else if (e->op == TOP_UNLINK ||
++		 (e->use_path_anchor && r->cond_anchor_kind[0]))
+ 		m = te_snapshot_path_anchor_match(r, e, 1);
+ 	else
+ 		m = te_path_match(r->cond_match, e->target, r->cond_pat[0]);
+ 	return r->cond_neg ? !m : m;
+ }
+ 
+-static __always_inline int te_snapshot_cond_satisfied(const struct taint_rule *r,
+-						      struct te_rule_eval *e)
++static __noinline int te_snapshot_cond_satisfied(const struct taint_rule *r,
++						 struct te_rule_eval *e)
+ {
++	if (r->cond_kind == TCOND_EXEC_PATHS)
++		return 0;
+ 	if (r->cond_kind == TCOND_NONE)
+ 		return 0;
+ 	if (r->cond_kind == TCOND_LINEAGE) {
+@@ -2620,46 +2741,15 @@ static __always_inline int te_snapshot_cond_satisfied(const struct taint_rule *r
+ 	if (r->cond_kind == TCOND_AFTER)
+ 		return te_after_satisfied(r, e->pid);
+ 	if (r->cond_kind == TCOND_TARGET_ONE_OF) {
+-		int m = 0;
+-		if (e->op == TOP_EXEC) {
+-			m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[0]);
+-			if (r->cond_count > 1)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[1]);
+-			if (r->cond_count > 2)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[2]);
+-			if (r->cond_count > 3)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[3]);
+-			if (r->cond_count > 4)
+-				m |= te_exec_rule_match(TAINT_MATCH_EXACT, e->target, r->cond_pat[4]);
+-		} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
+-			m |= te_snapshot_cond_anchor_match_at(r, e, 0);
+-			if (r->cond_count > 1)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 1);
+-			if (r->cond_count > 2)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 2);
+-			if (r->cond_count > 3)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 3);
+-			if (r->cond_count > 4)
+-				m |= te_snapshot_cond_anchor_match_at(r, e, 4);
+-		} else {
+-			m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[0]);
+-			if (r->cond_count > 1)
+-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[1]);
+-			if (r->cond_count > 2)
+-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[2]);
+-			if (r->cond_count > 3)
+-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[3]);
+-			if (r->cond_count > 4)
+-				m |= te_snapshot_event_path_match(TAINT_MATCH_EXACT, e, r->cond_pat[4]);
+-		}
+-		return m;
++		if (e->op == TOP_CONNECT || e->op == TOP_RECV)
++			return te_target_set_endpoint_match(r, e);
++		return te_target_set_anchor_match(r, e);
+ 	}
+ 	int m;
+ 	if (e->op == TOP_CONNECT || e->op == TOP_RECV)
+-		m = ((e->ip & r->cond_ipv4_mask) == r->cond_ipv4);
+-	else if (e->op == TOP_EXEC)
+-		m = te_exec_rule_match(r->cond_match, e->target, r->cond_pat[0]);
+-	else if (e->op == TOP_UNLINK || e->use_path_anchor)
++		m = ((e->ip & r->cond_ipv4_mask[0]) == r->cond_ipv4[0]);
++	else if (e->op == TOP_UNLINK ||
++		 (e->use_path_anchor && r->cond_anchor_kind[0]))
+ 		m = te_snapshot_path_anchor_match(r, e, 1);
+ 	else
+ 		m = te_snapshot_event_path_match(r->cond_match, e, r->cond_pat[0]);
+@@ -2707,7 +2797,8 @@ static __noinline int te_rule_effect(struct te_rule_eval *e, unsigned int idx)
+ 	} else if (e->op == TOP_EXEC) {
+ 		if (!te_exec_rule_match(rp->match, e->target, rp->target))
+ 			return -1;
+-	} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
++	} else if (e->op == TOP_UNLINK ||
++		   (e->use_path_anchor && rp->path_anchor_kind)) {
+ 		if (!te_snapshot_path_anchor_match(rp, e, 0))
+ 			return -1;
+ 	} else if (!te_path_match(rp->match, e->target, rp->target)) {
+@@ -2778,7 +2869,7 @@ static __noinline int te_rule_effect_exec_simple(struct te_rule_eval *e,
+ 	if (!te_exec_simple_match(rp->match, e->target, rp->target))
+ 		return -1;
+ #ifdef ACTPLANE_LEGACY_KERNEL
+-	if (te_cond_satisfied(rp, e))
++	if (te_exec_cond_satisfied(rp, e))
+ 		return -1;
+ #endif
+ #ifndef ACTPLANE_LEGACY_KERNEL
+@@ -2845,7 +2936,7 @@ static __noinline int te_rule_effect_exec_complex(struct te_rule_eval *e,
+ 		if (!a || !taint_arg_match(a->slots, rp->arg))
+ 			return -1;
+ 	}
+-	if (te_cond_satisfied(rp, e))
++	if (te_exec_cond_satisfied(rp, e))
+ 		return -1;
+ 	e->matched_rule = (int)rp->rule_id;
+ 	e->matched_index = (int)idx;
+@@ -2874,7 +2965,8 @@ static __noinline int te_rule_effect_no_args(struct te_rule_eval *e,
+ 
+ 	if (!cap_policy_rule_bound(rp->domain_id, idx))
+ 		return -1;
+-	if (rp->op != e->op)
++	/* This callback is used only by the pre-exec LSM path. */
++	if (rp->op != TOP_EXEC)
+ 		return -1;
+ 	if (rp->domain_id != 0 && rp->domain_id != e->current_domain_id &&
+ 	    !cap_domain_matches_pid(e->pid, rp->domain_id))
+@@ -2892,19 +2984,13 @@ static __noinline int te_rule_effect_no_args(struct te_rule_eval *e,
+ 		labels = e->current_labels;
+ 	else
+ 		labels = te_labels_for_domain(e->pid, rp->domain_id);
+-	if (e->include_file_labels && e->has_fid)
+-		labels |= te_file_stored_labels_domain(&e->fid, e->pid, rp->domain_id);
+ 	if (!taint_mask_ok(labels, rp->req, rp->forbid))
+ 		return -1;
+-	if (e->op == TOP_EXEC) {
+-		if (rp->arg[0] != '\0')
+-			return -1;
+-		if (!taint_exec_match(rp->match, e->target, rp->target))
+-			return -1;
+-	} else {
++	if (rp->arg[0] != '\0')
+ 		return -1;
+-	}
+-	if (te_cond_satisfied(rp, e))
++	if (!taint_exec_match(rp->match, e->target, rp->target))
++		return -1;
++	if (te_exec_cond_satisfied(rp, e))
+ 		return -1;
+ 	e->matched_rule = (int)rp->rule_id;
+ 	e->matched_index = (int)idx;
+@@ -3004,7 +3090,8 @@ static __noinline int te_snapshot_rule_effect_entry(struct te_rule_eval *e,
+ 		} else if (!taint_exec_match(rp->match, e->target, rp->target)) {
+ 			return -1;
+ 		}
+-	} else if (e->op == TOP_UNLINK || e->use_path_anchor) {
++	} else if (e->op == TOP_UNLINK ||
++		   (e->use_path_anchor && rp->path_anchor_kind)) {
+ 		if (!te_snapshot_path_anchor_match(rp, e, 0))
+ 			return -1;
+ 	} else if (!te_snapshot_event_path_match(rp->match, e, rp->target)) {
+@@ -3016,9 +3103,15 @@ static __noinline int te_snapshot_rule_effect_entry(struct te_rule_eval *e,
+ 		if (!a || !taint_arg_match(a->slots, rp->arg))
+ 			return -1;
+ 	}
+-	if (mode != TE_SNAPSHOT_RULE_EXEC_SIMPLE &&
+-	    te_snapshot_cond_satisfied(rp, e))
+-		return -1;
++	if (mode != TE_SNAPSHOT_RULE_EXEC_SIMPLE) {
++		if (mode == TE_SNAPSHOT_RULE_EXEC_COMPLEX ||
++		    mode == TE_SNAPSHOT_RULE_EXEC_NO_ARGS) {
++			if (te_exec_cond_satisfied(rp, e))
++				return -1;
++		} else if (te_snapshot_cond_satisfied(rp, e)) {
++			return -1;
++		}
++	}
+ 	e->matched_rule = (int)rp->rule_id;
+ 	e->matched_index = (int)(MAX_TAINT_RULES + idx);
+ 	e->matched_domain_id = rp->domain_id;
+diff --git a/crates/actplane-cli/src/doctor.rs b/crates/actplane-cli/src/doctor.rs
+index ae6dc70..d9c862e 100644
+--- a/crates/actplane-cli/src/doctor.rs
++++ b/crates/actplane-cli/src/doctor.rs
+@@ -1184,8 +1184,9 @@ fn render_dsl_cond(cond: &Cond) -> String {
+                 format!("target \"{}\"", dsl_literal(pattern))
+             }
+         }
+-        Cond::TargetOneOf { patterns } => format!(
+-            "target-one-of {}",
++        Cond::TargetOneOf { patterns } | Cond::ExecPaths { patterns } => format!(
++            "{} {}",
++            if matches!(cond, Cond::ExecPaths { .. }) { "exec-path-in" } else { "target-one-of" },
+             patterns
+                 .iter()
+                 .map(|pattern| format!("\"{}\"", dsl_literal(pattern)))
+@@ -2189,8 +2190,9 @@ fn cond_summary(cond: &Cond) -> String {
+                 format!("target \"{}\"", pattern)
+             }
+         }
+-        Cond::TargetOneOf { patterns } => format!(
+-            "target-one-of {}",
++        Cond::TargetOneOf { patterns } | Cond::ExecPaths { patterns } => format!(
++            "{} {}",
++            if matches!(cond, Cond::ExecPaths { .. }) { "exec-path-in" } else { "target-one-of" },
+             patterns
+                 .iter()
+                 .map(|pattern| format!("\"{}\"", pattern))
+diff --git a/crates/actplane-ifc-compiler/src/dsl/ast.rs b/crates/actplane-ifc-compiler/src/dsl/ast.rs
+index d511636..1b40af1 100644
+--- a/crates/actplane-ifc-compiler/src/dsl/ast.rs
++++ b/crates/actplane-ifc-compiler/src/dsl/ast.rs
+@@ -2,6 +2,8 @@
+ // Copyright (c) 2026 eunomia-bpf org.
+ //! Parsed form of the ActPlane taint DSL (docs/rule-language.md §2).
+ 
++pub(crate) const MAX_TARGET_SET: usize = 64;
++
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum Kind {
+     File,
+@@ -49,12 +51,16 @@ pub enum Cond {
+         negate: bool,
+         pattern: String,
+     },
+-    /// A bounded set of exact file targets. This is intentionally distinct
++    /// A bounded set of exact file, executable, or endpoint targets. This is intentionally distinct
+     /// from repeated `unless target` clauses: the entries are ORed inside one
+     /// kernel rule, so every listed path is an exception to the block.
+     TargetOneOf {
+         patterns: Vec<String>,
+     },
++    /// Resolved executable locations, compared only at the pre-exec LSM hook.
++    ExecPaths {
++        patterns: Vec<String>,
++    },
+     LineageIncludes {
+         exec: String,
+     },
+diff --git a/crates/actplane-ifc-compiler/src/dsl/lower.rs b/crates/actplane-ifc-compiler/src/dsl/lower.rs
+index 71d8753..e519bee 100644
+--- a/crates/actplane-ifc-compiler/src/dsl/lower.rs
++++ b/crates/actplane-ifc-compiler/src/dsl/lower.rs
+@@ -17,6 +17,8 @@ const MAX_UPDATES: usize = 320;
+ const MAX_RULES: usize = 128;
+ const MAX_GATES: usize = 64;
+ const MAX_INVALS: usize = 64;
++const MAX_KERNEL_TARGET_SET: usize = 32;
++const MAX_TARGET_SET_EXEC_IDENTITY_BYTES: usize = 31;
+ 
+ const M_EXACT: u8 = 0;
+ const M_PREFIX: u8 = 1;
+@@ -35,6 +37,7 @@ const C_LINEAGE: u8 = 1;
+ const C_AFTER: u8 = 2;
+ const C_TARGET: u8 = 3;
+ const C_TARGET_ONE_OF: u8 = 4;
++const C_EXEC_PATHS: u8 = 5;
+ const EFFECT_NOTIFY: u8 = 0;
+ const EFFECT_BLOCK: u8 = 1;
+ const EFFECT_KILL: u8 = 2;
+@@ -67,7 +70,7 @@ pub(super) struct CRule {
+     pub(super) effect: u8,
+     pub(super) target: [u8; PAT],
+     pub(super) arg: [u8; ARG],
+-    pub(super) cond_pat: [[u8; PAT]; 5],
++    pub(super) cond_pat: [[u8; PAT]; MAX_KERNEL_TARGET_SET],
+     pub(super) cond_count: u8,
+     pub(super) _cond_pad: [u8; 1],
+     pub(super) req: u64,
+@@ -80,19 +83,19 @@ pub(super) struct CRule {
+     pub(super) source_rule_digest: u64,
+     pub(super) ipv4: u32,
+     pub(super) ipv4_mask: u32,
+-    pub(super) cond_ipv4: u32,
+-    pub(super) cond_ipv4_mask: u32,
++    pub(super) cond_ipv4: [u32; MAX_KERNEL_TARGET_SET],
++    pub(super) cond_ipv4_mask: [u32; MAX_KERNEL_TARGET_SET],
+     pub(super) gate_idx: u32,
+     pub(super) domain_id: u32,
+     pub(super) since_mask: u64,
+     pub(super) path_anchor_ino: u64,
+-    pub(super) cond_anchor_ino: [u64; 5],
++    pub(super) cond_anchor_ino: [u64; MAX_KERNEL_TARGET_SET],
+     pub(super) path_anchor_name_hash: u64,
+-    pub(super) cond_anchor_name_hash: [u64; 5],
++    pub(super) cond_anchor_name_hash: [u64; MAX_KERNEL_TARGET_SET],
+     pub(super) path_anchor_dev: u32,
+-    pub(super) cond_anchor_dev: [u32; 5],
++    pub(super) cond_anchor_dev: [u32; MAX_KERNEL_TARGET_SET],
+     pub(super) path_anchor_kind: u8,
+-    pub(super) cond_anchor_kind: [u8; 5],
++    pub(super) cond_anchor_kind: [u8; MAX_KERNEL_TARGET_SET],
+     pub(super) _anchor_pad: [u8; 2],
+ }
+ #[repr(C)]
+@@ -104,6 +107,27 @@ struct CConfig {
+     rules: [CRule; MAX_RULES],
+ }
+ 
++fn boxed_config_zeroed() -> Box<CConfig> {
++    let mut config = Box::<CConfig>::new_uninit();
++    unsafe {
++        std::ptr::write_bytes(config.as_mut_ptr(), 0, 1);
++        config.assume_init()
++    }
++}
++
++fn boxed_config_from_bytes(bytes: &[u8]) -> Box<CConfig> {
++    assert_eq!(bytes.len(), std::mem::size_of::<CConfig>());
++    let mut config = Box::<CConfig>::new_uninit();
++    unsafe {
++        std::ptr::copy_nonoverlapping(
++            bytes.as_ptr(),
++            config.as_mut_ptr().cast::<u8>(),
++            bytes.len(),
++        );
++        config.assume_init()
++    }
++}
++
+ fn set_cstr(dst: &mut [u8], s: &str, field: &str) -> Result<(), String> {
+     let b = s.as_bytes();
+     let max = dst.len().saturating_sub(1);
+@@ -121,13 +145,48 @@ fn set_cstr(dst: &mut [u8], s: &str, field: &str) -> Result<(), String> {
+     Ok(())
+ }
+ 
++fn set_packed_exec_identity(
++    dst: &mut [[u8; PAT]; MAX_KERNEL_TARGET_SET],
++    index: usize,
++    value: &str,
++) -> Result<(), String> {
++    if index >= MAX_TARGET_SET {
++        return Err("packed exec target index exceeds logical maximum".into());
++    }
++    let slot = index / 4;
++    let offset = (index % 4) * 32;
++    set_cstr(
++        &mut dst[slot][offset..offset + 32],
++        value,
++        "lowered target-one-of exec identity",
++    )
++}
++
++fn fixed_pattern_hash(value: &str, field: &str) -> Result<u64, String> {
++    let mut padded = [0u8; PAT];
++    set_cstr(&mut padded, value, field)?;
++    Ok(padded
++        .into_iter()
++        .fold(0xcbf29ce484222325u64, |hash, byte| {
++            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
++        }))
++}
++
+ /// (match, literal) lowering for exec-side patterns (matched on comm).
+ pub(super) fn lower_exec(pat: &str) -> (u8, String) {
+     if pat == "*" || pat == "**" || pat == "**/*" {
+         return (M_ANY, String::new());
+     }
+-    let canonical = if pat.starts_with('/') && !pat.contains('*') && !pat.contains('?') {
++    let exact = !pat.contains('*') && !pat.contains('?');
++    let canonical = if exact && pat.contains('/') {
+         std::fs::canonicalize(pat).ok()
++    } else if exact {
++        std::env::var_os("PATH").and_then(|path| {
++            std::env::split_paths(&path)
++                .map(|root| root.join(pat))
++                .find(|candidate| candidate.is_file())
++                .and_then(|candidate| std::fs::canonicalize(candidate).ok())
++        })
+     } else {
+         None
+     };
+@@ -264,7 +323,7 @@ mod tests {
+     fn compiled_policy_rule_ids_can_be_stably_remapped() {
+         let mut compiled=crate::dsl::compile_str("rule first:\n  notify exec \"one\"\n  because \"one\"\nrule second:\n  block exec \"two\"\n  because \"two\"\n").expect("compile");
+         compiled.remap_rule_ids(&[41, 77]).expect("remap");
+-        let cfg = unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr().cast::<CConfig>()) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         assert_eq!(cfg.rules[0].rule_id, 41);
+         assert_eq!(cfg.rules[1].rule_id, 77);
+         assert!(compiled.remap_rule_ids(&[1]).is_err());
+@@ -326,8 +385,7 @@ mod tests {
+         ))
+         .expect("parse long path policy");
+         let compiled = compile(&policy).expect("compile 127-byte path");
+-        let cfg: CConfig =
+-            unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr() as *const CConfig) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         assert_eq!(&cfg.rules[0].target[..path.len()], path.as_bytes());
+         assert_eq!(cfg.rules[0].target[path.len()], 0);
+     }
+@@ -362,8 +420,7 @@ mod tests {
+         let pol = crate::dsl::parse::parse(r#"source NET = endpoint "127.0.0.1""#)
+             .expect("parse endpoint source");
+         let compiled = compile(&pol).expect("compile endpoint source");
+-        let cfg: CConfig =
+-            unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr() as *const CConfig) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         assert_eq!(cfg.n_updates, 2);
+         let ops = [cfg.updates[0].op, cfg.updates[1].op];
+         assert!(ops.contains(&OP_CONNECT), "missing connect update: {ops:?}");
+@@ -382,8 +439,7 @@ mod tests {
+         )
+         .expect("parse mutation rules");
+         let compiled = compile(&pol).expect("compile mutation rules");
+-        let cfg: CConfig =
+-            unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr() as *const CConfig) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         assert_eq!(cfg.n_rules, 2);
+         assert_eq!(cfg.rules[0].op, OP_WRITE);
+         assert_eq!(cfg.rules[1].op, OP_UNLINK);
+@@ -413,6 +469,54 @@ mod tests {
+         let _ = std::fs::remove_dir(&root);
+     }
+ 
++    #[cfg(target_family = "unix")]
++    #[test]
++    fn target_one_of_collapses_exec_aliases_to_one_identity() {
++        use std::os::unix::fs::symlink;
++
++        let root = std::env::temp_dir().join(format!(
++            "actplane-lower-exec-aliases-{}",
++            std::process::id()
++        ));
++        std::fs::create_dir_all(&root).expect("create exec aliases root");
++        let first = root.join("first-tool");
++        let second = root.join("second-tool");
++        symlink("/bin/true", &first).expect("create first exec alias");
++        symlink("/bin/true", &second).expect("create second exec alias");
++
++        let policy = crate::dsl::parse::parse(&format!(
++            "rule aliases:\n  block exec \"*\" unless target-one-of \"{}\" \"{}\"\n  because \"aliases denote one executable\"\n",
++            first.display(),
++            second.display()
++        ))
++        .expect("parse exec aliases");
++        let compiled = compile(&policy).expect("compile exec aliases");
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
++        let canonical = std::fs::canonicalize("/bin/true").expect("canonical true");
++        let expected = canonical.file_name().unwrap().to_string_lossy();
++
++        assert_eq!(cfg.rules[0].cond_kind, C_TARGET);
++        assert!(pat_eq(&cfg.rules[0].cond_pat[0], expected.as_ref()));
++
++        let _ = std::fs::remove_file(&first);
++        let _ = std::fs::remove_file(&second);
++        let _ = std::fs::remove_dir(&root);
++    }
++
++    #[cfg(target_family = "unix")]
++    #[test]
++    fn exact_bare_exec_lowers_through_path_to_kernel_identity() {
++        let path = std::env::var_os("PATH").expect("PATH");
++        let executable = std::env::split_paths(&path)
++            .map(|root| root.join("sh"))
++            .find(|candidate| candidate.is_file())
++            .expect("sh on PATH");
++        let canonical = std::fs::canonicalize(executable).expect("canonical sh");
++        let expected = canonical.file_name().unwrap().to_string_lossy().to_string();
++
++        assert_eq!(lower_exec("sh"), (M_EXACT, expected));
++    }
++
+     #[test]
+     fn hostname_endpoint_sources_resolve_to_ipv4_updates() {
+         let pol = crate::dsl::parse::parse(r#"source NET = endpoint "localhost""#)
+@@ -423,8 +527,7 @@ mod tests {
+             Some(&vec!["127.0.0.1".to_string()])
+         );
+ 
+-        let cfg: CConfig =
+-            unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr() as *const CConfig) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         let (localhost, mask) = lower_ipv4("127.0.0.1");
+         assert_eq!(cfg.n_updates, 2);
+         for update in &cfg.updates[..cfg.n_updates as usize] {
+@@ -444,14 +547,96 @@ mod tests {
+         )
+         .expect("parse endpoint rule");
+         let compiled = compile(&pol).expect("compile endpoint rule");
+-        let cfg: CConfig =
+-            unsafe { std::ptr::read_unaligned(compiled.bytes.as_ptr() as *const CConfig) };
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
+         let (localhost, mask) = lower_ipv4("127.0.0.1");
+         assert_eq!(cfg.n_rules, 1);
+         assert_eq!(cfg.rules[0].ipv4, localhost);
+         assert_eq!(cfg.rules[0].ipv4_mask, mask);
+     }
+ 
++    #[test]
++    fn exec_path_set_preserves_both_paths_and_rejects_truncation() {
++        let rule = |paths: &str| format!(
++            "rule tools:\n  block exec \"*\" unless exec-path-in {paths}\n  because \"exact programs\"\n"
++        );
++        let compiled = crate::dsl::compile_str(&rule(r#""/a/python" "/b/python""#))
++            .expect("same basename at different paths");
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
++        let entry = &cfg.rules[0];
++        assert_eq!((entry.cond_kind, entry.cond_count), (C_EXEC_PATHS, 2));
++        assert_eq!(&entry.cond_pat[0][..10], b"/a/python\0");
++        assert_eq!(&entry.cond_pat[0][64..74], b"/b/python\0");
++        for invalid in ["python", "/a/*", "/a/../b", &format!("/{}", "é".repeat(32))] {
++            assert!(crate::dsl::compile_str(&rule(&format!("\"{invalid}\""))).is_err());
++        }
++    }
++
++    #[test]
++    fn target_one_of_accepts_sixty_four_exact_exec_identities() {
++        let targets = (0..MAX_TARGET_SET)
++            .map(|index| format!("\"tool-{index}\""))
++            .collect::<Vec<_>>()
++            .join(" ");
++        let policy = crate::dsl::parse::parse(&format!(
++            "rule tools:\n  block exec \"*\" unless target-one-of {targets}\n  because \"bounded tool set\"\n"
++        ))
++        .expect("parse maximum target set");
++        let compiled = compile(&policy).expect("compile maximum target set");
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
++        assert_eq!(cfg.rules[0].cond_count, MAX_TARGET_SET as u8);
++        let packed_identity = |index: usize| {
++            let slot = index / 4;
++            let offset = (index % 4) * 32;
++            let field = &cfg.rules[0].cond_pat[slot][offset..offset + 32];
++            let end = field.iter().position(|byte| *byte == 0).unwrap_or(32);
++            std::str::from_utf8(&field[..end]).unwrap()
++        };
++        assert_eq!(packed_identity(31), "tool-31");
++        assert_eq!(packed_identity(63), "tool-63");
++        let hashes = cfg.rules[0]
++            .cond_anchor_ino
++            .iter()
++            .chain(cfg.rules[0].cond_anchor_name_hash.iter())
++            .copied()
++            .collect::<Vec<_>>();
++        assert!(hashes.iter().all(|hash| *hash != 0));
++        assert_eq!(
++            hashes.iter().copied().collect::<BTreeSet<_>>().len(),
++            MAX_TARGET_SET
++        );
++
++        let too_many = format!("{targets} \"tool-{MAX_TARGET_SET}\"");
++        assert!(
++            crate::dsl::parse::parse(&format!(
++                "rule tools:\n  block exec \"*\" unless target-one-of {too_many}\n  because \"too many\"\n"
++            ))
++            .is_err()
++        );
++    }
++
++    #[test]
++    fn endpoint_target_one_of_lowers_to_exact_ipv4_set() {
++        let policy = crate::dsl::parse::parse(
++            r#"
++            rule network:
++              block connect endpoint "*" unless target-one-of "127.0.0.1" "127.0.0.2"
++              because "exact endpoints"
++            "#,
++        )
++        .expect("parse endpoint target set");
++        let compiled = compile(&policy).expect("compile endpoint target set");
++        let cfg = boxed_config_from_bytes(&compiled.bytes);
++        assert_eq!(cfg.rules[0].cond_count, 2);
++        assert_eq!(
++            (cfg.rules[0].cond_ipv4[0], cfg.rules[0].cond_ipv4_mask[0]),
++            lower_ipv4("127.0.0.1")
++        );
++        assert_eq!(
++            (cfg.rules[0].cond_ipv4[1], cfg.rules[0].cond_ipv4_mask[1]),
++            lower_ipv4("127.0.0.2")
++        );
++    }
++
+     #[test]
+     fn wildcard_hostnames_are_not_resolved_as_exact_hosts() {
+         assert_eq!(hostname_candidate("*.internal"), None);
+@@ -940,7 +1125,7 @@ impl Compiled {
+             std::mem::size_of::<CConfig>(),
+             "compiled policy has an unexpected kernel ABI size"
+         );
+-        let config = unsafe { std::ptr::read_unaligned(self.bytes.as_ptr().cast::<CConfig>()) };
++        let config = boxed_config_from_bytes(&self.bytes);
+         (
+             config.updates[..config.n_updates as usize].to_vec(),
+             config.rules[..config.n_rules as usize].to_vec(),
+@@ -985,7 +1170,7 @@ impl Compiled {
+         if self.bytes.len() != std::mem::size_of::<CConfig>() {
+             return Err("compiled policy has an unexpected kernel ABI size".into());
+         }
+-        let mut cfg = unsafe { std::ptr::read_unaligned(self.bytes.as_ptr().cast::<CConfig>()) };
++        let mut cfg = boxed_config_from_bytes(&self.bytes);
+         if cfg.n_rules as usize != rule_ids.len() {
+             return Err("compiled policy metadata does not match its kernel rule table".into());
+         }
+@@ -994,7 +1179,7 @@ impl Compiled {
+         }
+         self.bytes = unsafe {
+             std::slice::from_raw_parts(
+-                &cfg as *const CConfig as *const u8,
++                cfg.as_ref() as *const CConfig as *const u8,
+                 std::mem::size_of::<CConfig>(),
+             )
+         }
+@@ -1017,7 +1202,7 @@ impl Compiled {
+         {
+             return Err("source rule identity count does not match compiled rule count".into());
+         }
+-        let mut cfg = unsafe { std::ptr::read_unaligned(self.bytes.as_ptr().cast::<CConfig>()) };
++        let mut cfg = boxed_config_from_bytes(&self.bytes);
+         if cfg.n_rules as usize != count {
+             return Err("compiled policy metadata does not match its kernel rule table".into());
+         }
+@@ -1029,7 +1214,7 @@ impl Compiled {
+         }
+         self.bytes = unsafe {
+             std::slice::from_raw_parts(
+-                &cfg as *const CConfig as *const u8,
++                cfg.as_ref() as *const CConfig as *const u8,
+                 std::mem::size_of::<CConfig>(),
+             )
+         }
+@@ -1300,6 +1485,8 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
+                     let (mut ck, mut cneg, mut cm, mut clit, mut gate) =
+                         (C_NONE, 0u8, M_EXACT, String::new(), 0u64);
+                     let mut cond_patterns = Vec::new();
++                    let mut cond_networks = Vec::new();
++                    let mut cond_pattern_hashes = Vec::new();
+                     let (mut cipv4, mut cipv4_mask) = (0u32, 0u32);
+                     let mut gate_idx = 0u32;
+                     let mut since_mask = 0u64;
+@@ -1319,46 +1506,119 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
+                             }
+                         }
+                         Some(Cond::TargetOneOf { patterns }) => {
+-                            let file_set =
+-                                matches!(op, OP_OPEN | OP_WRITE) && cl.target.kind == Kind::File;
++                            let file_set = matches!(op, OP_OPEN | OP_WRITE | OP_UNLINK)
++                                && cl.target.kind == Kind::File;
+                             let exec_set = op == OP_EXEC && cl.target.kind == Kind::Exec;
+-                            if !file_set && !exec_set {
++                            let endpoint_set = matches!(op, OP_CONNECT | OP_RECV)
++                                && cl.target.kind == Kind::Endpoint;
++                            if !file_set && !exec_set && !endpoint_set {
+                                 return Err(
+-                                    "`target-one-of` is supported only on file open/write and exec rules"
++                                    "`target-one-of` is supported only on file open/write/unlink, exec, and endpoint connect/recv rules"
+                                         .into(),
+                                 );
+                             }
+-                            if !(2..=5).contains(&patterns.len()) {
+-                                return Err("`target-one-of` requires 2 to 5 exact targets".into());
++                            if !(2..=MAX_TARGET_SET).contains(&patterns.len()) {
++                                return Err(format!(
++                                    "`target-one-of` requires 2 to {MAX_TARGET_SET} exact targets"
++                                ));
+                             }
+-                            let mut seen = BTreeSet::new();
+-                            for pattern in patterns {
+-                                let (matcher, literal) = lower_target(op, cl.target.kind, pattern);
+-                                if file_set {
+-                                    if matcher != M_EXACT
+-                                        || !is_canonical_absolute_file_path(pattern)
+-                                        || literal != *pattern
+-                                        || !seen.insert(literal.clone())
+-                                    {
++                            if !exec_set && patterns.len() > MAX_KERNEL_TARGET_SET {
++                                return Err(format!(
++                                    "`target-one-of` file and endpoint sets support at most {MAX_KERNEL_TARGET_SET} exact targets"
++                                ));
++                            }
++                            if endpoint_set {
++                                let mut seen = BTreeSet::new();
++                                for pattern in patterns {
++                                    for endpoint in ctx.endpoint_matches(pattern) {
++                                        if seen.insert(endpoint) {
++                                            cond_networks.push(endpoint);
++                                        }
++                                    }
++                                }
++                                if !(2..=MAX_KERNEL_TARGET_SET).contains(&cond_networks.len()) {
++                                    return Err(format!(
++                                        "`target-one-of` endpoint entries must resolve to 2 to {MAX_KERNEL_TARGET_SET} unique IPv4 targets"
++                                    ));
++                                }
++                            } else {
++                                let mut seen = BTreeSet::new();
++                                let mut seen_hashes = BTreeSet::new();
++                                for pattern in patterns {
++                                    let (matcher, literal) =
++                                        lower_target(op, cl.target.kind, pattern);
++                                    if file_set {
++                                        if matcher != M_EXACT
++                                            || !is_canonical_absolute_file_path(pattern)
++                                            || literal != *pattern
++                                            || !seen.insert(literal.clone())
++                                        {
++                                            return Err(
++                                                "`target-one-of` file entries must be unique canonical absolute exact paths"
++                                                    .into(),
++                                            );
++                                        }
++                                    } else {
++                                        if matcher != M_EXACT
++                                            || literal.is_empty()
++                                            || literal.as_bytes().len()
++                                                > MAX_TARGET_SET_EXEC_IDENTITY_BYTES
++                                        {
++                                            return Err(
++                                                "`target-one-of` exec entries must resolve to exact executable identities of at most 31 UTF-8 bytes"
++                                                    .into(),
++                                            );
++                                        }
++                                        // Different command names can resolve to the same
++                                        // kernel-visible executable identity (for example,
++                                        // python and python3 symlinks). Their allowlist union
++                                        // contains one identity, so keep it once.
++                                        if !seen.insert(literal.clone()) {
++                                            continue;
++                                        }
++                                    }
++                                    let hash = fixed_pattern_hash(
++                                        &literal,
++                                        "lowered target-one-of pattern",
++                                    )?;
++                                    if !seen_hashes.insert(hash) {
+                                         return Err(
+-                                            "`target-one-of` file entries must be unique canonical absolute exact paths"
++                                            "`target-one-of` exact identities must have unique fixed-field hashes"
+                                                 .into(),
+                                         );
+                                     }
+-                                } else if matcher != M_EXACT
+-                                    || literal.is_empty()
+-                                    || !seen.insert(literal.clone())
+-                                {
+-                                    return Err(
+-                                        "`target-one-of` exec entries must be unique exact executable identities"
+-                                            .into(),
+-                                    );
++                                    cond_patterns.push(literal);
++                                    cond_pattern_hashes.push(hash);
+                                 }
+-                                cond_patterns.push(literal);
+                             }
+-                            ck = C_TARGET_ONE_OF;
++                            if exec_set && cond_patterns.len() == 1 {
++                                ck = C_TARGET;
++                                clit = cond_patterns[0].clone();
++                            } else {
++                                ck = C_TARGET_ONE_OF;
++                            }
+                             cm = M_EXACT;
+                         }
++                        Some(Cond::ExecPaths { patterns }) => {
++                            if op != OP_EXEC || tm != M_ANY || cl.target.arg.is_some()
++                                || cl.effect != Effect::Block {
++                                return Err("exec-path-in requires block exec \"*\" without arguments".into());
++                            }
++                            ck = C_EXEC_PATHS;
++                            let mut hashes = BTreeSet::new();
++                            for path in patterns {
++                                if !is_canonical_absolute_file_path(path) || path.len() > 63
++                                    || path.bytes().any(|b| b.is_ascii_control()) {
++                                    return Err("exec-path-in requires literal absolute paths of at most 63 UTF-8 bytes".into());
++                                }
++                                let hash = fixed_pattern_hash(path, "exec path")?;
++                                if !hashes.insert(hash) {
++                                    return Err("duplicate or colliding exec-path-in entries".into());
++                                }
++                                cond_patterns.push(path.clone());
++                                cond_pattern_hashes.push(hash);
++                            }
++                        }
+                         Some(Cond::LineageIncludes { exec }) => {
+                             ck = C_LINEAGE;
+                             let (b, _idx) = ctx.gate_bit(Op::Exec, exec, None)?;
+@@ -1407,8 +1667,8 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
+                             effect: lower_effect(cl.effect),
+                             target: [0; PAT],
+                             arg: [0; ARG],
+-                            cond_pat: [[0; PAT]; 5],
+-                            cond_count: cond_patterns.len() as u8,
++                            cond_pat: [[0; PAT]; MAX_KERNEL_TARGET_SET],
++                            cond_count: cond_patterns.len().max(cond_networks.len()) as u8,
+                             _cond_pad: [0; 1],
+                             req,
+                             forbid,
+@@ -1420,32 +1680,57 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
+                             source_rule_digest,
+                             ipv4,
+                             ipv4_mask,
+-                            cond_ipv4: cipv4,
+-                            cond_ipv4_mask: cipv4_mask,
++                            cond_ipv4: [0; MAX_KERNEL_TARGET_SET],
++                            cond_ipv4_mask: [0; MAX_KERNEL_TARGET_SET],
+                             gate_idx,
+                             domain_id: 0,
+                             since_mask,
+                             path_anchor_ino: 0,
+-                            cond_anchor_ino: [0; 5],
++                            cond_anchor_ino: [0; MAX_KERNEL_TARGET_SET],
+                             path_anchor_name_hash: 0,
+-                            cond_anchor_name_hash: [0; 5],
++                            cond_anchor_name_hash: [0; MAX_KERNEL_TARGET_SET],
+                             path_anchor_dev: 0,
+-                            cond_anchor_dev: [0; 5],
++                            cond_anchor_dev: [0; MAX_KERNEL_TARGET_SET],
+                             path_anchor_kind: 0,
+-                            cond_anchor_kind: [0; 5],
++                            cond_anchor_kind: [0; MAX_KERNEL_TARGET_SET],
+                             _anchor_pad: [0; 2],
+                         };
+                         set_cstr(&mut cr.target, &tlit, "lowered target pattern")?;
+                         if let Some(a) = &cl.target.arg {
+                             set_cstr(&mut cr.arg, a, "argument token")?;
+                         }
+-                        if ck == C_TARGET_ONE_OF {
+-                            for (index, pattern) in cond_patterns.iter().enumerate() {
+-                                set_cstr(
+-                                    &mut cr.cond_pat[index],
+-                                    pattern,
+-                                    "lowered target-one-of pattern",
+-                                )?;
++                        cr.cond_ipv4[0] = cipv4;
++                        cr.cond_ipv4_mask[0] = cipv4_mask;
++                        if matches!(ck, C_TARGET_ONE_OF | C_EXEC_PATHS) {
++                            if !cond_networks.is_empty() {
++                                for (index, (network, mask)) in cond_networks.iter().enumerate() {
++                                    cr.cond_ipv4[index] = *network;
++                                    cr.cond_ipv4_mask[index] = *mask;
++                                }
++                            } else if op == OP_EXEC {
++                                for (index, pattern) in cond_patterns.iter().enumerate() {
++                                    if ck == C_EXEC_PATHS {
++                                        let offset = (index % 2) * 64;
++                                        set_cstr(&mut cr.cond_pat[index / 2][offset..offset + 64], pattern, "exec path")?;
++                                    } else {
++                                        set_packed_exec_identity(&mut cr.cond_pat, index, pattern)?;
++                                    }
++                                    if index < MAX_KERNEL_TARGET_SET {
++                                        cr.cond_anchor_ino[index] = cond_pattern_hashes[index];
++                                    } else {
++                                        cr.cond_anchor_name_hash[index - MAX_KERNEL_TARGET_SET] =
++                                            cond_pattern_hashes[index];
++                                    }
++                                }
++                            } else {
++                                for (index, pattern) in cond_patterns.iter().enumerate() {
++                                    set_cstr(
++                                        &mut cr.cond_pat[index],
++                                        pattern,
++                                        "lowered target-one-of pattern",
++                                    )?;
++                                    cr.cond_anchor_name_hash[index] = cond_pattern_hashes[index];
++                                }
+                             }
+                         } else {
+                             set_cstr(&mut cr.cond_pat[0], &clit, "lowered condition pattern")?;
+@@ -1490,7 +1775,7 @@ fn lower_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Lowere
+ 
+ pub fn compile_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<Compiled, String> {
+     let lowered = lower_with_symbols(pol, existing)?;
+-    let mut cfg: CConfig = unsafe { std::mem::zeroed() };
++    let mut cfg = boxed_config_zeroed();
+     cfg.n_updates = lowered.updates.len() as u32;
+     cfg.n_rules = lowered.rules.len() as u32;
+     for (index, update) in lowered.updates.iter().copied().enumerate() {
+@@ -1501,7 +1786,7 @@ pub fn compile_with_symbols(pol: &Policy, existing: &SemanticSymbols) -> Result<
+     }
+     let bytes = unsafe {
+         std::slice::from_raw_parts(
+-            &cfg as *const CConfig as *const u8,
++            cfg.as_ref() as *const CConfig as *const u8,
+             std::mem::size_of::<CConfig>(),
+         )
+     }
+diff --git a/crates/actplane-ifc-compiler/src/dsl/mod.rs b/crates/actplane-ifc-compiler/src/dsl/mod.rs
+index 83334ee..be5592f 100644
+--- a/crates/actplane-ifc-compiler/src/dsl/mod.rs
++++ b/crates/actplane-ifc-compiler/src/dsl/mod.rs
+@@ -677,7 +677,7 @@ rule secret:
+ 
+     #[test]
+     fn config_blob_is_fixed_size() {
+-        const TAINT_CONFIG_SIZE: usize = 195_592;
++        const TAINT_CONFIG_SIZE: usize = 742_408;
+         // every policy produces the same fixed-size struct taint_config blob
+         let a = ok("rule r:\n  block exec \"git\" if A\n  because \"x\"\n");
+         let b = ok(
+@@ -696,7 +696,7 @@ rule secret:
+         )
+         .unwrap();
+         assert_eq!(fragment.rule_count(), 1);
+-        assert_eq!(fragment.rule_bytes().len(), 1008);
++        assert_eq!(fragment.rule_bytes().len(), 5_280);
+         fragment.remap_rule_ids(&[77]).unwrap();
+         fragment.set_source_rule_identity(9, 3, 0x1234).unwrap();
+     }
+@@ -723,7 +723,7 @@ rule secret:
+ 
+     #[test]
+     fn policy_corpus_files_compile() {
+-        const TAINT_CONFIG_SIZE: usize = 195_592;
++        const TAINT_CONFIG_SIZE: usize = 742_408;
+         let policies = corpus_policy_sources();
+         let mut blob_len = None;
+         for (path, src) in &policies {
+diff --git a/crates/actplane-ifc-compiler/src/dsl/parse.rs b/crates/actplane-ifc-compiler/src/dsl/parse.rs
+index d2cb9f1..43a0336 100644
+--- a/crates/actplane-ifc-compiler/src/dsl/parse.rs
++++ b/crates/actplane-ifc-compiler/src/dsl/parse.rs
+@@ -180,15 +180,22 @@ impl P {
+                     pattern: self.string()?,
+                 })
+             }
+-            "target-one-of" => {
++            "target-one-of" | "exec-path-in" => {
+                 let mut patterns = Vec::new();
+                 while matches!(self.peek(), Some(Tok::Str(_))) {
+                     patterns.push(self.string()?);
+                 }
+-                if !(2..=5).contains(&patterns.len()) {
+-                    return Err("`target-one-of` requires 2 to 5 quoted exact paths".into());
++                let minimum = if w == "exec-path-in" { 1 } else { 2 };
++                if !(minimum..=MAX_TARGET_SET).contains(&patterns.len()) {
++                    return Err(format!(
++                        "`{w}` requires {minimum} to {MAX_TARGET_SET} quoted exact targets"
++                    ));
++                }
++                if w == "exec-path-in" {
++                    Ok(Cond::ExecPaths { patterns })
++                } else {
++                    Ok(Cond::TargetOneOf { patterns })
+                 }
+-                Ok(Cond::TargetOneOf { patterns })
+             }
+             "lineage-includes" => {
+                 self.eat("exec")?;
+diff --git a/crates/actplane-ifc-compiler/src/dsl/sim.rs b/crates/actplane-ifc-compiler/src/dsl/sim.rs
+index 3b746fd..b942b38 100644
+--- a/crates/actplane-ifc-compiler/src/dsl/sim.rs
++++ b/crates/actplane-ifc-compiler/src/dsl/sim.rs
+@@ -839,7 +839,7 @@ impl SimState {
+             COND_AFTER => self.after_satisfied(r, pid),
+             COND_TARGET => {
+                 let m = match ip {
+-                    Some(ip32) => (ip32 & r.cond_ipv4_mask) == r.cond_ipv4,
++                    Some(ip32) => (ip32 & r.cond_ipv4_mask[0]) == r.cond_ipv4[0],
+                     None => match r.op {
+                         OP_EXEC => {
+                             exec_match(r.cond_match, target.unwrap_or(""), r.cond_pat_str(0))
+@@ -855,11 +855,23 @@ impl SimState {
+                 if r.cond_neg != 0 { !m } else { m }
+             }
+             COND_TARGET_ONE_OF => {
+-                let target = target.unwrap_or("");
+-                (0..usize::from(r.cond_count.min(5))).any(|index| match r.op {
+-                    OP_EXEC => exec_match(M_EXACT, target, r.cond_pat_str(index)),
+-                    _ => path_match(M_EXACT, target, r.cond_pat_str(index), self.features),
+-                })
++                (0..usize::from(r.cond_count.min(if r.op == OP_EXEC { 64 } else { 32 }))).any(
++                    |index| match ip {
++                        Some(ip32) => (ip32 & r.cond_ipv4_mask[index]) == r.cond_ipv4[index],
++                        None => {
++                            let target = target.unwrap_or("");
++                            match r.op {
++                                OP_EXEC => exec_match(M_EXACT, target, r.exec_cond_pat_str(index)),
++                                _ => path_match(
++                                    M_EXACT,
++                                    target,
++                                    r.cond_pat_str(index),
++                                    self.features,
++                                ),
++                            }
++                        }
++                    },
++                )
+             }
+             _ => false,
+         }
+@@ -1005,6 +1017,7 @@ trait CRuleExt {
+     fn pat(&self) -> &str;
+     fn arg_str(&self) -> &str;
+     fn cond_pat_str(&self, index: usize) -> &str;
++    fn exec_cond_pat_str(&self, index: usize) -> &str;
+ }
+ 
+ impl CRuleExt for CRule {
+@@ -1017,6 +1030,14 @@ impl CRuleExt for CRule {
+     fn cond_pat_str(&self, index: usize) -> &str {
+         self.cond_pat.get(index).map_or("", |pattern| cstr(pattern))
+     }
++    fn exec_cond_pat_str(&self, index: usize) -> &str {
++        if index >= 64 {
++            return "";
++        }
++        let slot = index / 4;
++        let offset = (index % 4) * 32;
++        cstr(&self.cond_pat[slot][offset..offset + 32])
++    }
+ }
+ 
+ fn cstr(buf: &[u8]) -> &str {
+diff --git a/docs/rule-language.md b/docs/rule-language.md
+index 7571283..14ff35a 100644
+--- a/docs/rule-language.md
++++ b/docs/rule-language.md
+@@ -89,7 +89,8 @@ rule NAME:
+ - `Φ` is a boolean over labels of the **subject**: `L`, `not L`, `Φ and Φ`, `Φ or Φ`, `true`.
+ - `COND` (optional) relaxes the rule:
+   - `target PAT` — only when the object also matches PAT (positive scope), or `target not PAT` (allow-listed region).
+-  - `target-one-of PAT PAT [PAT [PAT [PAT]]]` — allow one of two to five exact targets. File `open`/`write` entries must be unique canonical absolute paths. `exec` entries must lower to unique exact executable identities, which are basename identities under the exec matching contract. The entries are ORed inside one rule; globs are rejected.
++  - `target-one-of PAT PAT ...` allows an exact set of file targets, executable basenames or IPv4 endpoint conditions. Each operation enforces its own capacity.
++  - `exec-path-in PATH ...` allows resolved absolute executable paths on a wildcard `block exec` rule without argument conditions. The BPF LSM compares the pathname of the file presented for execution. Symlinks resolve to the same target. Hard links at other paths require their own entry. The compiler rejects oversized paths, wildcard entries and duplicate entries.
+   - `lineage-includes exec G` — **mandatory mediation**: allowed iff an ancestor (incl. self) exec'd `G`.
+   - `after exec G [exits N] [since EV…]` — **temporal**: allowed iff `exec G` happened earlier in this process's lineage. With `exits N`, the gate opens only after the matching process exits normally with status `N`. Plain `after` is *latching* (satisfied once `G` ever ran). The optional `since EV…` tail makes the gate go **stale** when a later invalidating event `EV` occurs (§1.9).
+ 
+@@ -246,7 +247,8 @@ op_pattern  := "exec" PATTERN [ARG]
+ expr        := term (("and"|"or") term)*
+ term        := ["not"] IDENT | "true"
+ cond        := "target" ["not"] PATTERN
+-             | "target-one-of" PATTERN PATTERN [PATTERN [PATTERN [PATTERN]]]
++             | "target-one-of" PATTERN PATTERN {PATTERN}
++             | "exec-path-in" PATH {PATH}
+              | "lineage-includes" "exec" PATTERN
+              | "after" gate_event [ "exits" EXIT_CODE ] [ "since" since_event ("or" since_event)* ]
+ gate_event  := ("exec"|"read"|"write"|"open"|"unlink") PATTERN
+diff --git a/docs/runtime-extensions.md b/docs/runtime-extensions.md
+index e686b4a..332adc7 100644
+--- a/docs/runtime-extensions.md
++++ b/docs/runtime-extensions.md
+@@ -38,7 +38,7 @@
+ 
+ 绝对精确路径和目录前缀文件策略会物化为可信文件系统身份锚点。在受支持的配置中，BPF-LSM hook 覆盖普通写入、截断式打开、create、link、symlink、mkdir、unlink、rmdir、rename-to、rename-away 和原子替换。
+ 
+-`unlink` 仍是独立操作。精确 `target-one-of` 集合允许配置 2 至 5 个有界文件或可执行文件例外，不会把多个精确目标压缩成含义模糊的单个字符串规则。
++`unlink` 独立授权。文件和按程序名匹配的规则使用有界的 `target-one-of`。按文件位置授权时使用 `block exec "*" if AGENT unless exec-path-in ...`。内核根据待执行文件解析路径，允许链接到同一目标的软链接，拒绝仅同名的其他位置。
+ 
+ effect 为 BLOCK、KILL 或 NOTIFY 的 snapshot 文件规则统一使用权威 LSM 文件 matcher。open-exit tracepoint 只负责基本标签传播和 `since write` 失效，不重复执行 snapshot matcher。普通 file-flow 状态仅限普通文件和目录，因此 `/dev/tty` 等设备不会成为跨进程复用的标签储存对象。
+ 
+diff --git a/docs/support-matrix.md b/docs/support-matrix.md
+index fa0005c..697461b 100644
+--- a/docs/support-matrix.md
++++ b/docs/support-matrix.md
+@@ -36,9 +36,9 @@ kill > block > notify
+ | --- | --- | --- | --- | --- |
+ | `exec "git"` | Yes, with BPF-LSM | Yes | Basename/exact target supported and live-tested | Snapshot and single-rule patch probes cover a blocked target and an unaffected executable. |
+ | `exec "git" "push"` | Not pre-op today | Yes | Not accepted for V1 hard-block claims | Argv-token predicates are observed after exec; use `kill` outside the snapshot claim. |
+-| `open file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | V1 treats open/read as one pre-read sink operation; suffix/contains are rejected. `target-one-of` provides a bounded 2–5 path exact exception set. |
++| `open file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | V1 treats open/read as one pre-read sink operation; suffix/contains are rejected. `target-one-of` provides a bounded exact path exception set. |
+ | `read file PAT` | Yes, with BPF-LSM | Yes | exact/prefix supported and live-tested | A descriptor opened after engine attachment remains mediated after snapshot replacement. File-source propagation is still outside the V1 snapshot claim. |
+-| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes and truncating opens. `path_mknod` checks regular `O_CREAT` before a directory entry exists. `path_mkdir`, `path_link`, `path_symlink` and rename-to check destination mutations with the same path anchor. `target-one-of` stages an identity anchor for each of 2–5 exact exceptions. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
++| `write file PAT` | Yes, with BPF-LSM | Yes | absolute exact/prefix supported and live-tested | Covers ordinary writes and truncating opens. `path_mknod` checks regular `O_CREAT` before a directory entry exists. `path_mkdir`, `path_link`, `path_symlink` and rename-to check destination mutations with the same path anchor. `target-one-of` stages an identity anchor for each exact exception. Standalone pathname `truncate(2)`, suffix, and contains remain outside V1. |
+ | `unlink file PAT` | Yes, with BPF-LSM | Yes | absolute exact/directory-prefix supported and live-tested | Covers `path_unlink`, `path_rmdir`, and rename-away of a protected source. |
+ | `connect endpoint PAT` | Yes for supported endpoint forms, with BPF-LSM | Yes | Numeric IPv4 supported and live-tested | Hostname and IPv6 forms are not part of the snapshot acceptance. |
+ | `recv endpoint PAT` | Yes for connected IPv4 recv, with BPF-LSM | Yes | Not accepted | Endpoint-source ingress requires a broader hook profile. |
+@@ -51,7 +51,8 @@ kill > block > notify
+ | Exec path glob, e.g. `exec "**/pytest"` | Supported | Review lowered matchers with `compile --explain`. |
+ | Single argv token, e.g. `exec "git" "push"` | Supported post-exec | Use `kill` or `notify`; not pre-op `block`. |
+ | File exact/prefix/suffix/any globs | Profile-dependent | V1 snapshots accept exact/prefix/any only. Absolute write and unlink exact/prefix rules are materialized to trusted filesystem identity anchors before activation, including rename/atomic-replace mediation. Linux device numbers are normalized to kernel `s_dev` encoding; suffix/contains are rejected. |
+-| Exact exception set, e.g. `unless target-one-of "/work/a" "/work/b"` or `unless target-one-of "task-agent" "pytest"` | Supported for open/write and exec | Two to five unique exact targets. File entries are canonical absolute paths; exec entries are exact executable basename identities. Not supported by the Linux 5.10 compatibility path. |
++| `unless target-one-of ...` | Supported for file, exec and IPv4 endpoint sets | File and endpoint sets allow up to 32 entries. Exec basename sets allow up to 64. |
++| `unless exec-path-in "/usr/local/bin/python3.13"` | Pre-exec block with BPF LSM | One to 64 canonical absolute paths, each up to 63 UTF-8 bytes. Tracepoint-only and legacy modes reject this condition. |
+ | Endpoint numeric IPv4, e.g. `10.0.0.` or `127.` | Supported | This is the recommended endpoint policy form today. |
+ | Hostname endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |
+ | IPv6 endpoint glob | Surface syntax accepted, kernel support limited | `compile --explain` reports support details. |

@@ -180,15 +180,22 @@ impl P {
                     pattern: self.string()?,
                 })
             }
-            "target-one-of" => {
+            "target-one-of" | "exec-path-in" => {
                 let mut patterns = Vec::new();
                 while matches!(self.peek(), Some(Tok::Str(_))) {
                     patterns.push(self.string()?);
                 }
-                if !(2..=5).contains(&patterns.len()) {
-                    return Err("`target-one-of` requires 2 to 5 quoted exact paths".into());
+                let minimum = if w == "exec-path-in" { 1 } else { 2 };
+                if !(minimum..=MAX_TARGET_SET).contains(&patterns.len()) {
+                    return Err(format!(
+                        "`{w}` requires {minimum} to {MAX_TARGET_SET} quoted exact targets"
+                    ));
                 }
-                Ok(Cond::TargetOneOf { patterns })
+                if w == "exec-path-in" {
+                    Ok(Cond::ExecPaths { patterns })
+                } else {
+                    Ok(Cond::TargetOneOf { patterns })
+                }
             }
             "lineage-includes" => {
                 self.eat("exec")?;
