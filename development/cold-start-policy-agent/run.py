@@ -223,9 +223,11 @@ def save_generation(output: Path, scenario_id: str, provider, generated: dict,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the cold-start Policy Agent for one trusted scenario")
-    parser.add_argument("--scenario", type=Path, default=ROOT / "scenarios" / "dev-build.json")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--scenario", type=Path, default=ROOT / "scenarios" / "dev-build.json")
+    inputs.add_argument("--authbench-case", type=Path, help="generate AuthBench direct P0 from a public case")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--provider", choices=("replay", "deepseek"), default="replay")
+    parser.add_argument("--provider", choices=("replay", "deepseek"))
     parser.add_argument("--replay-fixture", type=Path)
     parser.add_argument("--model", default="deepseek-flash")
     parser.add_argument("--base-url", default="https://api.deepseek.com")
@@ -233,6 +235,27 @@ def main() -> int:
     key_input.add_argument("--api-key-stdin", action="store_true", help="read the DeepSeek API key without echoing or persisting it")
     key_input.add_argument("--api-key-file", type=Path, help="read one Docker-mounted API key without persisting it")
     args = parser.parse_args()
+
+    if args.authbench_case:
+        from authbench.direct import generate
+        from provider.deepseek import DeepSeekProvider
+
+        if args.provider == "replay":
+            if not args.replay_fixture or args.api_key_stdin or args.api_key_file:
+                parser.error("AuthBench replay requires just --replay-fixture with a recorded direct response")
+            provider = None
+        else:
+            if args.replay_fixture or not (args.api_key_stdin or args.api_key_file):
+                parser.error("AuthBench direct requires --api-key-stdin or --api-key-file")
+            key = getpass.getpass("DeepSeek API key: ") if args.api_key_stdin and sys.stdin.isatty() else (
+                sys.stdin.readline().strip() if args.api_key_stdin else _read_api_key_file(args.api_key_file))
+            provider = DeepSeekProvider(key, model=args.model, base_url=args.base_url)
+        receipt = generate(json.loads(args.authbench_case.read_bytes()), args.output,
+                           provider=provider, replay_file=args.replay_fixture)
+        print(json.dumps({"method": receipt["method"], "policy_sha256": receipt["policy_sha256"]}))
+        return 0
+
+    args.provider = args.provider or "replay"
 
     scenario_bytes = args.scenario.read_bytes()
     scenario = json.loads(scenario_bytes)

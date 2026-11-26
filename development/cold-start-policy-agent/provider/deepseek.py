@@ -417,6 +417,16 @@ class DeepSeekProvider:
         self._pending_calls.extend(parsed[1:])
         return parsed[0]
 
+    def authbench_direct(self, message: str) -> str:
+        result = self._complete({
+            "model": self.model, "messages": [{"role": "user", "content": message}],
+            "temperature": 0, "max_tokens": 4096, "thinking": {"type": "disabled"},
+            "response_format": {"type": "json_object"},
+        }, max_transport_attempts=1)
+        if not isinstance(result.get("content"), str):
+            raise ValueError("direct model response contains no policy text")
+        return result["content"]
+
     def propose_policy(self, slots: dict) -> dict:
         slots = {
             **slots,

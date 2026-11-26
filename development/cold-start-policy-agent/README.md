@@ -1,5 +1,15 @@
 # Cold-start Policy Agent
 
+## RQ3 · AuthBench 冷启动默认使用 direct
+
+| 输入 | 输出 |
+|---|---|
+| 认证任务、公开目录条目、任务镜像的可执行路径清单 | `authorization_policy.json` 保存 read、write、execute。 `generation.json` 保存方法、上游版本、输入与输出指纹。 |
+
+`python run.py --authbench-case case.json --api-key-file /run/secrets/model --output direct` 使用 AuthBench 固定版本的 direct 提示词，单次调用模型。API 适配以公开清单代替交互式探查。两阶段方法保留作实验对照。已有模型输出可用 `--provider replay --replay-fixture response.json` 离线核对。[上游 AuthBench](https://github.com/evolvent-ai/Authbench/tree/ae030145287466ad89792115a1e2bc7e4e868a9a) · [提示词](authbench/prompt_en.txt) · [MIT 许可证](authbench/LICENSE)
+
+读写执行权限的规范化沿用该版本的上游函数。随后将同一份 case 与定稿文件交给下方导入器。该导入器当前只编译能精确表达的字面路径；一个目标不受支持即停止整案。已有通配项的原始预测保留在 direct 产物中。
+
 ## RQ3 · 导入定稿的读、写、执行权限
 
 | 输入 | 作用 |
