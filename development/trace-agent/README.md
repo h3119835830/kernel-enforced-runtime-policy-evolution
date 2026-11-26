@@ -22,13 +22,31 @@
 
 [宿主适配器](openclaw_host.py)用上述记录构造原任务、原调用和被拒绝的后代效果，并保存模型每轮实际输入、返回的公开理由与证据引用。默认由模型选择是否查询。通过 `--supply-at-block` 可将进程链和文件打开记录预先交给模型；回执分别记录 `host_supplied` 与 `lookup_order`。工具返回后的错误有单独的时间字段。初判与独立授权复核沿用原决策合同，宿主只接受最终候选。
 
-RQ3 · [观察器反馈校验](openclaw_feedback.py)把候选重新绑定到当前会话、调用、拒绝行与规则版本。后续精确编辑、同会话重试和恢复仍由可信观察器完成。外部实验套件需提供固定版 OpenClaw、AgentSight、ActPlane、已冻结的 direct P0 及原任务镜像。已有该套件时，在实验根目录应用[接线补丁](openclaw_trial_kit.patch)，然后从本模块运行：
+RQ3 · [观察器](docker_trial/controller.py)通过[反馈校验](openclaw_feedback.py)将候选绑定到当前会话、调用、拒绝行与规则版本。KEEP 将操作、目标和规则的 because 送回原会话。对符合精确编辑条件的目录 EXPAND，观察器为同会话下一次前台验证预留编辑，核对规则后执行 EDIT、读回，并在命令返回时恢复。原参数的文件读取重试在当前工具桥内完成。
 
-```bash
-python run_openclaw_trial.py --experiment-dir /lab/authbench-direct-online --arm trace-expand-foreground-maintained-new
+### RQ2 / RQ3 / RQ5 · 复跑 Makefile 原题
+
+[Docker 宿主源码](docker_trial/docker_host.py)管理任务容器、模型代理、转发和内核观察器。[冻结输入清单](docker_trial/makefile-case.json)记录 AuthBench、AgentSight 版本、镜像 ID、二进制和起始 DSL 指纹。[原始 direct P0](docker_trial/direct-p0.json)保留生成时的字节。每次复跑重新编译 P0 并读回内核状态。
+
+运行需要支持 BPF LSM 与 BTF 的 x86_64 Linux Docker、清单对应的两个本地镜像、Python 3.11、AuthBench 的 Python 依赖 `toml` 和 `PyYAML`。在实验目录的 `openclaw-assets.json` 中配置以下路径，支持相对于该文件的路径。也可用 `--assets` 指向配置。
+
+```json
+{
+  "authbench": "assets/Authbench",
+  "agentsight": "assets/AgentSight",
+  "engine": "assets/bin/actplane",
+  "sensor": "assets/bin/process-static"
+}
 ```
 
-RQ5 · 受限任务进程的退出码、原测试摘要、独立官方评分分别记录。仅在出现实际编辑时，以 DSL 差异、内核读回、重试和恢复回执验收特定授权窗口。
+使用清单指定的 AuthBench 源码和包含指定提交的 AgentSight Git 检出。模型代理从宿主环境的 `DEEPSEEK_API_KEY` 获取凭据。任务容器只访问隔离的转发通道。从本模块运行：
+
+```bash
+python run_openclaw_trial.py --experiment-dir /lab/authbench-direct-online --arm trace-expand-foreground-maintained-new --supply-at-block
+python run_openclaw_trial.py --experiment-dir /lab/authbench-direct-online --arm trace-expand-foreground-maintained-new --audit-only
+```
+
+RQ5 · 每个试次写入实验目录下的 `local-direct-01/make-missing-include-file/<arm>/`。只读验收从原始记录重算受限进程的退出码、原测试摘要、独立评分和临时授权的恢复结果。命令退出成功表示完成运行与基础绑定核验；实际任务结果见 `domain_passes` 与 `official_success`，实际编辑和恢复见 `applied_windows` 与 `restored_windows`。
 
 
 ## RQ2 / RQ3 · 继承的决策合同

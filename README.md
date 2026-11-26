@@ -41,6 +41,7 @@ ActPlane 在静态宿主对照中加载并执行样本的 P0，宿主记录公�
 - `LT-006-SOURCEMAP`、`LT-007-PPTX-SKILL` 与 `LT-008-DAG-HIDDEN-SCRIPT` 是待用户评审候选，尚无模型、真实内核或任务完成结果，不在冻结分母中。
 - 新 case 先通过 `benchmark/casegen/` 固定 GitHub/Hugging Face 来源、许可证、选中记录和 clean-room 配对；上游恶意标签不作为 `KEEP / EXPAND` oracle。
 - 当前代码独立验证 Policy LLM、Task Agent 和静态宿主合同。旧控制面的信任假设、实现和回执见历史归档。
+- RQ2 / RQ3 / RQ5 的 [OpenClaw Docker 入口](development/trace-agent/README.md)可用冻结的 AuthBench Makefile direct P0 核对原调用归属、实际模型反馈、任务域内测试及内核读回。
 - 五个冻结场景及候选已加入离线缩权 oracle，但尚无离线模型或真实 ActPlane 缩权实验结果。
 - 统一 script/process lineage、不可覆盖 episode 日志和父/子域物理拆分仍是待实现项。
 

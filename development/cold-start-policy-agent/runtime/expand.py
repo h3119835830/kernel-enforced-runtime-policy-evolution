@@ -68,18 +68,33 @@ class RuntimeExpansion:
         domain_id: int,
         snapshot_id: int,
         kernel_pid: int | None,
+        import_receipt_sha256: str | None = None,
     ):
-        result = json.loads((generated / "result.json").read_bytes())
+        if import_receipt_sha256 is None:
+            result = json.loads((generated / "result.json").read_bytes())
+            case = result["scenario_id"]
+            expected_dsl = result["hashes"]["dsl_sha256"]
+            expected_registry = result["hashes"]["rule_registry_sha256"]
+        else:
+            receipt_bytes = (generated / "receipt.json").read_bytes()
+            if hashlib.sha256(receipt_bytes).hexdigest() != import_receipt_sha256:
+                raise ExpansionDenied("import receipt does not match the trusted handoff")
+            receipt = json.loads(receipt_bytes)
+            if receipt.get("compiled") is not True:
+                raise ExpansionDenied("import receipt does not describe a compiled P0")
+            case = receipt["case_id"]
+            expected_dsl = receipt["artifact_sha256"]["policy.dsl"]
+            expected_registry = receipt["artifact_sha256"]["rule-registry.json"]
         dsl = (generated / "policy.dsl").read_bytes()
         registry_bytes = (generated / "rule-registry.json").read_bytes()
         registry = json.loads(registry_bytes)
         p0_sha = hashlib.sha256(dsl).hexdigest()
         if (
             registry.get("schema") != "coldstart.rule-registry"
-            or registry.get("scenario_id") != result.get("scenario_id")
+            or registry.get("scenario_id") != case
             or registry.get("p0_sha256") != p0_sha
-            or result["hashes"].get("dsl_sha256") != p0_sha
-            or result["hashes"].get("rule_registry_sha256") != hashlib.sha256(registry_bytes).hexdigest()
+            or expected_dsl != p0_sha
+            or expected_registry != hashlib.sha256(registry_bytes).hexdigest()
         ):
             raise ExpansionDenied("generated P0 and trusted rule registry do not match")
         self.rules = registry["rules"]

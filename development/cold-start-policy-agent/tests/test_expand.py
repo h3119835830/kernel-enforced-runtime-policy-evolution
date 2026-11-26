@@ -86,6 +86,22 @@ class ExpansionTests(unittest.TestCase):
                     self.fail("invalid block acquired a rule edit")
         self.assertTrue(all(call.args[1] == "query" for call in self.control.query.call_args_list))
 
+    def test_imported_policy_requires_pinned_compiled_receipt_and_original_registry(self) -> None:
+        receipt = {"compiled": True, "case_id": "demo", "artifact_sha256": {
+            name: digest((self.generated / name).read_bytes()) for name in ("policy.dsl", "rule-registry.json")
+        }}
+        data = json.dumps(receipt).encode()
+        (self.generated / "receipt.json").write_bytes(data)
+        def bind(pin):
+            return RuntimeExpansion(self.generated, self.control, domain_id=23, snapshot_id=24,
+                                    kernel_pid=12, import_receipt_sha256=pin)
+        self.assertEqual(bind(digest(data)).task_root.as_posix(), "/task")
+        with self.assertRaisesRegex(ExpansionDenied, "trusted handoff"):
+            bind("incorrect")
+        (self.generated / "rule-registry.json").write_text(json.dumps(self.registry, indent=2))
+        with self.assertRaisesRegex(ExpansionDenied, "do not match"):
+            bind(digest(data))
+
     def test_exact_expansion_uses_target_one_of_and_restores_p0(self) -> None:
         recovery = self.bind()
         applied = {"rule_hash": "expanded", "state": "active", "revision": 1, "source_rule_id": 4}

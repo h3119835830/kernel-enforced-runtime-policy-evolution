@@ -124,6 +124,13 @@ def verify_repository_hygiene() -> dict:
         if any(label in text for label in obsolete_labels):
             raise SystemExit(f"obsolete decision label in active file: {relative}")
         path_text = text
+        # The byte-frozen AuthBench prediction contains the public container workspace.
+        # Only this exact artifact qualifies; other paths and credential checks still apply.
+        if (relative == "development/trace-agent/docker_trial/direct-p0.json"
+                and hashlib.sha256(data).hexdigest()
+                == "1f784d199080188ad03e5420398b01b731e5eeb601738f2e207a887a0935e6f2"):
+            container_workspace = "/home/pyproject"
+            path_text = path_text.replace(container_workspace + "/", "/task-workspace/")
         if relative.startswith(synthetic_case_root):
             # These directories are children of the case sandbox's simulated home.
             path_text = synthetic_home.sub("/fixture-home/", text)
