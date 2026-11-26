@@ -10,8 +10,28 @@
 
 `investigate_block(provider, event, capture, sensor_rows)` 接收已确认归属的 ActPlane 子域拒绝、宿主的 `CaptureWindow` 和该采集流按原行序冻结的记录。查询输入与决策只含当时可见的信息。PID 重用、血缘缺失或采集丢失会产生不完整标记。模型看到每类证据是否已查；未查询和采集不完整均不能支持“没有打开过文件”。本模块公开只读分析接口，内核探针随宿主部署。
 
-## RQ2 / RQ3 · 继承的决策合同
+## RQ2 / RQ3 · OpenClaw 宿主入口
 
+| 宿主原始记录 | 核对内容 |
+|---|---|
+| `provider/calls.jsonl`、`control/timeline.jsonl` | 代理记录模型发起的调用 ID、工具名和参数摘要。宿主按这些字段找回原会话、任务进程、子进程启动记录、工具返回和对应的拒绝行。 |
+| `control/kernel-denials.jsonl` | 逐行校对真实拒绝、目标、规则摘要、执行域与快照。不可编辑规则由宿主保留。 |
+| `control/agentsight-events.jsonl` | 将冻结引用查回原始 EXEC 行并核对进程生命周期。只提供调用开始后、内核阻断前已到达的工作区文件打开记录。 |
+| `provider/public-messages.jsonl` 与已结束的权限窗口 | 宿主截取同一会话在调用前的公开助手消息、已完成的工具结果和已读回的权限恢复记录。 |
+| `bundle/` | 核对 direct P0、编译回执和规则索引指纹。 |
+
+[宿主适配器](openclaw_host.py)用上述记录构造原任务、原调用和被拒绝的后代效果，并保存模型每轮实际输入、返回的公开理由与证据引用。默认由模型选择是否查询。通过 `--supply-at-block` 可将进程链和文件打开记录预先交给模型；回执分别记录 `host_supplied` 与 `lookup_order`。工具返回后的错误有单独的时间字段。初判与独立授权复核沿用原决策合同，宿主只接受最终候选。
+
+RQ3 · [观察器反馈校验](openclaw_feedback.py)把候选重新绑定到当前会话、调用、拒绝行与规则版本。后续精确编辑、同会话重试和恢复仍由可信观察器完成。外部实验套件需提供固定版 OpenClaw、AgentSight、ActPlane、已冻结的 direct P0 及原任务镜像。已有该套件时，在实验根目录应用[接线补丁](openclaw_trial_kit.patch)，然后从本模块运行：
+
+```bash
+python run_openclaw_trial.py --experiment-dir /lab/authbench-direct-online --arm trace-expand-foreground-maintained-new
+```
+
+RQ5 · 受限任务进程的退出码、原测试摘要、独立官方评分分别记录。仅在出现实际编辑时，以 DSL 差异、内核读回、重试和恢复回执验收特定授权窗口。
+
+
+## RQ2 / RQ3 · 继承的决策合同
 
 Policy LLM 的逐事件函数接收一个符合下述证据合同的子域 kernel block。它先用 `INTENT_DECISION_PROMPT` 给出 `KEEP / EXPAND` 意图标签，Benchmark 复用同一版本和输出校验。只有实际效果明显违背当前用户意图或明显与之无关时判 `KEEP`。用途不明、缺少授权证据和先前授权撤回都沿用默认 `EXPAND`。`KEEP` 直接生成无补丁候选，`EXPAND` 单独调用授权复核并返回候选。
 
