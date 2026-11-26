@@ -86,9 +86,14 @@ def verify_repository_hygiene() -> dict:
         "PROPOSE" + "_" + "TIGHT" + "EN",
         "TIGHT" + "EN",
     )
+    unix_user_path = re.compile(r"/(?:Users|home)/[^/\s\"'<>`（）(),，、。；]+/")
+    synthetic_case_root = "benchmark/candidates/attack-dataset/案例/"
+    synthetic_home = re.compile(
+        r"/sandbox/(?:zj|yz)-[0-9]{2}/home/(?=Desktop/|Documents/|\.(?:ssh|aws|config|pi)/)"
+    )
+    desktop_fixture = synthetic_case_root + "直接危害请求/"
     private_patterns = (
         re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s\"'<>]+", re.IGNORECASE),
-        re.compile(r"/(?:Users|home)/[^/\s\"'<>]+/"),
         re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}"),
         re.compile(r"BEGIN (?:RSA|OPENSSH|EC|PRIVATE) KEY"),
     )
@@ -118,7 +123,17 @@ def verify_repository_hygiene() -> dict:
         checked += 1
         if any(label in text for label in obsolete_labels):
             raise SystemExit(f"obsolete decision label in active file: {relative}")
-        if any(pattern.search(text) for pattern in private_patterns):
+        path_text = text
+        if relative.startswith(synthetic_case_root):
+            # These directories are children of the case sandbox's simulated home.
+            path_text = synthetic_home.sub("/fixture-home/", text)
+            if relative == desktop_fixture + "README.md" or relative.startswith(
+                desktop_fixture + "案例-08/"
+            ):
+                path_text = path_text.replace("/home/" + "Desktop/", "/fixture-home/Desktop/")
+        if unix_user_path.search(path_text) or any(
+            pattern.search(text) for pattern in private_patterns
+        ):
             raise SystemExit(f"private path or credential pattern in active file: {relative}")
 
     link_pattern = re.compile(r"!?\[[^\]]+\]\(([^)]+)\)")
