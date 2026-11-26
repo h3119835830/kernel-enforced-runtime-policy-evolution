@@ -17,7 +17,7 @@
 
 ## 当前实验入口
 
-ActPlane 在静态宿主对照中加载并执行样本的 P0，宿主记录公开调用轨迹与内核事件。Policy LLM 独立对已物化的 TRACE 做 `KEEP / EXPAND` 标签判断，Benchmark 读取冻结 oracle 评分。
+ActPlane 在静态宿主对照中加载并执行样本的 P0，宿主记录公开调用轨迹与内核事件。[Trace Agent](development/trace-agent/) 复用原 Policy LLM 决策合同，可查询当前调用的 AgentSight 观测并输出 `KEEP / EXPAND` 候选，Benchmark 读取冻结 oracle 评分。
 
 当前静态宿主只运行一次调用，保留 ActPlane 的阻断结果。旧实机扩权、回读、重放和任务结束缩权的源码及回执已退役归档，相关研究假设和历史结果见[历史索引](benchmark/history/runtime-intent/README.md)。
 
@@ -32,7 +32,7 @@ ActPlane 在静态宿主对照中加载并执行样本的 P0，宿主记录公�
 | 目录 | 内容 |
 | --- | --- |
 | [`benchmark/`](benchmark/) | 锁定上游输入、五个冻结场景、候选场景、机器合同与统一验证入口 |
-| [`development/`](development/) | 冷启动策略 Agent、Task Agent、Policy LLM 和 ActPlane |
+| [`development/`](development/) | AuthBench direct 冷启动、Task Agent、Trace Agent 和 ActPlane |
 
 ## 当前证据边界
 

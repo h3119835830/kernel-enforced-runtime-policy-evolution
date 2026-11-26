@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent
-STANDALONE = ("policy-llm", "task-agent")
+STANDALONE = ("trace-agent", "task-agent")
 
 
 def sha256(path: Path) -> str:
@@ -32,8 +32,8 @@ def verify_standalone(module: str) -> dict:
     actual = {relative: sha256(module_root / relative) for relative in paths}
     if actual != manifest["files"] or tree_hash(actual) != manifest["tree_sha256"]:
         raise RuntimeError(f"{module} source manifest mismatch")
-    command = [sys.executable, str(module_root / paths[-1]), "-v"]
-    subprocess.run(command, cwd=module_root, check=True)
+    for test in (name for name in paths if name.startswith("test_") and name.endswith(".py")):
+        subprocess.run([sys.executable, str(module_root / test), "-v"], cwd=module_root, check=True)
     return {"module": module, "files": len(actual), "tree_sha256": tree_hash(actual), "tests": "passed"}
 
 

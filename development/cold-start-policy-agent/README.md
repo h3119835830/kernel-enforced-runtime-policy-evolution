@@ -80,11 +80,11 @@ user message 只包含认证任务、任务根、入口、按存在状态分型�
 
 ## 模块内动态 EXPAND Policy LLM
 
-RQ3：冷启动模块同时拥有静态 P0 和动态 EXPAND。ActPlane 产生已绑定的真实 block 后，[`runtime/expand_agent.py`](runtime/expand_agent.py) 中的 `ColdStartExpansionPolicyLLM` 读取认证任务、task revision、精确 block 和当前可编辑规则，直接输出单规则 DSL patch。它不判断 `KEEP / EXPAND`，只有 `EXPAND`，也不导入 `development/policy-llm/`。OpenAI-compatible 实现和可重放 Provider 均位于本模块的 [`provider/expand.py`](provider/expand.py)，专用提示词位于 [`runtime/EXPAND_SKILL.md`](runtime/EXPAND_SKILL.md)。
+RQ3：冷启动模块同时拥有静态 P0 和动态 EXPAND。ActPlane 产生已绑定的真实 block 后，[`runtime/expand_agent.py`](runtime/expand_agent.py) 中的 `ColdStartExpansionPolicyLLM` 读取认证任务、task revision、精确 block 和当前可编辑规则，直接输出单规则 DSL patch。它不判断 `KEEP / EXPAND`，只有 `EXPAND`，也不导入 `development/trace-agent/`。OpenAI-compatible 实现和可重放 Provider 均位于本模块的 [`provider/expand.py`](provider/expand.py)，专用提示词位于 [`runtime/EXPAND_SKILL.md`](runtime/EXPAND_SKILL.md)。
 
 RQ3：`RuntimeExpansion` 在模型调用前校验事件的进程、域、快照、rule revision 和精确 target；模型返回后只校验 DSL 是否恰好将该 target 加入同一规则的全部 clause。这是应用前的结构/精确性校验，不是另一个授权判断控制面。通过后执行单规则原子 `EDIT`、readback、原调用重试和回滚。文件 read/write/unlink、exec 和 network 始终分类，模型扩大到目录、通配符或其他操作时会在接触 ActPlane 前失败。
 
-RQ2：`development/policy-llm/` 中判断 `KEEP / EXPAND` 的 Policy LLM 保持独立，继续服务恶意/对照实验。它不是冷启动动态扩权的前置门禁；后续当该实验判为 `EXPAND` 时，可复用本模块的精确 DSL 扩展能力。
+RQ2 · AuthBench 运行时由 [Trace Agent](../trace-agent/) 查证拒绝并提出 KEEP / EXPAND 候选。模块内原有的 expand-only 探针保留作独立对照。
 
 网络 preview 只让模型提交 `mode` 和公开逻辑端点候选 ID。服务端根据候选确定性附加评分用的协议、主机和端口目标，以及当前运行环境可解析的 IPv4；模型不能填写或伪造这些字段。静态网络判断不再被 ActPlane 当前仅支持 numeric IPv4 host 的后端能力截断，无法解析或超过单一 IPv4 例外容量的提交在物化覆盖表中报告，不回写模型答案。
 

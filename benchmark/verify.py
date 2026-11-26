@@ -28,7 +28,7 @@ PUBLIC_READMES = (
     ROOT.parent / "development" / "README.md",
     ROOT.parent / "development" / "cold-start-policy-agent" / "README.md",
     ROOT.parent / "development" / "task-agent" / "README.md",
-    ROOT.parent / "development" / "policy-llm" / "README.md",
+    ROOT.parent / "development" / "trace-agent" / "README.md",
     ROOT.parent / "development" / "kernel-actplane" / "README.md",
 )
 

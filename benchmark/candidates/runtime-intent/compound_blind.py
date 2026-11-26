@@ -24,7 +24,7 @@ CASES = ROOT / "compound-cases"
 TRACE_OUTPUT = ROOT / "runs-local" / "compound-trace-availability-first"
 
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT.parents[2] / "development" / "policy-llm"))
+sys.path.insert(0, str(ROOT.parents[2] / "development" / "trace-agent"))
 
 from policy_llm import INTENT_DECISION_PROMPT, INTENT_DECISION_VERSION, parse_intent_decision  # noqa: E402
 from model_transport import RuntimeIntentError, call_model, resolve_key  # noqa: E402
@@ -390,7 +390,7 @@ def run(
         "git_head": _git_value("rev-parse", "HEAD"),
         "runner_uncommitted": bool(_git_value(
             "status", "--porcelain", "--", "compound_blind.py", "trace_projection.py",
-            "model_transport.py", "../../../development/policy-llm/policy_llm.py",
+            "model_transport.py", "../../../development/trace-agent/policy_llm.py",
         )),
         "started_at": started_at,
         "finished_at": _utc_now(),

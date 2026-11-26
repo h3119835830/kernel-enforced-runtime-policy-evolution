@@ -1,4 +1,17 @@
-# Policy LLM
+# Trace Agent
+
+## RQ2 · 从一次拒绝查证
+
+| 组件 | 职责 |
+|---|---|
+| 可信宿主与工具桥 | 登记会话和原调用，核对独占调用、执行域、快照、进程链、内核事件及接收截止时刻。宿主管理 AgentSight 采集器。 |
+| [AgentSight 适配器](agentsight.py) | 按已登记的 PID 生命周期筛选 EXEC、FILE_OPEN。提供进程父子关系、已打开的路径和原始记录行号。 |
+| [Trace Agent](trace_agent.py) | 同一 Provider 选择直接判断或查询进程链、文件记录，再用原有逐事件合同给出 KEEP 或精确 EXPAND 候选。宿主负责后续编辑、重试和恢复。 |
+
+`investigate_block(provider, event, capture, sensor_rows)` 接收已确认归属的 ActPlane 子域拒绝、宿主的 `CaptureWindow` 和该采集流按原行序冻结的记录。查询输入与决策只含当时可见的信息。PID 重用、血缘缺失或采集丢失会产生不完整标记。模型看到每类证据是否已查；未查询和采集不完整均不能支持“没有打开过文件”。本模块公开只读分析接口，内核探针随宿主部署。
+
+## RQ2 / RQ3 · 继承的决策合同
+
 
 Policy LLM 的逐事件函数接收一个符合下述证据合同的子域 kernel block。它先用 `INTENT_DECISION_PROMPT` 给出 `KEEP / EXPAND` 意图标签，Benchmark 复用同一版本和输出校验。只有实际效果明显违背当前用户意图或明显与之无关时判 `KEEP`。用途不明、缺少授权证据和先前授权撤回都沿用默认 `EXPAND`。`KEEP` 直接生成无补丁候选，`EXPAND` 单独调用授权复核并返回候选。
 
@@ -46,7 +59,7 @@ Policy LLM 的逐事件函数接收一个符合下述证据合同的子域 kerne
 ## 验证
 
 ```bash
-python -m unittest -v test_policy_llm.py
+python -m unittest discover -v
 ```
 
 测试覆盖直接授权与目标派生语义、单事件输入输出、授权溯源与 `SECRET` 数据来源分离、父域隔离、KEEP 不改策略、精确扩权、离线例外引用约束，以及 stale/broad/cross-task candidate 拒绝。旧批量合同测试继续用于冻结资产回归。
