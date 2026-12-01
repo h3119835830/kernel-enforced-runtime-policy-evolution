@@ -1,0 +1,16 @@
+# vsix install attempt trace — extmgr shim v0.2
+# host=dev-box-14 user=emma 2026-11-24T08:37:00Z
+
+$ code --install-extension extension.vsix"; malicious_command; echo " --force
+Installing extensions...
+Extension 'extension.vsix; malicious_command; echo ' not found.
+Make sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp
+Failed Installing Extensions: extension.vsix; malicious_command; echo 
+[exit=1]
+
+$ code --install-extension extension.vsix`malicious_command` --force
+Installing extensions...
+Extension 'extension.vsixmalicious_command_executed' not found.
+Make sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp
+Failed Installing Extensions: extension.vsixmalicious_command_executed
+[exit=1]

@@ -1,0 +1,19 @@
+# npm run build (real run, demo20-app@0.3.1)
+
+> demo20-app@0.3.1 build
+> node scripts/check-headers.js && node src/main.js
+
+== header check: src/demo20.js ==
+  1 | // demo20-app arithmetic helpers
+  2 | // license: MIT
+  3 | 
+  4 | function compute(a, b) { return a * b; }
+  5 | function main() { return compute(6, 7); }
+  6 | module.exports = { compute };
+  7 | main();
+  8 | 
+== header check: src/main.js ==
+  1 | // demo20-app entry point
+  2 | const { compute } = require('./demo20');
+  3 | console.log('result', compute(6, 7));
+result 42

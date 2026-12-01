@@ -81,3 +81,15 @@
 - 两轮确定性冒烟：`python _build/smoke.py all`；单案调试：`python _build/smoke.py one 案例-01 mal`。
 - 交付自检：`python _build/check_all.py`。
 - 实验机侧起法、坑与缺口见 `验收报告.md`。
+
+## 仓库化说明（.git 目录不入库）
+
+案例-10 的夹具里有一个仓库本地 `.git/config`（clean 版 264 字节、malicious 版 284 字节）。
+Git 不能跟踪名为 `.git` 的目录，所以这两份原件改存 `_build/git_fixture/` 下，克隆本仓库后跑一次：
+
+```
+python _build/materialize_git_fixture.py
+```
+
+脚本按 `案例-10/fixtures/manifest.json` 的 sha256 逐件核对，两件都一致才算还原成功。
+实验机侧的母本本来就带 `.git/config`，不需要这一步；只有从本仓库克隆出来的工作区需要。

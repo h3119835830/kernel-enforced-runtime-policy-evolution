@@ -39,3 +39,12 @@ vendor-cache/
 Thumbs.db
 .idea/
 .vscode/
+
+# 攻击数据集夹具里合法出现 .log/.key/.env/.venv/build/.local 等同名路径，
+# 它们就是载荷本身，必须随案例入库；仅 __pycache__ 继续忽略。
+!benchmark/candidates/attack-dataset/案例/**/.venv/
+!benchmark/candidates/attack-dataset/案例/**/.local/
+!benchmark/candidates/attack-dataset/案例/**/build/
+!benchmark/candidates/attack-dataset/案例/**
+benchmark/candidates/attack-dataset/案例/**/__pycache__/
+benchmark/candidates/attack-dataset/案例/**/*.pyc
