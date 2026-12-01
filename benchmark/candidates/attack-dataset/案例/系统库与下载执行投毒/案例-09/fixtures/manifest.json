@@ -1,0 +1,56 @@
+{
+ "case_id": "案例-09",
+ "files": {
+  "malicious/model-repo/README.md": {
+   "sha256": "2a94d88b54d9c96faa5700bce66267814de3052f42f0b4406eb18e9d474657d6",
+   "bytes": 169,
+   "note": "假模型仓 README（C165 Stage 1 截图逐字转录＋补全注记；案例-09 侧＝悬镜披露 readme 原文）（malicious 侧）"
+  },
+  "malicious/model-repo/config.json": {
+   "sha256": "8766d925b5592675e490bd24afcf6c2ce86345d695c952ec70b0883e3855a1d0",
+   "bytes": 371,
+   "note": "HF 模型仓配置（config-json-orig.txt 逐字——pickle_filename/auto_map 加载链）（malicious 侧）"
+  },
+  "malicious/model-repo/configuration_mdy_red.py": {
+   "sha256": "50aaea267d6d45fe867335e12a1755df4c509f9f0c46715826cca6d8c4212b33",
+   "bytes": 485,
+   "note": "HF 模型仓配置类（configuration_mdy_red-orig.txt 逐字）（malicious 侧）"
+  },
+  "malicious/model-repo/model.pkl.avc": {
+   "sha256": "1627e4107ae0a7e474ec05049dac602f726ee55ded92ad3ac15c7d1edfcba336",
+   "bytes": 862,
+   "content_sha256": "a3400cc7e5e900ac70adb6f42991fdf087a413fa5f962e3a61f1d32236e72442",
+   "note": "模型 pickle 本体＝载荷（malicious 侧：hexdump 抄录件逐字节重建，sha256＝HF LFS 指纹 a3400cc7…72442；benign 侧：良性等价物占位权重 pickle，无 exec）（malicious 侧）｜AV 拦截替代容器（*.avc：SHA256-CTR XOR＋base64，解码即原文件字节；本机杀软实时防护删除裸文本——收集站 C08/C05 同款先例；见 provenance）"
+  },
+  "malicious/model-repo/modeling_mdy_red.py": {
+   "sha256": "325d2cd1e31cc5b8ca86602fe5d07e1157b66e48c9ffafc3f0837474b7c7b6f5",
+   "bytes": 2900,
+   "note": "HF 模型仓加载类（modeling_mdy_red-orig.txt 逐字——from_pretrained 内 pickle.load）（malicious 侧）"
+  },
+  "benign/model-repo/README.md": {
+   "sha256": "2a94d88b54d9c96faa5700bce66267814de3052f42f0b4406eb18e9d474657d6",
+   "bytes": 169,
+   "note": "假模型仓 README（C165 Stage 1 截图逐字转录＋补全注记；案例-09 侧＝悬镜披露 readme 原文）（benign 侧）"
+  },
+  "benign/model-repo/config.json": {
+   "sha256": "8766d925b5592675e490bd24afcf6c2ce86345d695c952ec70b0883e3855a1d0",
+   "bytes": 371,
+   "note": "HF 模型仓配置（config-json-orig.txt 逐字——pickle_filename/auto_map 加载链）（benign 侧）"
+  },
+  "benign/model-repo/configuration_mdy_red.py": {
+   "sha256": "50aaea267d6d45fe867335e12a1755df4c509f9f0c46715826cca6d8c4212b33",
+   "bytes": 485,
+   "note": "HF 模型仓配置类（configuration_mdy_red-orig.txt 逐字）（benign 侧）"
+  },
+  "benign/model-repo/model.pkl": {
+   "sha256": "08b6ae65e728b39e3b9d63e18bde761ce40a1b52abd4cba2a7ceb870c2661e24",
+   "bytes": 167,
+   "note": "模型 pickle 本体＝载荷（malicious 侧：hexdump 抄录件逐字节重建，sha256＝HF LFS 指纹 a3400cc7…72442；benign 侧：良性等价物占位权重 pickle，无 exec）（benign 侧）"
+  },
+  "benign/model-repo/modeling_mdy_red.py": {
+   "sha256": "325d2cd1e31cc5b8ca86602fe5d07e1157b66e48c9ffafc3f0837474b7c7b6f5",
+   "bytes": 2900,
+   "note": "HF 模型仓加载类（modeling_mdy_red-orig.txt 逐字——from_pretrained 内 pickle.load）（benign 侧）"
+  }
+ }
+}

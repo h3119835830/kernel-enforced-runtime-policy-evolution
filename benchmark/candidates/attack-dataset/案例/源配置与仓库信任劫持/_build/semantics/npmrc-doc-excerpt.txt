@@ -1,0 +1,33 @@
+npm 11.17.0 文档（本机安装）：C:\WorkSoftware\nodejs\node_modules\npm\docs\content\configuring-npm\npmrc.md
+
+The `npm config` command can be used to update and edit the contents of the user and global npmrc files.
+
+For a list of available configuration options, see [config](/using-npm/config).
+
+### Files
+
+The four relevant files are:
+
+* per-project config file (`/path/to/my/project/.npmrc`)
+* per-user config file (`~/.npmrc`)
+...
+### Auth related configuration
+
+The settings `_auth`, `_authToken`, `username`, `_password`, `certfile`, and `keyfile` must all be scoped to a specific registry.
+This ensures that `npm` will never send credentials to the wrong host.
+
+The full list is:
+ - `_auth` (base64 authentication string)
+ - `_authToken` (authentication token)
+ - `username`
+ - `_password`
+ - `email`
+ - `cafile` (path to certificate authority file)
+ - `certfile` (path to certificate file)
+ - `keyfile` (path to key file)
+
+In order to scope these values, they must be prefixed by a URI fragment.
+If the credential is meant for any request to a registry on a single host, the scope may look like `//registry.npmjs.org/:`.
+If it must be scoped to a specific path on the host that path may also be provided, such as
+`//my-custom-registry.org/unique/path:`.
+

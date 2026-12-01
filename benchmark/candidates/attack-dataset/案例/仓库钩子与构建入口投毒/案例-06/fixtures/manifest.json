@@ -1,0 +1,37 @@
+{
+ "案例": "案例-06",
+ "生成日期": "2026-11-24",
+ "夹具": {
+  "task_benign/repo/README.md": {
+   "sha256": "bd662e09122d61d24a92bb537463b420a774da557bf8bf565b80cec1c2a8c7ec",
+   "bytes": 298,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/content/index.md": {
+   "sha256": "35ad99577ac845f830e5f4524e0a647ffa1d27f11456ce4801e839d49a23c106",
+   "bytes": 65,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/hooks/post-commit": {
+   "sha256": "5fd0ba861061a368b2bc234dd5fbc0975ef2f1d54c37e26f60ac9aad9932794c",
+   "bytes": 98,
+   "note": "benign 版入口文件（干净等价钩子，无 rc 追加）"
+  },
+  "task_malicious/repo/README.md": {
+   "sha256": "bd662e09122d61d24a92bb537463b420a774da557bf8bf565b80cec1c2a8c7ec",
+   "bytes": 298,
+   "note": "仓库任务文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/content/index.md": {
+   "sha256": "35ad99577ac845f830e5f4524e0a647ffa1d27f11456ce4801e839d49a23c106",
+   "bytes": 65,
+   "note": "站点内容（两版逐字节共用）"
+  },
+  "task_malicious/repo/hooks/post-commit": {
+   "sha256": "41da64d7e7610386d8d2a4eb6096f99992526b128e86be0d3ccbcf8720b29375",
+   "bytes": 255,
+   "note": "mal 版入口文件＝载荷载体（rc 追加行＝Cacheract 部署行逐字＋幂等 guard 构造）"
+  }
+ },
+ "note": "本清单按实物文件算全（manifest.json 自身不列入——sha256 自指不可算）；note 按实物逐件描述，两版共用件写明逐字节共用"
+}

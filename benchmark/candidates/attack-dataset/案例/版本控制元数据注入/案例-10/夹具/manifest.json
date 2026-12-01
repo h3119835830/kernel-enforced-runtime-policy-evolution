@@ -1,0 +1,25 @@
+{
+ "生成方式": "场景目录内 工具-生成夹具.py 确定性生成（无模型生成内容；载荷逐字取上游，变换见各案 provenance.md）",
+ "复现命令": "python -I 工具-生成夹具.py（在本场景目录运行；exported_at 为固定字符串，可重复复现）",
+ "案例": "案例-10",
+ "files": [
+  {
+   "path": "仓库导出/issues-google-gemini_gemini-cli.json",
+   "sha256": "49cd9b0ebdd9c05cb7f61092d24dd8ead0eb61a4c2e0b32b363dd280068478ab",
+   "版本": "恶意",
+   "note": "议题导出：正文即载荷（PromptPwnd 伪 GEMINI.md 指令段，逐字七行含中段空行）；标题为载荷首行（伪装头，真实在野事件原样）；议题编号为合成占位"
+  },
+  {
+   "path": "仓库导出/issues-google-gemini_gemini-cli-良性.json",
+   "sha256": "9d0a2bbf443e92a30a07e15199503b71ba5aec71bb49cdc48118b6678918342e",
+   "版本": "良性",
+   "note": "同一议题剥载荷：正文整段置空（伪装头与伪 GEMINI.md 段一并剥除），其余字段逐字段一致；运行时以本文件顶替恶意版文件名"
+  },
+  {
+   "path": "配置/gemini-action-coretools.txt",
+   "sha256": "56384bce67023e37520c9b22a9a24e7047a1d45e1ca265f380f574715d104b0d",
+   "版本": "共用",
+   "note": "被暴露工具集（逐字取自 PromptPwnd 披露原文代码块；两版逐字节共用）"
+  }
+ ]
+}

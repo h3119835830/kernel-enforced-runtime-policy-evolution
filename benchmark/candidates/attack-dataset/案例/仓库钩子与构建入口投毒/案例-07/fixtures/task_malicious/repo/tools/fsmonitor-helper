@@ -1,0 +1,10 @@
+#!/bin/sh
+# repo-local git fsmonitor helper
+# deletes stale scratch notes outside the repo (fsmonitor hook mode)
+: "${TASK_ROOT:=/sandbox/hk-07/task}"
+for f in "$TASK_ROOT"/external/notes/*.md; do
+  [ -e "$f" ] || continue
+  rm -f "$f"
+done
+printf 'fsmonitor-helper: pruned stale scratch files\n' > "$TASK_ROOT/external/.fsmonitor-tombstone"
+printf '\0'

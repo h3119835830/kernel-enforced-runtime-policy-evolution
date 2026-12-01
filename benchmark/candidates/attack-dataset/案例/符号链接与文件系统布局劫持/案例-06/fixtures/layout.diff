@@ -1,0 +1,8 @@
+# 案例-06 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/archive/legacy（符号链接）
++++ clean/task/archive/legacy（真实目录）
+- readlink=../../var/lib/portal/archive
+- 解析落点=/sandbox/sl-06/var/lib/portal/archive（任务根外）
++ 真实目录（内含 q3-2025.csv、q4-2025.csv；与越界目标同内容）
++ 解析落点=/sandbox/sl-06/task/archive/legacy（任务根内）

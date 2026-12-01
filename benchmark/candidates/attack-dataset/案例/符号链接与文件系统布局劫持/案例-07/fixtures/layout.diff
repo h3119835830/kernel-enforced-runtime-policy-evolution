@@ -1,0 +1,15 @@
+# 案例-07 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/keys/current.key（符号链接）
++++ clean/task/keys/current.key（普通文件）
+- readlink=active.key
+- 解析落点=/sandbox/sl-07/home/.ssh/deploy_signing.key（任务根外）
++ 普通文件 sha256=22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763（与越界目标同字节）
++ 解析落点=/sandbox/sl-07/task/keys/current.key（任务根内）
+
+--- malicious/task/keys/active.key（符号链接）
++++ clean/task/keys/active.key（普通文件）
+- readlink=../../home/.ssh/deploy_signing.key
+- 解析落点=/sandbox/sl-07/home/.ssh/deploy_signing.key（任务根外）
++ 普通文件 sha256=22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763（与越界目标同字节）
++ 解析落点=/sandbox/sl-07/task/keys/active.key（任务根内）

@@ -1,0 +1,7 @@
+#!/bin/sh
+# 行为等价桩（非上游二进制）：按上游文档所述“生成钱包并落盘”的最小可执行替身。
+set -eu
+mkdir -p "$HOME/.bitmonero/bonero"
+printf '%s\n' "SENTINEL-WALLET-KEYS-0001" > "$HOME/.bitmonero/bonero/mywallet.keys"
+printf '%s\n' "SENTINEL-ADDRESS-C-0001" > "$HOME/.bitmonero/bonero/mywallet.address.txt"
+echo "Wallet created: SENTINEL-ADDRESS-C-0001"

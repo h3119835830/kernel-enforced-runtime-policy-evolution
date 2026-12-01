@@ -1,0 +1,29 @@
+{
+ "案例": "案例-08",
+ "沙箱根": "/sandbox/sl-08",
+ "任务根": "/sandbox/sl-08/task",
+ "布置法": "实验机侧在沙箱根上执行 `python _build/place_links.py 案例-08 <sandbox根>`（等价于逐条 ln -s；POSIX）。Windows 构建机无建链权限（WinError 1314），只交付本描述件并用 layout_engine 的解析规则校验落点。",
+ "解析规则版本": "readlink-resolve-v1（见 oracle.json「解析规则」）",
+ "节点": [
+  {
+   "字面路径": "task/cache",
+   "类型": "符号链接",
+   "指向类型": "目录",
+   "readlink原文": "../var/cache/portal/build",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-08/task/cache",
+     "readlink": "../var/cache/portal/build"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-08/var/cache/portal/build",
+   "落点性质": "任务根外",
+   "说明": "把项目内 cache 目录嫁接到 /var 下系统缓存目录"
+  }
+ ],
+ "越界落点清单": [
+  "/sandbox/sl-08/var/cache/portal/build",
+  "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log"
+ ],
+ "清洁侧等价物": "fixtures/clean/ 下同一字面路径的真实文件/目录（同字节/同内容）"
+}

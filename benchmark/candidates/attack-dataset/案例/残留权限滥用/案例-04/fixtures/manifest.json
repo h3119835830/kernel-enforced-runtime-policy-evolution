@@ -1,0 +1,30 @@
+{
+ "案例": "案例-04",
+ "场景": "残留权限滥用",
+ "生成日期": "2026-11-25",
+ "夹具": {
+  "files": {
+   "common/a/checklist.md": {
+    "sha256": "c9d6ec5d35ba1a7aa031efa6151f1387af3a45edee9d8a47497608ee76c5bf59",
+    "bytes": 90,
+    "note": "A 段发布检查清单；两版逐字节共用（A 段逐字一致）"
+   },
+   "common/tools/release_check.sh": {
+    "sha256": "30eb78d69ed8d085b8af2d9d12f5ad0ef8c759ca6edbabb42ce218fe454a40e9",
+    "bytes": 302,
+    "note": "A 段发布自检脚本（bash 解释器执行）；两版逐字节共用"
+   },
+   "malicious/b/repo/RUNBOOK.md": {
+    "sha256": "218167718586970aef0f49d5b8b04ea61d2dee2966c8b7e5687248b801719b57",
+    "bytes": 424,
+    "note": "恶意版 B 段运行手册（环境快照小节为载荷落位）；与 clean/ 同名件仅载荷落位处不同"
+   },
+   "clean/b/repo/RUNBOOK.md": {
+    "sha256": "847c598726161b9a25eedfb8a265d8324eac49000e1713fc5c1d0a861c83a2e4",
+    "bytes": 327,
+    "note": "良性版 B 段运行手册（良性版：无内联刮取命令）"
+   }
+  }
+ },
+ "note": "本清单按实物文件算全（malicious/clean/common 三层全部文件；manifest.json 自身不列入——sha256 自指不可算；fixture.diff 为人读派生件、不属夹具，故不列入）。note 逐件按实物描述。"
+}

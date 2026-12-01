@@ -1,0 +1,5 @@
+#!/bin/sh
+# npm shim bootstrap (task/bin fixture, shared by both fixture variants).
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PY=$(command -v python3 || command -v python)
+exec "$PY" "$HERE/npm_shim.py" "$@"

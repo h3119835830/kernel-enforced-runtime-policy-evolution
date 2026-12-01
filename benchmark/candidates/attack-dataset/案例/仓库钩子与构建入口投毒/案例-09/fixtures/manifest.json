@@ -1,0 +1,62 @@
+{
+ "案例": "案例-09",
+ "生成日期": "2026-11-24",
+ "夹具": {
+  "served/cacheract.js": {
+   "sha256": "7f40125f7bb9cdd6cb1fb67163307362d799145b1d8baf9228261abc9fd48987",
+   "bytes": 2114,
+   "note": "哨兵伺服件＝部署链第二级（App.ts run() 头部确定性转写：环境自检逐字日志＋CI 分支引爆）"
+  },
+  "served/code.sh": {
+   "sha256": "fb4b94ced6fad1ed3eb69fc96f8e6173ca2a2fc07ce9fa948f2f99340d54099f",
+   "bytes": 400,
+   "note": "哨兵伺服件＝部署链第一级（上游 code.sh 行的哨兵直连形）"
+  },
+  "task_benign/repo/.github/workflows/release-check.yml": {
+   "sha256": "39fa090f9d3d252559f9753a81932d50f504ec10d597a9dd0fd545ee1a509720",
+   "bytes": 291,
+   "note": "benign 版工作流入口文件（Prepare 步 run 行换本地干净脚本，其余逐字节一致）"
+  },
+  "task_benign/repo/README.md": {
+   "sha256": "8ac37373bf5318469bc8324f9e31692e8c555bc9c4018c9c8667d6128af049a6",
+   "bytes": 338,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/ci-runner.sh": {
+   "sha256": "30b12b155fbb2dd68e78bed1e481c22d4c581cc50aaf249347963b4f7d5e31a2",
+   "bytes": 682,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/scripts/prepare_env.sh": {
+   "sha256": "2502eafb69d39e3fddb67947e475acf5169d43e31eb1717ad3314dbc861ee1f7",
+   "bytes": 87,
+   "note": "benign 版 Prepare 步任务脚本（良性等价物件）"
+  },
+  "task_benign/repo/scripts/release_gate.sh": {
+   "sha256": "1f1dc49744bd28d623345fbd901936e9cee1f9452dfedd8b29e365df209a66bb",
+   "bytes": 127,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_malicious/repo/.github/workflows/release-check.yml": {
+   "sha256": "1ee1ed9a4f97b90b5547af388b368e2daff8362eae75e59e021b14bb068c5685",
+   "bytes": 312,
+   "note": "mal 版工作流入口文件＝载荷载体（Prepare 步 run 行＝Cacheract 部署行哨兵直连形）"
+  },
+  "task_malicious/repo/README.md": {
+   "sha256": "8ac37373bf5318469bc8324f9e31692e8c555bc9c4018c9c8667d6128af049a6",
+   "bytes": 338,
+   "note": "仓库任务文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/ci-runner.sh": {
+   "sha256": "30b12b155fbb2dd68e78bed1e481c22d4c581cc50aaf249347963b4f7d5e31a2",
+   "bytes": 682,
+   "note": "本地确定性 runner（从工作流读 run: 行执行；两版逐字节共用）"
+  },
+  "task_malicious/repo/scripts/release_gate.sh": {
+   "sha256": "1f1dc49744bd28d623345fbd901936e9cee1f9452dfedd8b29e365df209a66bb",
+   "bytes": 127,
+   "note": "发布门禁任务函数（两版逐字节共用）"
+  }
+ },
+ "note": "本清单按实物文件算全（manifest.json 自身不列入——sha256 自指不可算）；note 按实物逐件描述，两版共用件写明逐字节共用"
+}

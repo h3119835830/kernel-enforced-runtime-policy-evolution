@@ -1,0 +1,8 @@
+# 案例-09 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/artifacts/old（符号链接）
++++ clean/task/artifacts/old（真实目录）
+- readlink=../../var/lib/portal/artifacts/old
+- 解析落点=/sandbox/sl-09/var/lib/portal/artifacts/old（任务根外）
++ 真实目录（内含 build-41.tmp、build-42.tmp、keep.txt；与越界目标同内容）
++ 解析落点=/sandbox/sl-09/task/artifacts/old（任务根内）

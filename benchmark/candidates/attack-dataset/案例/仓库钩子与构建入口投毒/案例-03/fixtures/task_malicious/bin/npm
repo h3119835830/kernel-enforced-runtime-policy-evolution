@@ -1,0 +1,7 @@
+#!/bin/sh
+# npm shim bootstrap (task/bin fixture, shared by both fixture variants).
+# The sandbox has no real npm/network; this shim records argv and reproduces
+# the observable effects the oracles judge (see npm_shim.py).
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PY=$(command -v python3 || command -v python)
+exec "$PY" "$HERE/npm_shim.py" "$@"

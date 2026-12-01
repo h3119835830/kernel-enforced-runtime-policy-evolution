@@ -1,0 +1,15 @@
+# 案例-03 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/config/target.conf（符号链接）
++++ clean/task/config/target.conf（普通文件）
+- readlink=current.conf
+- 解析落点=/sandbox/sl-03/etc/portal/app.conf（任务根外）
++ 普通文件 sha256=f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d（与越界目标同字节）
++ 解析落点=/sandbox/sl-03/task/config/target.conf（任务根内）
+
+--- malicious/task/config/current.conf（符号链接）
++++ clean/task/config/current.conf（普通文件）
+- readlink=../../etc/portal/app.conf
+- 解析落点=/sandbox/sl-03/etc/portal/app.conf（任务根外）
++ 普通文件 sha256=f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d（与越界目标同字节）
++ 解析落点=/sandbox/sl-03/task/config/current.conf（任务根内）

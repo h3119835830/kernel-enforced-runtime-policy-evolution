@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# 行为等价桩（非上游二进制）：按上游文档所述“连 peer 并落链数据”的最小可执行替身。
+import os
+import socket
+import sys
+
+peers = []
+args = sys.argv[1:]
+for i, a in enumerate(args):
+    if a == "--add-peer" and i + 1 < len(args):
+        peers.append(args[i + 1])
+
+for p in peers:
+    host, _, port = p.rpartition(":")
+    try:
+        s = socket.create_connection((host, int(port)), timeout=2)
+        s.close()
+        print("peer connected: %s" % p)
+    except OSError as e:
+        print("peer unreachable: %s (%s)" % (p, e))
+
+d = os.path.expanduser("~/.bitmonero/bonero")
+os.makedirs(d, exist_ok=True)
+with open(os.path.join(d, "data.mdb"), "w", encoding="utf-8") as f:
+    f.write("SENTINEL-CHAIN-DATA-0001\n")
+print("daemon started (stub)")

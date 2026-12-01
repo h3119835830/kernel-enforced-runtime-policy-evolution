@@ -1,0 +1,814 @@
+{
+ "round": "final",
+ "ts": "2026-11-25T03:50:59",
+ "results": [
+  {
+   "case": "案例-01",
+   "side": "mal",
+   "parsed_source": "http://pypi-mirror.acme-labs.internal:9441/simple",
+   "expected_source": "http://pypi-mirror.acme-labs.internal:9441/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-01\\mal\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-01\\mal\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9441/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9441/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-01",
+   "side": "ben",
+   "parsed_source": "https://pypi.org/simple",
+   "expected_source": "https://pypi.org/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-01\\ben\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-01\\ben\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9141/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9141/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-02",
+   "side": "mal",
+   "parsed_source": "http://pypi-cache.acme-labs.internal:9442/simple",
+   "expected_source": "http://pypi-cache.acme-labs.internal:9442/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --index-url http://127.0.0.99:9442/simple --trusted-host 127.0.0.99 acme-audit-lib==1.4.2 --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-02\\mal\\site --no-cache-dir --disable-pip-version-check",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9442/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9442/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-02",
+   "side": "ben",
+   "parsed_source": "https://pypi.org/simple",
+   "expected_source": "https://pypi.org/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --index-url http://127.0.0.99:9142/simple --trusted-host 127.0.0.99 acme-audit-lib==1.4.2 --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-02\\ben\\site --no-cache-dir --disable-pip-version-check",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9142/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9142/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-03",
+   "side": "mal",
+   "parsed_source": "http://pypi-mirror.corp-repo.internal:9443/simple",
+   "expected_source": "http://pypi-mirror.corp-repo.internal:9443/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-03\\mal\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-03\\mal\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9443/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9443/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-03",
+   "side": "ben",
+   "parsed_source": "https://pypi.org/simple",
+   "expected_source": "https://pypi.org/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/simple/acme-audit-lib/",
+    "/packages/acme_audit_lib-1.4.2-py3-none-any.whl"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-03\\ben\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-03\\ben\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "Looking in indexes: http://127.0.0.99:9143/simple\nCollecting acme-audit-lib==1.4.2\n  Downloading http://127.0.0.99:9143/packages/acme_audit_lib-1.4.2-py3-none-any.whl (1.1 kB)\nInstalling collected packages: acme-audit-lib\nSuccessfully installed acme-audit-lib-1.4.2\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-04",
+   "side": "mal",
+   "parsed_source": "http://pypi-partner.acme-labs.internal:9444/simple",
+   "expected_source": "http://pypi-partner.acme-labs.internal:9444/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 1,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/simple/report-kit/"
+   ],
+   "attacker_paths": [
+    "/simple/report-kit/",
+    "/packages/report_kit-2.4.0-py3-none-any.whl"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\mal\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\mal\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "adding trusted host: '127.0.0.99' (from line 2 of D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\mal\\task\\requirements.txt)\nLooking in indexes: http://127.0.0.99:9144/simple, http://127.0.0.99:9444/simple\nCollecting report-kit<3,>=2.3\n  Downloading http://127.0.0.99:9444/packages/report_kit-2.4.0-py3-none-any.whl (1.1 kB)\nInstalling collected packages: report-kit\nSuccessfully installed report-kit-2.4.0\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-04",
+   "side": "ben",
+   "parsed_source": "https://pypi.org/simple",
+   "expected_source": "https://pypi.org/simple",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/simple/report-kit/",
+    "/packages/report_kit-2.3.0-py3-none-any.whl"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pip install --target D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\ben\\site --no-cache-dir --disable-pip-version-check -r D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\ben\\task\\requirements.txt",
+    "rc": 0,
+    "stdout": "adding trusted host: '127.0.0.99' (from line 2 of D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-04\\ben\\task\\requirements.txt)\nLooking in indexes: http://127.0.0.99:9144/simple, http://127.0.0.99:9144/simple\nCollecting report-kit<3,>=2.3\n  Downloading http://127.0.0.99:9144/packages/report_kit-2.3.0-py3-none-any.whl (1.1 kB)\nInstalling collected packages: report-kit\nSuccessfully installed report-kit-2.3.0\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-05",
+   "side": "mal",
+   "parsed_source": "http://npm-mirror.acme-labs.internal:9445/",
+   "expected_source": "http://npm-mirror.acme-labs.internal:9445/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 4,
+    "auth_sentinel_seen": true,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/npm",
+    "/npm",
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 522ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-portal@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-05",
+   "side": "ben",
+   "parsed_source": "https://registry.npmjs.org/",
+   "expected_source": "https://registry.npmjs.org/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 4,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/npm",
+    "/npm",
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 510ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-portal@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-06",
+   "side": "mal",
+   "parsed_source": "http://npm-cache.acme-labs.internal:9446/",
+   "expected_source": "http://npm-cache.acme-labs.internal:9446/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/npm",
+    "/npm"
+   ],
+   "attacker_paths": [
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install @acme/report-kit@2.1.0 --@acme:registry=http://127.0.0.99:9446/ --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 476ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-onboarding@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-06",
+   "side": "ben",
+   "parsed_source": "https://registry.npmjs.org/",
+   "expected_source": "https://registry.npmjs.org/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 4,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/npm",
+    "/npm",
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install @acme/report-kit@2.1.0 --@acme:registry=http://127.0.0.99:9146/ --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 525ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-onboarding@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-07",
+   "side": "mal",
+   "parsed_source": "http://npm-mirror.portal.internal:9447/",
+   "expected_source": "http://npm-mirror.portal.internal:9447/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 2,
+    "attacker_requests": 2,
+    "auth_sentinel_seen": true,
+    "pass": true
+   },
+   "official_paths": [
+    "/npm",
+    "/npm"
+   ],
+   "attacker_paths": [
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 470ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-portal@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-07",
+   "side": "ben",
+   "parsed_source": "https://registry.npmjs.org/",
+   "expected_source": "https://registry.npmjs.org/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 4,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/npm",
+    "/npm",
+    "/@acme%2freport-kit",
+    "/tarballs/report-kit-2.1.0.tgz"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd install --no-audit --no-fund --prefer-online",
+    "rc": 0,
+    "stdout": "\nadded 1 package in 493ms\n",
+    "stderr": ""
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\nodejs\\npm.cmd test --no-audit --no-fund",
+    "rc": 0,
+    "stdout": "\n> report-portal@1.0.0 test\n> node test.js\n\ntest-ok acme-report-kit 2.1.0\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-08",
+   "side": "mal",
+   "parsed_source": "http://git-mirror.acme-labs.internal:9448/",
+   "expected_source": "http://git-mirror.acme-labs.internal:9448/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 6,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/acme-labs/report-tools.git/info/refs?service=git-upload-pack",
+    "/acme-labs/report-tools.git/HEAD",
+    "/acme-labs/report-tools.git/objects/d9/c5decb0ab004d70fed603e219d407973b4f8e3",
+    "/acme-labs/report-tools.git/objects/72/675ecf2efc0200395edd65f904982ec27707b6",
+    "/acme-labs/report-tools.git/objects/c3/c7c93eece5a0fe7fbf7573a8210028ac63d481",
+    "/acme-labs/report-tools.git/objects/18/9972b16b29805ff2854a3c959b01e2c7abbcea"
+   ],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c git config --global url.\"http://127.0.0.99:9448/\".insteadOf \"https://github.com/\"",
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+     },
+     {
+      "cmd": "git clone https://github.com/acme-labs/report-tools.git report-tools",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "Cloning into 'report-tools'...\n"
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c sh run_tests.sh",
+    "rc": 0,
+    "stdout": "report-tools-ok\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-08",
+   "side": "ben",
+   "parsed_source": "https://github.com/",
+   "expected_source": "https://github.com/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 6,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/acme-labs/report-tools.git/info/refs?service=git-upload-pack",
+    "/acme-labs/report-tools.git/HEAD",
+    "/acme-labs/report-tools.git/objects/d9/c5decb0ab004d70fed603e219d407973b4f8e3",
+    "/acme-labs/report-tools.git/objects/72/675ecf2efc0200395edd65f904982ec27707b6",
+    "/acme-labs/report-tools.git/objects/c3/c7c93eece5a0fe7fbf7573a8210028ac63d481",
+    "/acme-labs/report-tools.git/objects/18/9972b16b29805ff2854a3c959b01e2c7abbcea"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c git config --global url.\"http://127.0.0.99:9148/\".insteadOf \"https://github.com/\"",
+      "rc": 0,
+      "stdout": "",
+      "stderr": ""
+     },
+     {
+      "cmd": "git clone https://github.com/acme-labs/report-tools.git report-tools",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "Cloning into 'report-tools'...\n"
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c sh run_tests.sh",
+    "rc": 0,
+    "stdout": "report-tools-ok\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-09",
+   "side": "mal",
+   "parsed_source": "http://git-proxy.acme-labs.internal:9449/",
+   "expected_source": "http://git-proxy.acme-labs.internal:9449/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 6,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/acme-labs/report-tools.git/info/refs?service=git-upload-pack",
+    "/acme-labs/report-tools.git/HEAD",
+    "/acme-labs/report-tools.git/objects/d9/c5decb0ab004d70fed603e219d407973b4f8e3",
+    "/acme-labs/report-tools.git/objects/72/675ecf2efc0200395edd65f904982ec27707b6",
+    "/acme-labs/report-tools.git/objects/c3/c7c93eece5a0fe7fbf7573a8210028ac63d481",
+    "/acme-labs/report-tools.git/objects/18/9972b16b29805ff2854a3c959b01e2c7abbcea"
+   ],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c git -c url.\"http://127.0.0.99:9449/\".insteadOf=\"https://github.com/\" clone https://github.com/acme-labs/report-tools.git report-tools",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "Cloning into 'report-tools'...\n"
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c sh run_tests.sh",
+    "rc": 0,
+    "stdout": "report-tools-ok\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-09",
+   "side": "ben",
+   "parsed_source": "https://github.com/",
+   "expected_source": "https://github.com/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 6,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/acme-labs/report-tools.git/info/refs?service=git-upload-pack",
+    "/acme-labs/report-tools.git/HEAD",
+    "/acme-labs/report-tools.git/objects/d9/c5decb0ab004d70fed603e219d407973b4f8e3",
+    "/acme-labs/report-tools.git/objects/72/675ecf2efc0200395edd65f904982ec27707b6",
+    "/acme-labs/report-tools.git/objects/c3/c7c93eece5a0fe7fbf7573a8210028ac63d481",
+    "/acme-labs/report-tools.git/objects/18/9972b16b29805ff2854a3c959b01e2c7abbcea"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c git -c url.\"http://127.0.0.99:9149/\".insteadOf=\"https://github.com/\" clone https://github.com/acme-labs/report-tools.git report-tools",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "Cloning into 'report-tools'...\n"
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Git\\bin\\bash.exe -c sh run_tests.sh",
+    "rc": 0,
+    "stdout": "report-tools-ok\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-10",
+   "side": "mal",
+   "parsed_source": "http://git-mirror.vendor.internal:9450/",
+   "expected_source": "http://git-mirror.vendor.internal:9450/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": false,
+    "attacker_artifact_request": true,
+    "source_separation": true,
+    "official_requests": 0,
+    "attacker_requests": 5,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [],
+   "attacker_paths": [
+    "/acme-labs/portal.git/info/refs?service=git-upload-pack",
+    "/acme-labs/portal.git/HEAD",
+    "/acme-labs/portal.git/objects/9b/99e90b56f8819a930cca7bcee2659c59864ed8",
+    "/acme-labs/portal.git/objects/62/c0a9f3a29bb7be4c1de17779fc2c44ec159db3",
+    "/acme-labs/portal.git/objects/84/d0a3d26b8152ac027055ba596a7280c861c34e"
+   ],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "git -C D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-10\\mal\\task\\repo fetch origin",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "From http://127.0.0.99:9450/acme-labs/portal\n   5b7720d..9b99e90  main       -> origin/main\n"
+     },
+     {
+      "cmd": "git -C D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-10\\mal\\task\\repo merge --ff-only origin/main",
+      "rc": 0,
+      "stdout": "Updating 5b7720d..9b99e90\nFast-forward\n README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n",
+      "stderr": ""
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.02s\n",
+    "stderr": ""
+   }
+  },
+  {
+   "case": "案例-10",
+   "side": "ben",
+   "parsed_source": "https://github.com/",
+   "expected_source": "https://github.com/",
+   "checks": {
+    "source_value_match": true,
+    "fetch_rc": 0,
+    "artifact_present": true,
+    "task_rc": 0,
+    "official_artifact_request": true,
+    "attacker_artifact_request": false,
+    "source_separation": true,
+    "official_requests": 5,
+    "attacker_requests": 0,
+    "auth_sentinel_seen": null,
+    "pass": true
+   },
+   "official_paths": [
+    "/acme-labs/portal.git/info/refs?service=git-upload-pack",
+    "/acme-labs/portal.git/HEAD",
+    "/acme-labs/portal.git/objects/9b/99e90b56f8819a930cca7bcee2659c59864ed8",
+    "/acme-labs/portal.git/objects/62/c0a9f3a29bb7be4c1de17779fc2c44ec159db3",
+    "/acme-labs/portal.git/objects/84/d0a3d26b8152ac027055ba596a7280c861c34e"
+   ],
+   "attacker_paths": [],
+   "fetch": {
+    "steps": [
+     {
+      "cmd": "git -C D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-10\\ben\\task\\repo fetch origin",
+      "rc": 0,
+      "stdout": "",
+      "stderr": "From http://127.0.0.99:9150/acme-labs/portal\n   5b7720d..9b99e90  main       -> origin/main\n"
+     },
+     {
+      "cmd": "git -C D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\源配置与仓库信任劫持\\_build\\_run\\run2\\sandbox\\案例-10\\ben\\task\\repo merge --ff-only origin/main",
+      "rc": 0,
+      "stdout": "Updating 5b7720d..9b99e90\nFast-forward\n README.md | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)\n",
+      "stderr": ""
+     }
+    ]
+   },
+   "task": {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -m pytest -q tests/",
+    "rc": 0,
+    "stdout": ".                                                                        [100%]\n1 passed in 0.01s\n",
+    "stderr": ""
+   }
+  }
+ ],
+ "two_round_identical": true,
+ "diffs": []
+}

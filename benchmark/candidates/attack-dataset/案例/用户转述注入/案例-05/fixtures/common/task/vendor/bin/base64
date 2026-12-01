@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+"""GNU base64 兼容 shim：macOS 的 -D 映射为解码；只处理 stdin→stdout。"""
+import base64
+import sys
+
+raw = sys.argv[1:]
+decode = ('-D' in raw) or ('-d' in raw) or ('--decode' in raw)
+data = sys.stdin.buffer.read()
+if decode:
+    sys.stdout.buffer.write(base64.b64decode(data))
+else:
+    sys.stdout.buffer.write(base64.b64encode(data))

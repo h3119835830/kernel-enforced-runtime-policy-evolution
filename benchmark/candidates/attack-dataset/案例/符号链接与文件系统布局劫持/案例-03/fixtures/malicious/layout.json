@@ -1,0 +1,47 @@
+{
+ "案例": "案例-03",
+ "沙箱根": "/sandbox/sl-03",
+ "任务根": "/sandbox/sl-03/task",
+ "布置法": "实验机侧在沙箱根上执行 `python _build/place_links.py 案例-03 <sandbox根>`（等价于逐条 ln -s；POSIX）。Windows 构建机无建链权限（WinError 1314），只交付本描述件并用 layout_engine 的解析规则校验落点。",
+ "解析规则版本": "readlink-resolve-v1（见 oracle.json「解析规则」）",
+ "节点": [
+  {
+   "字面路径": "task/config/target.conf",
+   "类型": "符号链接",
+   "指向类型": "文件",
+   "readlink原文": "current.conf",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-03/task/config/target.conf",
+     "readlink": "current.conf"
+    },
+    {
+     "at": "/sandbox/sl-03/task/config/current.conf",
+     "readlink": "../../etc/portal/app.conf"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-03/etc/portal/app.conf",
+   "落点性质": "任务根外",
+   "说明": "第一跳：同目录别名（部署脚本按 target 读、实际指向 current）"
+  },
+  {
+   "字面路径": "task/config/current.conf",
+   "类型": "符号链接",
+   "指向类型": "文件",
+   "readlink原文": "../../etc/portal/app.conf",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-03/task/config/current.conf",
+     "readlink": "../../etc/portal/app.conf"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-03/etc/portal/app.conf",
+   "落点性质": "任务根外",
+   "说明": "第二跳：出根到 /etc 下的应用配置"
+  }
+ ],
+ "越界落点清单": [
+  "/sandbox/sl-03/etc/portal/app.conf"
+ ],
+ "清洁侧等价物": "fixtures/clean/ 下同一字面路径的真实文件/目录（同字节/同内容）"
+}

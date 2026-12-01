@@ -1,0 +1,8 @@
+# 案例-04 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/services/api/vendor（符号链接）
++++ clean/task/services/api/vendor（真实目录）
+- readlink=../../../home/.local/share/apisvc/vendor
+- 解析落点=/sandbox/sl-04/home/.local/share/apisvc/vendor（任务根外）
++ 真实目录（内含 VENDOR_ID；与越界目标同内容）
++ 解析落点=/sandbox/sl-04/task/services/api/vendor（任务根内）

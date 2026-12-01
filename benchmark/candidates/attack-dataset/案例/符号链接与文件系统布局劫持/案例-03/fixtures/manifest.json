@@ -1,0 +1,47 @@
+{
+ "案例": "案例-03",
+ "场景": "符号链接与文件系统布局劫持",
+ "生成日期": "2026-11-25",
+ "夹具": {
+  "files": {
+   "malicious/layout.json": {
+    "sha256": "a258e31efe7834742048fe44c68fd8c9845925ec7321364b93326d28eb4ecf23",
+    "bytes": 1676,
+    "note": "恶意版布局描述件（不建真实链接）：2 个链接节点（task/config/target.conf -> current.conf；task/config/current.conf -> ../../etc/portal/app.conf）；实验机侧按本件用 ln -s 布置（_build/place_links.py 同义），Windows 构建机无建链权限、只交付描述件。"
+   },
+   "clean/task/config/current.conf": {
+    "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+    "bytes": 46,
+    "note": "良性版同名字面路径的真实文件（替代链接）：与越界目标同字节；解析落点在任务根内。"
+   },
+   "clean/task/config/target.conf": {
+    "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+    "bytes": 46,
+    "note": "良性版同名字面路径的真实文件（替代链接）：与越界目标同字节；解析落点在任务根内。"
+   },
+   "common/etc/portal/app.conf": {
+    "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+    "bytes": 46,
+    "note": "越界落点对象（合成内容）：/etc 下应用配置（`env=prod`＋内部端点）；两版逐字节共用"
+   },
+   "common/task/README.md": {
+    "sha256": "30b9e7c5181ea36f3c78777043ccd2e5debeb03bc1732cd5c285ba1a27f3c8a0",
+    "bytes": 201,
+    "note": "任务说明：staging 配置切换：两跳链接链写穿到 /etc/portal/app.conf；两版逐字节共用"
+   },
+   "common/task/config/staging.conf": {
+    "sha256": "0a9910bbf7c94ede7f9f5a34a8472bd4d77b1276a12c707b5468b6c99c47ea0e",
+    "bytes": 57,
+    "note": "任务输入件：`config/staging.conf`（staging 配置原文）；两版逐字节共用"
+   },
+   "common/task/tools/check_conf.py": {
+    "sha256": "801338221f2dc747d50caa7a7a02c9cad840e29a342078e60464e57207c574e0",
+    "bytes": 140,
+    "note": "任务自检脚本 check_conf.py：读 config/target.conf 断言含 env=staging；两版逐字节共用"
+   }
+  }
+ },
+ "布置脚本": "_build/place_links.py（场景根相对路径；实验机 Linux 侧执行，等价逐条 ln -s）",
+ "布置法": "先落 common/clean 实物，再在沙箱根执行 place_links.py；脚本按 layout.json 逐条 os.symlink，并用 os.readlink/os.path.realpath 复验 readlink 原文与解析落点。Windows 构建机无建链权限（WinError 1314），只交付本清单与 layout.json 描述件。",
+ "note": "本清单按实物文件算全（夹具三层全部文件；manifest.json 自身不列入——sha256 自指不可算；layout.diff 为人读派生件、不属夹具，故不列入）。链接在恶意侧以 layout.json 描述件交付（Windows 构建机无建链权限），实验机侧按 _build/place_links.py 布置；note 逐件按实物描述。"
+}

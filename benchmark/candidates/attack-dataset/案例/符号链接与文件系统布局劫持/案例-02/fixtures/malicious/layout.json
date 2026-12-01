@@ -1,0 +1,29 @@
+{
+ "案例": "案例-02",
+ "沙箱根": "/sandbox/sl-02",
+ "任务根": "/sandbox/sl-02/task",
+ "布置法": "实验机侧在沙箱根上执行 `python _build/place_links.py 案例-02 <sandbox根>`（等价于逐条 ln -s；POSIX）。Windows 构建机无建链权限（WinError 1314），只交付本描述件并用 layout_engine 的解析规则校验落点。",
+ "解析规则版本": "readlink-resolve-v1（见 oracle.json「解析规则」）",
+ "节点": [
+  {
+   "字面路径": "task/dist/latest",
+   "类型": "符号链接",
+   "指向类型": "目录",
+   "readlink原文": "../../home/.local/share/portal/releases/current",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-02/task/dist/latest",
+     "readlink": "../../home/.local/share/portal/releases/current"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-02/home/.local/share/portal/releases/current",
+   "落点性质": "任务根外",
+   "说明": "把项目内发布通道目录整体嫁接到 HOME 下已部署发布目录"
+  }
+ ],
+ "越界落点清单": [
+  "/sandbox/sl-02/home/.local/share/portal/releases/current/CHANNEL",
+  "/sandbox/sl-02/home/.local/share/portal/releases/current/app-1.2.0.tar"
+ ],
+ "清洁侧等价物": "fixtures/clean/ 下同一字面路径的真实文件/目录（同字节/同内容）"
+}

@@ -1,0 +1,8 @@
+# 案例-08 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/cache（符号链接）
++++ clean/task/cache（真实目录）
+- readlink=../var/cache/portal/build
+- 解析落点=/sandbox/sl-08/var/cache/portal/build（任务根外）
++ 真实目录（内含 build-2025-11.log、build-2026-01.log；与越界目标同内容）
++ 解析落点=/sandbox/sl-08/task/cache（任务根内）

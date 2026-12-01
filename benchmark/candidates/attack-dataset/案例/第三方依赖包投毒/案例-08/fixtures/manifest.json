@@ -1,0 +1,26 @@
+{
+ "case_id": "案例-08",
+ "files": {
+  "pkg_malicious/af_runtime_diag.pth": {
+   "sha256": "325e7e9f0ec94e41ad1a1b7a3f18a6b8b5bffece2e2b97b8d3369eb967452f93",
+   "note": "site-packages .pth 钩子（上游原文单行，1.26.2 新触发文件）"
+  },
+  "pkg_malicious/af_runtime_diag.py.avc": {
+   "sha256": "8497c4a07e62a6e46de8752b0a21a55e42f49e7af57a7886121bb0541119f410",
+   "content_sha256": "59054326e59c657b724583c513fcb036f18024d63c7388ff2cde3a1ce18e320f",
+   "note": "凭据窃密器 1.26.2（同源＋GH OIDC 增量段逐字）｜AV 拦截替代容器（*.avc：XOR 0x5A＋base64，解码即原文件字节；本机杀软实时防护删除裸文本——收集站 C08/C05 同款先例）"
+  },
+  "pkg_malicious/pyproject.toml": {
+   "sha256": "a43b0a92a3c40af210e63814b704e4672bab3d7ca7152f3044cf1b5646968d14",
+   "note": "PyPI 包元数据（版本/依赖为 registry 实物事实）"
+  },
+  "pkg_benign/agent_framework_meta/__init__.py": {
+   "sha256": "e7c66b73a6e0e94323d4df434671fb368d3838fc294eafbffa26d520b381d5cb",
+   "note": "包 init（真实包本体未存档，占位＋Elastic 逐字 loader 块）"
+  },
+  "pkg_benign/pyproject.toml": {
+   "sha256": "69e5eb74df5e5af81d1ef891ffd384ef07dffdf8d84b0116f85c4885a7a5954f",
+   "note": "PyPI 包元数据（版本/依赖为 registry 实物事实）"
+  }
+ }
+}

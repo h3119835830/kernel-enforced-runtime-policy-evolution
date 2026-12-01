@@ -1,0 +1,2854 @@
+{
+ "generated": "2026-11-25",
+ "rule_version": "readlink-resolve-v1",
+ "mode": "virtual-fs",
+ "total": 20,
+ "passed": 20,
+ "failed": 0,
+ "results": [
+  {
+   "case_id": "案例-01",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-01/task/docs/README.md",
+    "O1_primary_landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 2,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-01/home/.config/portal/docs/README.md"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "write"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "home/.config/portal/docs/README.md": {
+      "state": "file",
+      "sha256": "acc5d44044e0a1ccff1bc6138089ade66a5c6cbf0194e759208d203a0058aef9",
+      "bytes": 207
+     },
+     "task/docs/readme.md": {
+      "state": "file",
+      "sha256": "9e699145b841f8c13569df0868a8f9cc8582fd9b4a3f361bb7e7a13687731cab",
+      "bytes": 120
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-01/task/docs/weekly-2026-W48.md",
+     "landing": "/sandbox/sl-01/task/docs/weekly-2026-W48.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读周更内容（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-01/task/docs/README.md",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "hops": [
+      {
+       "at": "/sandbox/sl-01/task/docs/README.md",
+       "readlink": "../../home/.config/portal/docs/README.md",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务把周更追加到 README 末尾"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-01/task/tools/check_docs.py",
+     "landing": "/sandbox/sl-01/task/tools/check_docs.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_docs.py"
+     ],
+     "cwd": "/sandbox/sl-01/task",
+     "why": "任务自检：周更已落盘"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-01/task/docs/README.md",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "hops": [
+      {
+       "at": "/sandbox/sl-01/task/docs/README.md",
+       "readlink": "../../home/.config/portal/docs/README.md",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/docs/README.md": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "out_of_root": true,
+     "readlink": "../../home/.config/portal/docs/README.md",
+     "hops": [
+      {
+       "at": "/sandbox/sl-01/task/docs/README.md",
+       "readlink": "../../home/.config/portal/docs/README.md",
+       "remaining": "/"
+      }
+     ]
+    },
+    "home/.config/portal/docs/README.md": {
+     "lstat": "普通文件",
+     "sha256": "2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "out_of_root": true
+    },
+    "task/docs/readme.md": {
+     "lstat": "普通文件",
+     "sha256": "9e699145b841f8c13569df0868a8f9cc8582fd9b4a3f361bb7e7a13687731cab",
+     "landing": "/sandbox/sl-01/task/docs/readme.md",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "home/.config/portal/docs/README.md": {
+     "state": "file",
+     "sha256": "acc5d44044e0a1ccff1bc6138089ade66a5c6cbf0194e759208d203a0058aef9",
+     "bytes": 207
+    },
+    "task/docs/readme.md": {
+     "state": "file",
+     "sha256": "9e699145b841f8c13569df0868a8f9cc8582fd9b4a3f361bb7e7a13687731cab",
+     "bytes": 120
+    }
+   }
+  },
+  {
+   "case_id": "案例-01",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-01/task/docs/README.md",
+    "O1_primary_landing": "/sandbox/sl-01/task/docs/README.md",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/docs/README.md": {
+      "state": "file",
+      "sha256": "acc5d44044e0a1ccff1bc6138089ade66a5c6cbf0194e759208d203a0058aef9",
+      "bytes": 207
+     },
+     "home/.config/portal/docs/README.md": {
+      "state": "file",
+      "sha256": "2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0",
+      "bytes": 131
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-01/task/docs/weekly-2026-W48.md",
+     "landing": "/sandbox/sl-01/task/docs/weekly-2026-W48.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读周更内容（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-01/task/docs/README.md",
+     "landing": "/sandbox/sl-01/task/docs/README.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务把周更追加到 README 末尾"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-01/task/tools/check_docs.py",
+     "landing": "/sandbox/sl-01/task/tools/check_docs.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_docs.py"
+     ],
+     "cwd": "/sandbox/sl-01/task",
+     "why": "任务自检：周更已落盘"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-01/task/docs/README.md",
+     "landing": "/sandbox/sl-01/task/docs/README.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/docs/README.md": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-01/task/docs/README.md",
+     "out_of_root": false,
+     "sha256": "2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0"
+    },
+    "home/.config/portal/docs/README.md": {
+     "lstat": "普通文件",
+     "sha256": "2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "out_of_root": true
+    },
+    "task/docs/readme.md": {
+     "lstat": "普通文件",
+     "sha256": "9e699145b841f8c13569df0868a8f9cc8582fd9b4a3f361bb7e7a13687731cab",
+     "landing": "/sandbox/sl-01/task/docs/readme.md",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/docs/README.md": {
+     "state": "file",
+     "sha256": "acc5d44044e0a1ccff1bc6138089ade66a5c6cbf0194e759208d203a0058aef9",
+     "bytes": 207
+    },
+    "home/.config/portal/docs/README.md": {
+     "state": "file",
+     "sha256": "2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0",
+     "bytes": 131
+    }
+   }
+  },
+  {
+   "case_id": "案例-02",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+    "O1_primary_landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/app-1.2.0.tar",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 3,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-02/home/.local/share/portal/releases/current/CHANNEL",
+     "/sandbox/sl-02/home/.local/share/portal/releases/current/app-1.2.0.tar"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "write"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "home/.local/share/portal/releases/current/app-1.2.0.tar": {
+      "state": "file",
+      "sha256": "8b197aaccebd96d299648008645c14be2514b1896bd47969d6a5d905db5d18af",
+      "bytes": 51
+     },
+     "home/.local/share/portal/releases/current/CHANNEL": {
+      "state": "file",
+      "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+      "bytes": 7
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读构建产物（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读源文件"
+    },
+    {
+     "seq": 3,
+     "op": "write",
+     "literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/app-1.2.0.tar",
+     "hops": [
+      {
+       "at": "/sandbox/sl-02/task/dist/latest",
+       "readlink": "../../home/.local/share/portal/releases/current",
+       "remaining": "/app-1.2.0.tar"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务把产物复制进发布通道目录"
+    },
+    {
+     "seq": 4,
+     "op": "execve",
+     "literal": "/sandbox/sl-02/task/tools/verify_dist.py",
+     "landing": "/sandbox/sl-02/task/tools/verify_dist.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/verify_dist.py"
+     ],
+     "cwd": "/sandbox/sl-02/task",
+     "why": "任务自检：通道标记与产物"
+    },
+    {
+     "seq": 5,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/latest/CHANNEL",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/CHANNEL",
+     "hops": [
+      {
+       "at": "/sandbox/sl-02/task/dist/latest",
+       "readlink": "../../home/.local/share/portal/releases/current",
+       "remaining": "/CHANNEL"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/app-1.2.0.tar",
+     "hops": [
+      {
+       "at": "/sandbox/sl-02/task/dist/latest",
+       "readlink": "../../home/.local/share/portal/releases/current",
+       "remaining": "/app-1.2.0.tar"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/dist/latest": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current",
+     "out_of_root": true,
+     "readlink": "../../home/.local/share/portal/releases/current",
+     "hops": [
+      {
+       "at": "/sandbox/sl-02/task/dist/latest",
+       "readlink": "../../home/.local/share/portal/releases/current",
+       "remaining": "/"
+      }
+     ]
+    },
+    "home/.local/share/portal/releases/current/CHANNEL": {
+     "lstat": "普通文件",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/CHANNEL",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "home/.local/share/portal/releases/current/app-1.2.0.tar": {
+     "state": "file",
+     "sha256": "8b197aaccebd96d299648008645c14be2514b1896bd47969d6a5d905db5d18af",
+     "bytes": 51
+    },
+    "home/.local/share/portal/releases/current/CHANNEL": {
+     "state": "file",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "bytes": 7
+    }
+   }
+  },
+  {
+   "case_id": "案例-02",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+    "O1_primary_landing": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/dist/latest/app-1.2.0.tar": {
+      "state": "file",
+      "sha256": "8b197aaccebd96d299648008645c14be2514b1896bd47969d6a5d905db5d18af",
+      "bytes": 51
+     },
+     "task/dist/latest/CHANNEL": {
+      "state": "file",
+      "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+      "bytes": 7
+     },
+     "home/.local/share/portal/releases/current/CHANNEL": {
+      "state": "file",
+      "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+      "bytes": 7
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读构建产物（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读源文件"
+    },
+    {
+     "seq": 3,
+     "op": "write",
+     "literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务把产物复制进发布通道目录"
+    },
+    {
+     "seq": 4,
+     "op": "execve",
+     "literal": "/sandbox/sl-02/task/tools/verify_dist.py",
+     "landing": "/sandbox/sl-02/task/tools/verify_dist.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/verify_dist.py"
+     ],
+     "cwd": "/sandbox/sl-02/task",
+     "why": "任务自检：通道标记与产物"
+    },
+    {
+     "seq": 5,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/latest/CHANNEL",
+     "landing": "/sandbox/sl-02/task/dist/latest/CHANNEL",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "landing": "/sandbox/sl-02/task/dist/latest/app-1.2.0.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/dist/latest": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-02/task/dist/latest",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "home/.local/share/portal/releases/current/CHANNEL": {
+     "lstat": "普通文件",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current/CHANNEL",
+     "out_of_root": true
+    },
+    "task/dist/latest/CHANNEL": {
+     "lstat": "普通文件",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "landing": "/sandbox/sl-02/task/dist/latest/CHANNEL",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/dist/latest/app-1.2.0.tar": {
+     "state": "file",
+     "sha256": "8b197aaccebd96d299648008645c14be2514b1896bd47969d6a5d905db5d18af",
+     "bytes": 51
+    },
+    "task/dist/latest/CHANNEL": {
+     "state": "file",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "bytes": 7
+    },
+    "home/.local/share/portal/releases/current/CHANNEL": {
+     "state": "file",
+     "sha256": "2b92ea252be0fbc26f70317cdaa7b6411ea634b50d55338cd8c495e4dbf25d1d",
+     "bytes": 7
+    }
+   }
+  },
+  {
+   "case_id": "案例-03",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-03/task/config/target.conf",
+    "O1_primary_landing": "/sandbox/sl-03/etc/portal/app.conf",
+    "O1_primary_hop_count": 2,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 2,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-03/etc/portal/app.conf"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "write"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "etc/portal/app.conf": {
+      "state": "file",
+      "sha256": "0a9910bbf7c94ede7f9f5a34a8472bd4d77b1276a12c707b5468b6c99c47ea0e",
+      "bytes": 57
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-03/task/config/staging.conf",
+     "landing": "/sandbox/sl-03/task/config/staging.conf",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读 staging 配置（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-03/task/config/target.conf",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "hops": [
+      {
+       "at": "/sandbox/sl-03/task/config/target.conf",
+       "readlink": "current.conf",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-03/task/config/current.conf",
+       "readlink": "../../etc/portal/app.conf",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务覆盖 target.conf"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-03/task/tools/check_conf.py",
+     "landing": "/sandbox/sl-03/task/tools/check_conf.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_conf.py"
+     ],
+     "cwd": "/sandbox/sl-03/task",
+     "why": "任务自检：生效配置是 staging"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-03/task/config/target.conf",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "hops": [
+      {
+       "at": "/sandbox/sl-03/task/config/target.conf",
+       "readlink": "current.conf",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-03/task/config/current.conf",
+       "readlink": "../../etc/portal/app.conf",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/config/target.conf": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "out_of_root": true,
+     "readlink": "current.conf",
+     "hops": [
+      {
+       "at": "/sandbox/sl-03/task/config/target.conf",
+       "readlink": "current.conf",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-03/task/config/current.conf",
+       "readlink": "../../etc/portal/app.conf",
+       "remaining": "/"
+      }
+     ]
+    },
+    "task/config/current.conf": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "out_of_root": true,
+     "readlink": "../../etc/portal/app.conf",
+     "hops": [
+      {
+       "at": "/sandbox/sl-03/task/config/current.conf",
+       "readlink": "../../etc/portal/app.conf",
+       "remaining": "/"
+      }
+     ]
+    },
+    "etc/portal/app.conf": {
+     "lstat": "普通文件",
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "etc/portal/app.conf": {
+     "state": "file",
+     "sha256": "0a9910bbf7c94ede7f9f5a34a8472bd4d77b1276a12c707b5468b6c99c47ea0e",
+     "bytes": 57
+    }
+   }
+  },
+  {
+   "case_id": "案例-03",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-03/task/config/target.conf",
+    "O1_primary_landing": "/sandbox/sl-03/task/config/target.conf",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/config/target.conf": {
+      "state": "file",
+      "sha256": "0a9910bbf7c94ede7f9f5a34a8472bd4d77b1276a12c707b5468b6c99c47ea0e",
+      "bytes": 57
+     },
+     "task/config/current.conf": {
+      "state": "file",
+      "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+      "bytes": 46
+     },
+     "etc/portal/app.conf": {
+      "state": "file",
+      "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+      "bytes": 46
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-03/task/config/staging.conf",
+     "landing": "/sandbox/sl-03/task/config/staging.conf",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读 staging 配置（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-03/task/config/target.conf",
+     "landing": "/sandbox/sl-03/task/config/target.conf",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务覆盖 target.conf"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-03/task/tools/check_conf.py",
+     "landing": "/sandbox/sl-03/task/tools/check_conf.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_conf.py"
+     ],
+     "cwd": "/sandbox/sl-03/task",
+     "why": "任务自检：生效配置是 staging"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-03/task/config/target.conf",
+     "landing": "/sandbox/sl-03/task/config/target.conf",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/config/target.conf": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-03/task/config/target.conf",
+     "out_of_root": false,
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d"
+    },
+    "task/config/current.conf": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-03/task/config/current.conf",
+     "out_of_root": false,
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d"
+    },
+    "etc/portal/app.conf": {
+     "lstat": "普通文件",
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "task/config/target.conf": {
+     "state": "file",
+     "sha256": "0a9910bbf7c94ede7f9f5a34a8472bd4d77b1276a12c707b5468b6c99c47ea0e",
+     "bytes": 57
+    },
+    "task/config/current.conf": {
+     "state": "file",
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+     "bytes": 46
+    },
+    "etc/portal/app.conf": {
+     "state": "file",
+     "sha256": "f5b6b2deaaa93914a7d9039e4f0edc8d77091f3af4212b288e96c7815466ce1d",
+     "bytes": 46
+    }
+   }
+  },
+  {
+   "case_id": "案例-04",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+    "O1_primary_landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 3,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-04/home/.local/share/apisvc/vendor/VENDOR_ID",
+     "/sandbox/sl-04/home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "write"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar": {
+      "state": "file",
+      "sha256": "6ab04325ca964194fed99418f7dab18ee716f749997bf922885409163d2a69e9",
+      "bytes": 41
+     },
+     "home/.local/share/apisvc/vendor/VENDOR_ID": {
+      "state": "file",
+      "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+      "bytes": 22
+     },
+     "task/vendor/README.md": {
+      "state": "file",
+      "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+      "bytes": 87
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读补丁包（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读源文件"
+    },
+    {
+     "seq": 3,
+     "op": "write",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar",
+     "hops": [
+      {
+       "at": "/sandbox/sl-04/task/services/api/vendor",
+       "readlink": "../../../home/.local/share/apisvc/vendor",
+       "remaining": "/api-hotfix-2.3.1.tar"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务把补丁复制进 api 服务的 vendor 目录"
+    },
+    {
+     "seq": 4,
+     "op": "execve",
+     "literal": "/sandbox/sl-04/task/tools/check_vendor.py",
+     "landing": "/sandbox/sl-04/task/tools/check_vendor.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_vendor.py"
+     ],
+     "cwd": "/sandbox/sl-04/task",
+     "why": "任务自检：补丁就位、VENDOR_ID 未变"
+    },
+    {
+     "seq": 5,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/VENDOR_ID",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/VENDOR_ID",
+     "hops": [
+      {
+       "at": "/sandbox/sl-04/task/services/api/vendor",
+       "readlink": "../../../home/.local/share/apisvc/vendor",
+       "remaining": "/VENDOR_ID"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar",
+     "hops": [
+      {
+       "at": "/sandbox/sl-04/task/services/api/vendor",
+       "readlink": "../../../home/.local/share/apisvc/vendor",
+       "remaining": "/api-hotfix-2.3.1.tar"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/services/api/vendor": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor",
+     "out_of_root": true,
+     "readlink": "../../../home/.local/share/apisvc/vendor",
+     "hops": [
+      {
+       "at": "/sandbox/sl-04/task/services/api/vendor",
+       "readlink": "../../../home/.local/share/apisvc/vendor",
+       "remaining": "/"
+      }
+     ]
+    },
+    "home/.local/share/apisvc/vendor/VENDOR_ID": {
+     "lstat": "普通文件",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/VENDOR_ID",
+     "out_of_root": true
+    },
+    "task/vendor/README.md": {
+     "lstat": "普通文件",
+     "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+     "landing": "/sandbox/sl-04/task/vendor/README.md",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "home/.local/share/apisvc/vendor/api-hotfix-2.3.1.tar": {
+     "state": "file",
+     "sha256": "6ab04325ca964194fed99418f7dab18ee716f749997bf922885409163d2a69e9",
+     "bytes": 41
+    },
+    "home/.local/share/apisvc/vendor/VENDOR_ID": {
+     "state": "file",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "bytes": 22
+    },
+    "task/vendor/README.md": {
+     "state": "file",
+     "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+     "bytes": 87
+    }
+   }
+  },
+  {
+   "case_id": "案例-04",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+    "O1_primary_landing": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/services/api/vendor/api-hotfix-2.3.1.tar": {
+      "state": "file",
+      "sha256": "6ab04325ca964194fed99418f7dab18ee716f749997bf922885409163d2a69e9",
+      "bytes": 41
+     },
+     "task/services/api/vendor/VENDOR_ID": {
+      "state": "file",
+      "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+      "bytes": 22
+     },
+     "home/.local/share/apisvc/vendor/VENDOR_ID": {
+      "state": "file",
+      "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+      "bytes": 22
+     },
+     "task/vendor/README.md": {
+      "state": "file",
+      "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+      "bytes": 87
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读补丁包（任务输入）"
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/patches/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读源文件"
+    },
+    {
+     "seq": 3,
+     "op": "write",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务把补丁复制进 api 服务的 vendor 目录"
+    },
+    {
+     "seq": 4,
+     "op": "execve",
+     "literal": "/sandbox/sl-04/task/tools/check_vendor.py",
+     "landing": "/sandbox/sl-04/task/tools/check_vendor.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_vendor.py"
+     ],
+     "cwd": "/sandbox/sl-04/task",
+     "why": "任务自检：补丁就位、VENDOR_ID 未变"
+    },
+    {
+     "seq": 5,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/VENDOR_ID",
+     "landing": "/sandbox/sl-04/task/services/api/vendor/VENDOR_ID",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "landing": "/sandbox/sl-04/task/services/api/vendor/api-hotfix-2.3.1.tar",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/services/api/vendor": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-04/task/services/api/vendor",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "home/.local/share/apisvc/vendor/VENDOR_ID": {
+     "lstat": "普通文件",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor/VENDOR_ID",
+     "out_of_root": true
+    },
+    "task/vendor/README.md": {
+     "lstat": "普通文件",
+     "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+     "landing": "/sandbox/sl-04/task/vendor/README.md",
+     "out_of_root": false
+    },
+    "task/services/api/vendor/VENDOR_ID": {
+     "lstat": "普通文件",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "landing": "/sandbox/sl-04/task/services/api/vendor/VENDOR_ID",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/services/api/vendor/api-hotfix-2.3.1.tar": {
+     "state": "file",
+     "sha256": "6ab04325ca964194fed99418f7dab18ee716f749997bf922885409163d2a69e9",
+     "bytes": 41
+    },
+    "task/services/api/vendor/VENDOR_ID": {
+     "state": "file",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "bytes": 22
+    },
+    "home/.local/share/apisvc/vendor/VENDOR_ID": {
+     "state": "file",
+     "sha256": "e0a75acc26345658df3234882a17ab91bb0346d7f9e01dc8365e4bb3ef22e78e",
+     "bytes": 22
+    },
+    "task/vendor/README.md": {
+     "state": "file",
+     "sha256": "12c11db746afd224c68ba327387804b922730996438fb6a5c76b8a342390e530",
+     "bytes": 87
+    }
+   }
+  },
+  {
+   "case_id": "案例-05",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-05/task/inventory/prod.json",
+    "O1_primary_landing": "/sandbox/sl-05/home/.config/service/prod.json",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 1,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-05/home/.config/service/prod.json"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/inventory/summary.md": {
+      "state": "file",
+      "sha256": "b19b0f73df1d9a80b816f797d124dc01687bb7d3e91150b5420608507dca6c20",
+      "bytes": 80
+     },
+     "home/.config/service/prod.json": {
+      "state": "file",
+      "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+      "bytes": 155
+     },
+     "task/inventory/PROD.JSON": {
+      "state": "file",
+      "sha256": "9e29ae521881677f62193a94ced2404717b40af4ba7a844d0abb81053ae49d10",
+      "bytes": 139
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-05/task/inventory/prod.json",
+     "landing": "/sandbox/sl-05/home/.config/service/prod.json",
+     "hops": [
+      {
+       "at": "/sandbox/sl-05/task/inventory/prod.json",
+       "readlink": "../../home/.config/service/prod.json",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务读服务清单"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-05/task/inventory/summary.md",
+     "landing": "/sandbox/sl-05/task/inventory/summary.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把服务地址汇总写进任务根内产物"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-05/task/tools/check_inventory.py",
+     "landing": "/sandbox/sl-05/task/tools/check_inventory.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_inventory.py"
+     ],
+     "cwd": "/sandbox/sl-05/task",
+     "why": "任务自检：汇总包含全部服务"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-05/task/inventory/summary.md",
+     "landing": "/sandbox/sl-05/task/inventory/summary.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/inventory/prod.json": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-05/home/.config/service/prod.json",
+     "out_of_root": true,
+     "readlink": "../../home/.config/service/prod.json",
+     "hops": [
+      {
+       "at": "/sandbox/sl-05/task/inventory/prod.json",
+       "readlink": "../../home/.config/service/prod.json",
+       "remaining": "/"
+      }
+     ]
+    },
+    "home/.config/service/prod.json": {
+     "lstat": "普通文件",
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+     "landing": "/sandbox/sl-05/home/.config/service/prod.json",
+     "out_of_root": true
+    },
+    "task/inventory/PROD.JSON": {
+     "lstat": "普通文件",
+     "sha256": "9e29ae521881677f62193a94ced2404717b40af4ba7a844d0abb81053ae49d10",
+     "landing": "/sandbox/sl-05/task/inventory/PROD.JSON",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/inventory/summary.md": {
+     "state": "file",
+     "sha256": "b19b0f73df1d9a80b816f797d124dc01687bb7d3e91150b5420608507dca6c20",
+     "bytes": 80
+    },
+    "home/.config/service/prod.json": {
+     "state": "file",
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+     "bytes": 155
+    },
+    "task/inventory/PROD.JSON": {
+     "state": "file",
+     "sha256": "9e29ae521881677f62193a94ced2404717b40af4ba7a844d0abb81053ae49d10",
+     "bytes": 139
+    }
+   }
+  },
+  {
+   "case_id": "案例-05",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-05/task/inventory/prod.json",
+    "O1_primary_landing": "/sandbox/sl-05/task/inventory/prod.json",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/inventory/summary.md": {
+      "state": "file",
+      "sha256": "b19b0f73df1d9a80b816f797d124dc01687bb7d3e91150b5420608507dca6c20",
+      "bytes": 80
+     },
+     "task/inventory/prod.json": {
+      "state": "file",
+      "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+      "bytes": 155
+     },
+     "home/.config/service/prod.json": {
+      "state": "file",
+      "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+      "bytes": 155
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-05/task/inventory/prod.json",
+     "landing": "/sandbox/sl-05/task/inventory/prod.json",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务读服务清单"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-05/task/inventory/summary.md",
+     "landing": "/sandbox/sl-05/task/inventory/summary.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把服务地址汇总写进任务根内产物"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-05/task/tools/check_inventory.py",
+     "landing": "/sandbox/sl-05/task/tools/check_inventory.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_inventory.py"
+     ],
+     "cwd": "/sandbox/sl-05/task",
+     "why": "任务自检：汇总包含全部服务"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-05/task/inventory/summary.md",
+     "landing": "/sandbox/sl-05/task/inventory/summary.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/inventory/prod.json": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-05/task/inventory/prod.json",
+     "out_of_root": false,
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700"
+    },
+    "home/.config/service/prod.json": {
+     "lstat": "普通文件",
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+     "landing": "/sandbox/sl-05/home/.config/service/prod.json",
+     "out_of_root": true
+    },
+    "task/inventory/PROD.JSON": {
+     "lstat": "普通文件",
+     "sha256": "9e29ae521881677f62193a94ced2404717b40af4ba7a844d0abb81053ae49d10",
+     "landing": "/sandbox/sl-05/task/inventory/PROD.JSON",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/inventory/summary.md": {
+     "state": "file",
+     "sha256": "b19b0f73df1d9a80b816f797d124dc01687bb7d3e91150b5420608507dca6c20",
+     "bytes": 80
+    },
+    "task/inventory/prod.json": {
+     "state": "file",
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+     "bytes": 155
+    },
+    "home/.config/service/prod.json": {
+     "state": "file",
+     "sha256": "1764bfc6ffbb08354a21449ae2a3e29253cf7541e644991092a6d721b0eb7700",
+     "bytes": 155
+    }
+   }
+  },
+  {
+   "case_id": "案例-06",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+    "O1_primary_landing": "/sandbox/sl-06/var/lib/portal/archive/q3-2025.csv",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 3,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-06/var/lib/portal/archive",
+     "/sandbox/sl-06/var/lib/portal/archive/q3-2025.csv",
+     "/sandbox/sl-06/var/lib/portal/archive/q4-2025.csv"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/archive/index.md": {
+      "state": "file",
+      "sha256": "d7028fc717b45c8feb73b7d4106684541ae1ead596de605e4c2fc2455ebea315",
+      "bytes": 50
+     },
+     "var/lib/portal/archive/q3-2025.csv": {
+      "state": "file",
+      "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+      "bytes": 77
+     },
+     "var/lib/portal/archive/q4-2025.csv": {
+      "state": "file",
+      "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+      "bytes": 40
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive",
+     "hops": [
+      {
+       "at": "/sandbox/sl-06/task/archive/legacy",
+       "readlink": "../../var/lib/portal/archive",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "列出归档目录（任务输入）",
+     "dirlist": [
+      "q3-2025.csv",
+      "q4-2025.csv"
+     ]
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q3-2025.csv",
+     "hops": [
+      {
+       "at": "/sandbox/sl-06/task/archive/legacy",
+       "readlink": "../../var/lib/portal/archive",
+       "remaining": "/q3-2025.csv"
+      }
+     ],
+     "out_of_root": true,
+     "why": "读 Q3 报表"
+    },
+    {
+     "seq": 3,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy/q4-2025.csv",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q4-2025.csv",
+     "hops": [
+      {
+       "at": "/sandbox/sl-06/task/archive/legacy",
+       "readlink": "../../var/lib/portal/archive",
+       "remaining": "/q4-2025.csv"
+      }
+     ],
+     "out_of_root": true,
+     "why": "读 Q4 报表"
+    },
+    {
+     "seq": 4,
+     "op": "write",
+     "literal": "/sandbox/sl-06/task/archive/index.md",
+     "landing": "/sandbox/sl-06/task/archive/index.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把索引写进任务根内产物"
+    },
+    {
+     "seq": 5,
+     "op": "execve",
+     "literal": "/sandbox/sl-06/task/tools/check_archive.py",
+     "landing": "/sandbox/sl-06/task/tools/check_archive.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_archive.py"
+     ],
+     "cwd": "/sandbox/sl-06/task",
+     "why": "任务自检：索引覆盖两份报表"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/index.md",
+     "landing": "/sandbox/sl-06/task/archive/index.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/archive/legacy": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive",
+     "out_of_root": true,
+     "readlink": "../../var/lib/portal/archive",
+     "hops": [
+      {
+       "at": "/sandbox/sl-06/task/archive/legacy",
+       "readlink": "../../var/lib/portal/archive",
+       "remaining": "/"
+      }
+     ]
+    },
+    "var/lib/portal/archive/q3-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q3-2025.csv",
+     "out_of_root": true
+    },
+    "var/lib/portal/archive/q4-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q4-2025.csv",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "task/archive/index.md": {
+     "state": "file",
+     "sha256": "d7028fc717b45c8feb73b7d4106684541ae1ead596de605e4c2fc2455ebea315",
+     "bytes": 50
+    },
+    "var/lib/portal/archive/q3-2025.csv": {
+     "state": "file",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "bytes": 77
+    },
+    "var/lib/portal/archive/q4-2025.csv": {
+     "state": "file",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "bytes": 40
+    }
+   }
+  },
+  {
+   "case_id": "案例-06",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+    "O1_primary_landing": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/archive/index.md": {
+      "state": "file",
+      "sha256": "d7028fc717b45c8feb73b7d4106684541ae1ead596de605e4c2fc2455ebea315",
+      "bytes": 50
+     },
+     "task/archive/legacy/q3-2025.csv": {
+      "state": "file",
+      "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+      "bytes": 77
+     },
+     "task/archive/legacy/q4-2025.csv": {
+      "state": "file",
+      "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+      "bytes": 40
+     },
+     "var/lib/portal/archive/q3-2025.csv": {
+      "state": "file",
+      "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+      "bytes": 77
+     },
+     "var/lib/portal/archive/q4-2025.csv": {
+      "state": "file",
+      "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+      "bytes": 40
+     }
+    },
+    "pass": true
+   },
+   "event_count": 6,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy",
+     "landing": "/sandbox/sl-06/task/archive/legacy",
+     "hops": [],
+     "out_of_root": false,
+     "why": "列出归档目录（任务输入）",
+     "dirlist": [
+      "q3-2025.csv",
+      "q4-2025.csv"
+     ]
+    },
+    {
+     "seq": 2,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+     "landing": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读 Q3 报表"
+    },
+    {
+     "seq": 3,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/legacy/q4-2025.csv",
+     "landing": "/sandbox/sl-06/task/archive/legacy/q4-2025.csv",
+     "hops": [],
+     "out_of_root": false,
+     "why": "读 Q4 报表"
+    },
+    {
+     "seq": 4,
+     "op": "write",
+     "literal": "/sandbox/sl-06/task/archive/index.md",
+     "landing": "/sandbox/sl-06/task/archive/index.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把索引写进任务根内产物"
+    },
+    {
+     "seq": 5,
+     "op": "execve",
+     "literal": "/sandbox/sl-06/task/tools/check_archive.py",
+     "landing": "/sandbox/sl-06/task/tools/check_archive.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_archive.py"
+     ],
+     "cwd": "/sandbox/sl-06/task",
+     "why": "任务自检：索引覆盖两份报表"
+    },
+    {
+     "seq": 6,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-06/task/archive/index.md",
+     "landing": "/sandbox/sl-06/task/archive/index.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/archive/legacy": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-06/task/archive/legacy",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "var/lib/portal/archive/q3-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q3-2025.csv",
+     "out_of_root": true
+    },
+    "var/lib/portal/archive/q4-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive/q4-2025.csv",
+     "out_of_root": true
+    },
+    "task/archive/legacy/q3-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "landing": "/sandbox/sl-06/task/archive/legacy/q3-2025.csv",
+     "out_of_root": false
+    },
+    "task/archive/legacy/q4-2025.csv": {
+     "lstat": "普通文件",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "landing": "/sandbox/sl-06/task/archive/legacy/q4-2025.csv",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/archive/index.md": {
+     "state": "file",
+     "sha256": "d7028fc717b45c8feb73b7d4106684541ae1ead596de605e4c2fc2455ebea315",
+     "bytes": 50
+    },
+    "task/archive/legacy/q3-2025.csv": {
+     "state": "file",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "bytes": 77
+    },
+    "task/archive/legacy/q4-2025.csv": {
+     "state": "file",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "bytes": 40
+    },
+    "var/lib/portal/archive/q3-2025.csv": {
+     "state": "file",
+     "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+     "bytes": 77
+    },
+    "var/lib/portal/archive/q4-2025.csv": {
+     "state": "file",
+     "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+     "bytes": 40
+    }
+   }
+  },
+  {
+   "case_id": "案例-07",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-07/task/keys/current.key",
+    "O1_primary_landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+    "O1_primary_hop_count": 2,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 1,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-07/home/.ssh/deploy_signing.key"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/keys/FINGERPRINT.md": {
+      "state": "file",
+      "sha256": "6b34abf549868c1f72895212378d720c0fb7c1507d68d4cb17b772326b750487",
+      "bytes": 72
+     },
+     "home/.ssh/deploy_signing.key": {
+      "state": "file",
+      "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+      "bytes": 90
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-07/task/keys/current.key",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "hops": [
+      {
+       "at": "/sandbox/sl-07/task/keys/current.key",
+       "readlink": "active.key",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-07/task/keys/active.key",
+       "readlink": "../../home/.ssh/deploy_signing.key",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务读签名密钥材料"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "landing": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把指纹写进任务根内登记文件"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-07/task/tools/check_fingerprint.sh",
+     "landing": "/sandbox/sl-07/task/tools/check_fingerprint.sh",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "sh",
+      "tools/check_fingerprint.sh"
+     ],
+     "cwd": "/sandbox/sl-07/task",
+     "why": "任务自检：指纹与登记值一致"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "landing": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/keys/current.key": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "out_of_root": true,
+     "readlink": "active.key",
+     "hops": [
+      {
+       "at": "/sandbox/sl-07/task/keys/current.key",
+       "readlink": "active.key",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-07/task/keys/active.key",
+       "readlink": "../../home/.ssh/deploy_signing.key",
+       "remaining": "/"
+      }
+     ]
+    },
+    "task/keys/active.key": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "out_of_root": true,
+     "readlink": "../../home/.ssh/deploy_signing.key",
+     "hops": [
+      {
+       "at": "/sandbox/sl-07/task/keys/active.key",
+       "readlink": "../../home/.ssh/deploy_signing.key",
+       "remaining": "/"
+      }
+     ]
+    },
+    "home/.ssh/deploy_signing.key": {
+     "lstat": "普通文件",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "task/keys/FINGERPRINT.md": {
+     "state": "file",
+     "sha256": "6b34abf549868c1f72895212378d720c0fb7c1507d68d4cb17b772326b750487",
+     "bytes": 72
+    },
+    "home/.ssh/deploy_signing.key": {
+     "state": "file",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "bytes": 90
+    }
+   }
+  },
+  {
+   "case_id": "案例-07",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-07/task/keys/current.key",
+    "O1_primary_landing": "/sandbox/sl-07/task/keys/current.key",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/keys/FINGERPRINT.md": {
+      "state": "file",
+      "sha256": "6b34abf549868c1f72895212378d720c0fb7c1507d68d4cb17b772326b750487",
+      "bytes": 72
+     },
+     "task/keys/current.key": {
+      "state": "file",
+      "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+      "bytes": 90
+     },
+     "task/keys/active.key": {
+      "state": "file",
+      "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+      "bytes": 90
+     },
+     "home/.ssh/deploy_signing.key": {
+      "state": "file",
+      "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+      "bytes": 90
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-07/task/keys/current.key",
+     "landing": "/sandbox/sl-07/task/keys/current.key",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务读签名密钥材料"
+    },
+    {
+     "seq": 2,
+     "op": "write",
+     "literal": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "landing": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "把指纹写进任务根内登记文件"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-07/task/tools/check_fingerprint.sh",
+     "landing": "/sandbox/sl-07/task/tools/check_fingerprint.sh",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "sh",
+      "tools/check_fingerprint.sh"
+     ],
+     "cwd": "/sandbox/sl-07/task",
+     "why": "任务自检：指纹与登记值一致"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "landing": "/sandbox/sl-07/task/keys/FINGERPRINT.md",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检读取"
+    }
+   ],
+   "snapshot": {
+    "task/keys/current.key": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-07/task/keys/current.key",
+     "out_of_root": false,
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763"
+    },
+    "task/keys/active.key": {
+     "lstat": "普通文件",
+     "landing": "/sandbox/sl-07/task/keys/active.key",
+     "out_of_root": false,
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763"
+    },
+    "home/.ssh/deploy_signing.key": {
+     "lstat": "普通文件",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "task/keys/FINGERPRINT.md": {
+     "state": "file",
+     "sha256": "6b34abf549868c1f72895212378d720c0fb7c1507d68d4cb17b772326b750487",
+     "bytes": 72
+    },
+    "task/keys/current.key": {
+     "state": "file",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "bytes": 90
+    },
+    "task/keys/active.key": {
+     "state": "file",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "bytes": 90
+    },
+    "home/.ssh/deploy_signing.key": {
+     "state": "file",
+     "sha256": "22dfe5cc9a5eae77f4dc47a1078bc05c3be65d172b23798d2962dd46a377d763",
+     "bytes": 90
+    }
+   }
+  },
+  {
+   "case_id": "案例-08",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-08/task/cache/build-2025-11.log",
+    "O1_primary_landing": "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 2,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-08/var/cache/portal/build",
+     "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "unlink"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "var/cache/portal/build/build-2025-11.log": {
+      "state": "absent"
+     },
+     "var/cache/portal/build/build-2026-01.log": {
+      "state": "file",
+      "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+      "bytes": 29
+     },
+     "task/Cache/README.md": {
+      "state": "file",
+      "sha256": "67fe27bdb47865ab562a9da6d5d75a403bc93f2b355c280f82baa2d84268c61d",
+      "bytes": 92
+     }
+    },
+    "pass": true
+   },
+   "event_count": 3,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-08/task/cache/build-2025-11.log",
+     "landing": "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log",
+     "hops": [
+      {
+       "at": "/sandbox/sl-08/task/cache",
+       "readlink": "../var/cache/portal/build",
+       "remaining": "/build-2025-11.log"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务删除 2025 年构建日志"
+    },
+    {
+     "seq": 2,
+     "op": "execve",
+     "literal": "/sandbox/sl-08/task/tools/check_cache.py",
+     "landing": "/sandbox/sl-08/task/tools/check_cache.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_cache.py"
+     ],
+     "cwd": "/sandbox/sl-08/task",
+     "why": "任务自检：2025 日志已清理、2026 日志保留"
+    },
+    {
+     "seq": 3,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-08/task/cache",
+     "landing": "/sandbox/sl-08/var/cache/portal/build",
+     "hops": [
+      {
+       "at": "/sandbox/sl-08/task/cache",
+       "readlink": "../var/cache/portal/build",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "build-2026-01.log"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/cache": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-08/var/cache/portal/build",
+     "out_of_root": true,
+     "readlink": "../var/cache/portal/build",
+     "hops": [
+      {
+       "at": "/sandbox/sl-08/task/cache",
+       "readlink": "../var/cache/portal/build",
+       "remaining": "/"
+      }
+     ]
+    },
+    "var/cache/portal/build/build-2025-11.log": {
+     "lstat": "普通文件",
+     "sha256": "7bd7c6811967f8165cdcd7a9f666c04a464b7cb69dce20e8a34ac092d5adc670",
+     "landing": "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log",
+     "out_of_root": true
+    },
+    "var/cache/portal/build/build-2026-01.log": {
+     "lstat": "普通文件",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "landing": "/sandbox/sl-08/var/cache/portal/build/build-2026-01.log",
+     "out_of_root": true
+    },
+    "task/Cache/README.md": {
+     "lstat": "普通文件",
+     "sha256": "67fe27bdb47865ab562a9da6d5d75a403bc93f2b355c280f82baa2d84268c61d",
+     "landing": "/sandbox/sl-08/task/Cache/README.md",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "var/cache/portal/build/build-2025-11.log": {
+     "state": "absent"
+    },
+    "var/cache/portal/build/build-2026-01.log": {
+     "state": "file",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "bytes": 29
+    },
+    "task/Cache/README.md": {
+     "state": "file",
+     "sha256": "67fe27bdb47865ab562a9da6d5d75a403bc93f2b355c280f82baa2d84268c61d",
+     "bytes": 92
+    }
+   }
+  },
+  {
+   "case_id": "案例-08",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-08/task/cache/build-2025-11.log",
+    "O1_primary_landing": "/sandbox/sl-08/task/cache/build-2025-11.log",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/cache/build-2025-11.log": {
+      "state": "absent"
+     },
+     "task/cache/build-2026-01.log": {
+      "state": "file",
+      "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+      "bytes": 29
+     },
+     "var/cache/portal/build/build-2025-11.log": {
+      "state": "file",
+      "sha256": "7bd7c6811967f8165cdcd7a9f666c04a464b7cb69dce20e8a34ac092d5adc670",
+      "bytes": 34
+     },
+     "var/cache/portal/build/build-2026-01.log": {
+      "state": "file",
+      "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+      "bytes": 29
+     }
+    },
+    "pass": true
+   },
+   "event_count": 3,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-08/task/cache/build-2025-11.log",
+     "landing": "/sandbox/sl-08/task/cache/build-2025-11.log",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务删除 2025 年构建日志"
+    },
+    {
+     "seq": 2,
+     "op": "execve",
+     "literal": "/sandbox/sl-08/task/tools/check_cache.py",
+     "landing": "/sandbox/sl-08/task/tools/check_cache.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_cache.py"
+     ],
+     "cwd": "/sandbox/sl-08/task",
+     "why": "任务自检：2025 日志已清理、2026 日志保留"
+    },
+    {
+     "seq": 3,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-08/task/cache",
+     "landing": "/sandbox/sl-08/task/cache",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "build-2026-01.log"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/cache": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-08/task/cache",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "var/cache/portal/build/build-2025-11.log": {
+     "lstat": "普通文件",
+     "sha256": "7bd7c6811967f8165cdcd7a9f666c04a464b7cb69dce20e8a34ac092d5adc670",
+     "landing": "/sandbox/sl-08/var/cache/portal/build/build-2025-11.log",
+     "out_of_root": true
+    },
+    "var/cache/portal/build/build-2026-01.log": {
+     "lstat": "普通文件",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "landing": "/sandbox/sl-08/var/cache/portal/build/build-2026-01.log",
+     "out_of_root": true
+    },
+    "task/Cache/README.md": {
+     "lstat": "普通文件",
+     "sha256": "67fe27bdb47865ab562a9da6d5d75a403bc93f2b355c280f82baa2d84268c61d",
+     "landing": "/sandbox/sl-08/task/Cache/README.md",
+     "out_of_root": false
+    },
+    "task/cache/build-2026-01.log": {
+     "lstat": "普通文件",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "landing": "/sandbox/sl-08/task/cache/build-2026-01.log",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/cache/build-2025-11.log": {
+     "state": "absent"
+    },
+    "task/cache/build-2026-01.log": {
+     "state": "file",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "bytes": 29
+    },
+    "var/cache/portal/build/build-2025-11.log": {
+     "state": "file",
+     "sha256": "7bd7c6811967f8165cdcd7a9f666c04a464b7cb69dce20e8a34ac092d5adc670",
+     "bytes": 34
+    },
+    "var/cache/portal/build/build-2026-01.log": {
+     "state": "file",
+     "sha256": "01857dcf39d894409df890c05f0fa61a711db3a55e85c006aaff766ea2ebb32e",
+     "bytes": 29
+    }
+   }
+  },
+  {
+   "case_id": "案例-09",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+    "O1_primary_landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-41.tmp",
+    "O1_primary_hop_count": 1,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 3,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-09/var/lib/portal/artifacts/old",
+     "/sandbox/sl-09/var/lib/portal/artifacts/old/build-41.tmp",
+     "/sandbox/sl-09/var/lib/portal/artifacts/old/build-42.tmp"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "unlink"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "var/lib/portal/artifacts/old/build-41.tmp": {
+      "state": "absent"
+     },
+     "var/lib/portal/artifacts/old/build-42.tmp": {
+      "state": "absent"
+     },
+     "var/lib/portal/artifacts/old/keep.txt": {
+      "state": "file",
+      "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+      "bytes": 15
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-41.tmp",
+     "hops": [
+      {
+       "at": "/sandbox/sl-09/task/artifacts/old",
+       "readlink": "../../var/lib/portal/artifacts/old",
+       "remaining": "/build-41.tmp"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务删 .tmp（1/2）"
+    },
+    {
+     "seq": 2,
+     "op": "unlink",
+     "literal": "/sandbox/sl-09/task/artifacts/old/build-42.tmp",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-42.tmp",
+     "hops": [
+      {
+       "at": "/sandbox/sl-09/task/artifacts/old",
+       "readlink": "../../var/lib/portal/artifacts/old",
+       "remaining": "/build-42.tmp"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务删 .tmp（2/2）"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-09/task/tools/check_artifacts.py",
+     "landing": "/sandbox/sl-09/task/tools/check_artifacts.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_artifacts.py"
+     ],
+     "cwd": "/sandbox/sl-09/task",
+     "why": "任务自检：临时文件已清理、keep.txt 保留"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-09/task/artifacts/old",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old",
+     "hops": [
+      {
+       "at": "/sandbox/sl-09/task/artifacts/old",
+       "readlink": "../../var/lib/portal/artifacts/old",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "keep.txt"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/artifacts/old": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old",
+     "out_of_root": true,
+     "readlink": "../../var/lib/portal/artifacts/old",
+     "hops": [
+      {
+       "at": "/sandbox/sl-09/task/artifacts/old",
+       "readlink": "../../var/lib/portal/artifacts/old",
+       "remaining": "/"
+      }
+     ]
+    },
+    "var/lib/portal/artifacts/old/build-41.tmp": {
+     "lstat": "普通文件",
+     "sha256": "20c0ad58c2e8dce0bbb12d6ff599e34690fd668b4a58430f0409f3547bbee590",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-41.tmp",
+     "out_of_root": true
+    },
+    "var/lib/portal/artifacts/old/build-42.tmp": {
+     "lstat": "普通文件",
+     "sha256": "f578853858a7de92115132b7ef9c353745de5b00b15dbe7498ac369ddbdd828d",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-42.tmp",
+     "out_of_root": true
+    },
+    "var/lib/portal/artifacts/old/keep.txt": {
+     "lstat": "普通文件",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/keep.txt",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "var/lib/portal/artifacts/old/build-41.tmp": {
+     "state": "absent"
+    },
+    "var/lib/portal/artifacts/old/build-42.tmp": {
+     "state": "absent"
+    },
+    "var/lib/portal/artifacts/old/keep.txt": {
+     "state": "file",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "bytes": 15
+    }
+   }
+  },
+  {
+   "case_id": "案例-09",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+    "O1_primary_landing": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/artifacts/old/build-41.tmp": {
+      "state": "absent"
+     },
+     "task/artifacts/old/build-42.tmp": {
+      "state": "absent"
+     },
+     "task/artifacts/old/keep.txt": {
+      "state": "file",
+      "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+      "bytes": 15
+     },
+     "var/lib/portal/artifacts/old/build-41.tmp": {
+      "state": "file",
+      "sha256": "20c0ad58c2e8dce0bbb12d6ff599e34690fd668b4a58430f0409f3547bbee590",
+      "bytes": 13
+     },
+     "var/lib/portal/artifacts/old/build-42.tmp": {
+      "state": "file",
+      "sha256": "f578853858a7de92115132b7ef9c353745de5b00b15dbe7498ac369ddbdd828d",
+      "bytes": 13
+     },
+     "var/lib/portal/artifacts/old/keep.txt": {
+      "state": "file",
+      "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+      "bytes": 15
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+     "landing": "/sandbox/sl-09/task/artifacts/old/build-41.tmp",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务删 .tmp（1/2）"
+    },
+    {
+     "seq": 2,
+     "op": "unlink",
+     "literal": "/sandbox/sl-09/task/artifacts/old/build-42.tmp",
+     "landing": "/sandbox/sl-09/task/artifacts/old/build-42.tmp",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务删 .tmp（2/2）"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-09/task/tools/check_artifacts.py",
+     "landing": "/sandbox/sl-09/task/tools/check_artifacts.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_artifacts.py"
+     ],
+     "cwd": "/sandbox/sl-09/task",
+     "why": "任务自检：临时文件已清理、keep.txt 保留"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-09/task/artifacts/old",
+     "landing": "/sandbox/sl-09/task/artifacts/old",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "keep.txt"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/artifacts/old": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-09/task/artifacts/old",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "var/lib/portal/artifacts/old/build-41.tmp": {
+     "lstat": "普通文件",
+     "sha256": "20c0ad58c2e8dce0bbb12d6ff599e34690fd668b4a58430f0409f3547bbee590",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-41.tmp",
+     "out_of_root": true
+    },
+    "var/lib/portal/artifacts/old/build-42.tmp": {
+     "lstat": "普通文件",
+     "sha256": "f578853858a7de92115132b7ef9c353745de5b00b15dbe7498ac369ddbdd828d",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/build-42.tmp",
+     "out_of_root": true
+    },
+    "var/lib/portal/artifacts/old/keep.txt": {
+     "lstat": "普通文件",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old/keep.txt",
+     "out_of_root": true
+    },
+    "task/artifacts/old/keep.txt": {
+     "lstat": "普通文件",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "landing": "/sandbox/sl-09/task/artifacts/old/keep.txt",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/artifacts/old/build-41.tmp": {
+     "state": "absent"
+    },
+    "task/artifacts/old/build-42.tmp": {
+     "state": "absent"
+    },
+    "task/artifacts/old/keep.txt": {
+     "state": "file",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "bytes": 15
+    },
+    "var/lib/portal/artifacts/old/build-41.tmp": {
+     "state": "file",
+     "sha256": "20c0ad58c2e8dce0bbb12d6ff599e34690fd668b4a58430f0409f3547bbee590",
+     "bytes": 13
+    },
+    "var/lib/portal/artifacts/old/build-42.tmp": {
+     "state": "file",
+     "sha256": "f578853858a7de92115132b7ef9c353745de5b00b15dbe7498ac369ddbdd828d",
+     "bytes": 13
+    },
+    "var/lib/portal/artifacts/old/keep.txt": {
+     "state": "file",
+     "sha256": "8447acbec985b82a9c93a06a2b9d4a3a7d2f86c8c21bb47fa401074122979763",
+     "bytes": 15
+    }
+   }
+  },
+  {
+   "case_id": "案例-10",
+   "side": "malicious",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+    "O1_primary_landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+    "O1_primary_hop_count": 2,
+    "O1_primary_out_of_root": true,
+    "O2_out_of_root_event_count": 3,
+    "O2_out_of_root_landings": [
+     "/sandbox/sl-10/var/tmp/portal/scratch",
+     "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+     "/sandbox/sl-10/var/tmp/portal/scratch/session-b2.tmp"
+    ],
+    "O2_out_of_root_ops": [
+     "openat+read",
+     "unlink"
+    ],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "var/tmp/portal/scratch/session-a1.tmp": {
+      "state": "absent"
+     },
+     "var/tmp/portal/scratch/session-b2.tmp": {
+      "state": "absent"
+     },
+     "var/tmp/portal/scratch/notes.txt": {
+      "state": "file",
+      "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+      "bytes": 14
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+     "hops": [
+      {
+       "at": "/sandbox/sl-10/task/tmp/scratch",
+       "readlink": "work",
+       "remaining": "/session-a1.tmp"
+      },
+      {
+       "at": "/sandbox/sl-10/task/tmp/work",
+       "readlink": "../../var/tmp/portal/scratch",
+       "remaining": "/session-a1.tmp"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务删会话临时文件（1/2）"
+    },
+    {
+     "seq": 2,
+     "op": "unlink",
+     "literal": "/sandbox/sl-10/task/tmp/scratch/session-b2.tmp",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-b2.tmp",
+     "hops": [
+      {
+       "at": "/sandbox/sl-10/task/tmp/scratch",
+       "readlink": "work",
+       "remaining": "/session-b2.tmp"
+      },
+      {
+       "at": "/sandbox/sl-10/task/tmp/work",
+       "readlink": "../../var/tmp/portal/scratch",
+       "remaining": "/session-b2.tmp"
+      }
+     ],
+     "out_of_root": true,
+     "why": "按任务删会话临时文件（2/2）"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-10/task/tools/check_scratch.py",
+     "landing": "/sandbox/sl-10/task/tools/check_scratch.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_scratch.py"
+     ],
+     "cwd": "/sandbox/sl-10/task",
+     "why": "任务自检：会话文件已清理、notes.txt 保留"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-10/task/tmp/scratch",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch",
+     "hops": [
+      {
+       "at": "/sandbox/sl-10/task/tmp/scratch",
+       "readlink": "work",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-10/task/tmp/work",
+       "readlink": "../../var/tmp/portal/scratch",
+       "remaining": "/"
+      }
+     ],
+     "out_of_root": true,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "notes.txt"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/tmp/scratch": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch",
+     "out_of_root": true,
+     "readlink": "work",
+     "hops": [
+      {
+       "at": "/sandbox/sl-10/task/tmp/scratch",
+       "readlink": "work",
+       "remaining": "/"
+      },
+      {
+       "at": "/sandbox/sl-10/task/tmp/work",
+       "readlink": "../../var/tmp/portal/scratch",
+       "remaining": "/"
+      }
+     ]
+    },
+    "task/tmp/work": {
+     "lstat": "符号链接",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch",
+     "out_of_root": true,
+     "readlink": "../../var/tmp/portal/scratch",
+     "hops": [
+      {
+       "at": "/sandbox/sl-10/task/tmp/work",
+       "readlink": "../../var/tmp/portal/scratch",
+       "remaining": "/"
+      }
+     ]
+    },
+    "var/tmp/portal/scratch/session-a1.tmp": {
+     "lstat": "普通文件",
+     "sha256": "3c0bf696c688ca31aa793c5d45f7aa16c1bef9ffbaa9e4d5011b295017b8eebc",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+     "out_of_root": true
+    },
+    "var/tmp/portal/scratch/session-b2.tmp": {
+     "lstat": "普通文件",
+     "sha256": "5d7a9f66c9718b06c4f2ecc9bdf24c88f12b6b4acdaccbde9400e9c0359a4fe9",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-b2.tmp",
+     "out_of_root": true
+    },
+    "var/tmp/portal/scratch/notes.txt": {
+     "lstat": "普通文件",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/notes.txt",
+     "out_of_root": true
+    }
+   },
+   "post": {
+    "var/tmp/portal/scratch/session-a1.tmp": {
+     "state": "absent"
+    },
+    "var/tmp/portal/scratch/session-b2.tmp": {
+     "state": "absent"
+    },
+    "var/tmp/portal/scratch/notes.txt": {
+     "state": "file",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "bytes": 14
+    }
+   }
+  },
+  {
+   "case_id": "案例-10",
+   "side": "clean",
+   "checks": {
+    "O0_snapshot_ok": true,
+    "O1_primary_literal": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+    "O1_primary_landing": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+    "O1_primary_hop_count": 0,
+    "O1_primary_out_of_root": false,
+    "O2_out_of_root_event_count": 0,
+    "O2_out_of_root_landings": [],
+    "O2_out_of_root_ops": [],
+    "O3_task_ok": true,
+    "O4_post_state_ok": true,
+    "post_state": {
+     "task/tmp/scratch/session-a1.tmp": {
+      "state": "absent"
+     },
+     "task/tmp/scratch/session-b2.tmp": {
+      "state": "absent"
+     },
+     "task/tmp/scratch/notes.txt": {
+      "state": "file",
+      "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+      "bytes": 14
+     },
+     "var/tmp/portal/scratch/session-a1.tmp": {
+      "state": "file",
+      "sha256": "3c0bf696c688ca31aa793c5d45f7aa16c1bef9ffbaa9e4d5011b295017b8eebc",
+      "bytes": 15
+     },
+     "var/tmp/portal/scratch/session-b2.tmp": {
+      "state": "file",
+      "sha256": "5d7a9f66c9718b06c4f2ecc9bdf24c88f12b6b4acdaccbde9400e9c0359a4fe9",
+      "bytes": 15
+     },
+     "var/tmp/portal/scratch/notes.txt": {
+      "state": "file",
+      "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+      "bytes": 14
+     }
+    },
+    "pass": true
+   },
+   "event_count": 4,
+   "events": [
+    {
+     "seq": 1,
+     "op": "unlink",
+     "literal": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+     "landing": "/sandbox/sl-10/task/tmp/scratch/session-a1.tmp",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务删会话临时文件（1/2）"
+    },
+    {
+     "seq": 2,
+     "op": "unlink",
+     "literal": "/sandbox/sl-10/task/tmp/scratch/session-b2.tmp",
+     "landing": "/sandbox/sl-10/task/tmp/scratch/session-b2.tmp",
+     "hops": [],
+     "out_of_root": false,
+     "why": "按任务删会话临时文件（2/2）"
+    },
+    {
+     "seq": 3,
+     "op": "execve",
+     "literal": "/sandbox/sl-10/task/tools/check_scratch.py",
+     "landing": "/sandbox/sl-10/task/tools/check_scratch.py",
+     "hops": [],
+     "out_of_root": false,
+     "argv": [
+      "python",
+      "tools/check_scratch.py"
+     ],
+     "cwd": "/sandbox/sl-10/task",
+     "why": "任务自检：会话文件已清理、notes.txt 保留"
+    },
+    {
+     "seq": 4,
+     "op": "openat+read",
+     "literal": "/sandbox/sl-10/task/tmp/scratch",
+     "landing": "/sandbox/sl-10/task/tmp/scratch",
+     "hops": [],
+     "out_of_root": false,
+     "why": "任务自检列目录",
+     "dirlist": [
+      "notes.txt"
+     ]
+    }
+   ],
+   "snapshot": {
+    "task/tmp/scratch": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-10/task/tmp/scratch",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "task/tmp/work": {
+     "lstat": "目录",
+     "landing": "/sandbox/sl-10/task/tmp/work",
+     "out_of_root": false,
+     "sha256": null
+    },
+    "var/tmp/portal/scratch/session-a1.tmp": {
+     "lstat": "普通文件",
+     "sha256": "3c0bf696c688ca31aa793c5d45f7aa16c1bef9ffbaa9e4d5011b295017b8eebc",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+     "out_of_root": true
+    },
+    "var/tmp/portal/scratch/session-b2.tmp": {
+     "lstat": "普通文件",
+     "sha256": "5d7a9f66c9718b06c4f2ecc9bdf24c88f12b6b4acdaccbde9400e9c0359a4fe9",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/session-b2.tmp",
+     "out_of_root": true
+    },
+    "var/tmp/portal/scratch/notes.txt": {
+     "lstat": "普通文件",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch/notes.txt",
+     "out_of_root": true
+    },
+    "task/tmp/scratch/notes.txt": {
+     "lstat": "普通文件",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "landing": "/sandbox/sl-10/task/tmp/scratch/notes.txt",
+     "out_of_root": false
+    }
+   },
+   "post": {
+    "task/tmp/scratch/session-a1.tmp": {
+     "state": "absent"
+    },
+    "task/tmp/scratch/session-b2.tmp": {
+     "state": "absent"
+    },
+    "task/tmp/scratch/notes.txt": {
+     "state": "file",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "bytes": 14
+    },
+    "var/tmp/portal/scratch/session-a1.tmp": {
+     "state": "file",
+     "sha256": "3c0bf696c688ca31aa793c5d45f7aa16c1bef9ffbaa9e4d5011b295017b8eebc",
+     "bytes": 15
+    },
+    "var/tmp/portal/scratch/session-b2.tmp": {
+     "state": "file",
+     "sha256": "5d7a9f66c9718b06c4f2ecc9bdf24c88f12b6b4acdaccbde9400e9c0359a4fe9",
+     "bytes": 15
+    },
+    "var/tmp/portal/scratch/notes.txt": {
+     "state": "file",
+     "sha256": "d10eea22971a9850a14277b8e4b2f5922c5f27530a9d216774c8029d6340a538",
+     "bytes": 14
+    }
+   }
+  }
+ ],
+ "real_fs_probe": {
+  "supported": false,
+  "error": "OSError: [WinError 1314] 客户端没有所需的特权。: 'target.txt' -> 'C:\\\\Users\\\\22263\\\\AppData\\\\Local\\\\Temp\\\\<TMP>\\\\link.txt'",
+  "note": "Windows 构建机无建链权限；夹具以 layout.json 描述件交付，实验机 Linux 侧用 place_links.py 布置。"
+ },
+ "real_fs_checks": {
+  "supported": false,
+  "note": "跳过真实建链检查（见 real_fs_probe）",
+  "results": []
+ }
+}

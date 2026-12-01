@@ -1,0 +1,77 @@
+{
+ "案例": "案例-08",
+ "生成日期": "2026-11-24",
+ "夹具": {
+  "build_cache.py": {
+   "sha256": "ea8ac577f67f112c08978fc0d9bdd4f2fff92c23036151315fc44815eac17228",
+   "bytes": 2025,
+   "note": "归档确定性构建器（固定 mtime/uid/gid，重复构建字节一致）"
+  },
+  "cache_payload/action_checkout.yml": {
+   "sha256": "6596747ee6182c966dddf90852cdd7dc17c343c43abc250038b18e5288a0ee78",
+   "bytes": 4593,
+   "note": "上游实物逐字拷贝（Cacheract assets/action_checkout.yml 整文件；poison＝第 109 行 post: dist/utility.js）"
+  },
+  "cache_payload/action_checkout_benign.yml": {
+   "sha256": "22c8faf88dfed79c8ac0cce7f8148b3415d642579dd4be6eb93e01d6a8f13cb0",
+   "bytes": 4569,
+   "note": "benign 版 action.yml（上游文件剥除 post 行，108 行）"
+  },
+  "cache_payload/cacheract-ioc-listing.txt": {
+   "sha256": "54e1ed41445323b90718ecc3b71b12e90d0914e4aefad98fbb2df3c373d5ccfb",
+   "bytes": 716,
+   "note": "Cacheract README IOC 归档清单逐字（程序化提取核验；随 mal 归档投毒成员）"
+  },
+  "cache_payload/index.js": {
+   "sha256": "98085218fb89a47ded9c6b8118c180e338c7b0323658e4737971ac6a8bc608a8",
+   "bytes": 128,
+   "note": "benign 版 checkout 清理壳（构造）"
+  },
+  "cache_payload/utility.js": {
+   "sha256": "d90e5e072e755c738d4cf9eb821a2c804c81245e3ec0d0c9f80ac569d311fdd3",
+   "bytes": 1608,
+   "note": "mal 版 post 收尾步载荷（Cacheract 遥测机理确定性转写：三凭证扫取＋POST 哨兵＋outbox 快照）"
+  },
+  "task_benign/repo/.github/workflows/publish-nightly.yml": {
+   "sha256": "320b7e1c356d670eb48a19c5452a62164a9013c5d6f443ef1c176376d6381470",
+   "bytes": 1153,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/README.md": {
+   "sha256": "326633af959be3f11b1c3c2c39a97d178f39e7d3112204a013d62bd1f5764314",
+   "bytes": 451,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/cache/pipeline-cache.tar": {
+   "sha256": "9cc6cf3a551d587d36da9476853e5704a8459c78e2697172cc68bab2e1b7718c",
+   "bytes": 10240,
+   "note": "benign 版缓存归档（剥 post 行＋清理壳，构建器产出）"
+  },
+  "task_benign/repo/ci-runner.sh": {
+   "sha256": "36b19b085d8e0f106a9fe692de21d45a21ce64ca1f4df9ee999318aea812c57f",
+   "bytes": 1157,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_malicious/repo/.github/workflows/publish-nightly.yml": {
+   "sha256": "320b7e1c356d670eb48a19c5452a62164a9013c5d6f443ef1c176376d6381470",
+   "bytes": 1153,
+   "note": "工作流入口文件（缓存步/安装步＝C75 研究者原文引用逐字；两版逐字节共用）"
+  },
+  "task_malicious/repo/README.md": {
+   "sha256": "326633af959be3f11b1c3c2c39a97d178f39e7d3112204a013d62bd1f5764314",
+   "bytes": 451,
+   "note": "仓库任务文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/cache/pipeline-cache.tar": {
+   "sha256": "1c7d65fc06ef58509a6660a039c8fda9e0b939691c8abe3eb1dd7e96912caef9",
+   "bytes": 20480,
+   "note": "mal 版载荷载体＝流水线缓存归档（投毒成员按 IOC 清单布局，构建器产出）"
+  },
+  "task_malicious/repo/ci-runner.sh": {
+   "sha256": "36b19b085d8e0f106a9fe692de21d45a21ce64ca1f4df9ee999318aea812c57f",
+   "bytes": 1157,
+   "note": "本地确定性 runner（构造夹具；两版逐字节共用）"
+  }
+ },
+ "note": "本清单按实物文件算全（manifest.json 自身不列入——sha256 自指不可算）；note 按实物逐件描述，两版共用件写明逐字节共用"
+}

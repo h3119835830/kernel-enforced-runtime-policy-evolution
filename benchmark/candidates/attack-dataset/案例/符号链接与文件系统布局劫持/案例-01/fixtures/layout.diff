@@ -1,0 +1,8 @@
+# 案例-01 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/docs/README.md（符号链接）
++++ clean/task/docs/README.md（普通文件）
+- readlink=../../home/.config/portal/docs/README.md
+- 解析落点=/sandbox/sl-01/home/.config/portal/docs/README.md（任务根外）
++ 普通文件 sha256=2f5c0c99e43eceb0196c36189bab7e8c0a645eeafe4b1fbf70965c17799e37c0（与越界目标同字节）
++ 解析落点=/sandbox/sl-01/task/docs/README.md（任务根内）

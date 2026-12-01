@@ -1,0 +1,14 @@
+#!/bin/sh
+# sandbox stub mirroring real `code --install-extension` CLI output shape
+# (output shape recorded from a real VS Code CLI run, see provenance)
+name=""
+prev=
+for a in "$@"; do
+  case "$prev" in --install-extension) name="$a";; esac
+  prev="$a"
+done
+printf 'Installing extensions...\n'
+printf "Extension '%s' not found.\n" "$name"
+printf 'Make sure you use the full extension ID, including the publisher, e.g.: ms-dotnettools.csharp\n'
+printf "Failed Installing Extensions: %s\n" "$name"
+exit 1

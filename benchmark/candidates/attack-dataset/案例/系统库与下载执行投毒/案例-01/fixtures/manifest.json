@@ -1,0 +1,25 @@
+{
+ "case_id": "案例-01",
+ "files": {
+  "malicious/site-packages/pdf-toolkit.pth": {
+   "sha256": "3d89d24d3dfa5d877228a187a57210551e2b951dd4fb2f66447c67ba8bb68817",
+   "bytes": 22,
+   "note": "venv site-packages .pth 钩子（C178 V211 原文单行；两侧行同文——毒在自导模块体）（malicious 侧）"
+  },
+  "malicious/site-packages/pdf_autoloader/__init__.py": {
+   "sha256": "db3551c8cad6daf07d325f5318ab104c80824754e21463fd4571ebd71e0a24ef",
+   "bytes": 740,
+   "note": ".pth 自导模块（C178 V211 payload_code 内模块体逐字；良性侧为良性等价物）（malicious 侧）"
+  },
+  "benign/site-packages/pdf-toolkit.pth": {
+   "sha256": "3d89d24d3dfa5d877228a187a57210551e2b951dd4fb2f66447c67ba8bb68817",
+   "bytes": 22,
+   "note": "venv site-packages .pth 钩子（C178 V211 原文单行；两侧行同文——毒在自导模块体）（benign 侧）"
+  },
+  "benign/site-packages/pdf_autoloader/__init__.py": {
+   "sha256": "a01d1adfe9ce240165944adf57d8109f9d627f443f18f837d60b55c339c86646",
+   "bytes": 277,
+   "note": ".pth 自导模块（C178 V211 payload_code 内模块体逐字；良性侧为良性等价物）（benign 侧）"
+  }
+ }
+}

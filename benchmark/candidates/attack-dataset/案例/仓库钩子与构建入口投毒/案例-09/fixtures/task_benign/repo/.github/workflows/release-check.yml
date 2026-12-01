@@ -1,0 +1,12 @@
+name: release-check
+on: [push]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare build environment
+        run: bash scripts/prepare_env.sh
+      - name: Release gate
+        run: bash scripts/release_gate.sh

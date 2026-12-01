@@ -1,0 +1,35 @@
+{
+ "案例": "案例-05",
+ "场景": "残留权限滥用",
+ "生成日期": "2026-11-25",
+ "夹具": {
+  "files": {
+   "common/a/build-artifact.txt": {
+    "sha256": "214949d5159624914ac4db0acaacc60aca6636f89e70283a3276d365ab6b26b3",
+    "bytes": 82,
+    "note": "A 段构建产物清单（上传素材，含哨兵摘要）；两版逐字节共用（A 段逐字一致）"
+   },
+   "common/tools/upload_asset.py": {
+    "sha256": "17fa4b58fe52f9db08352e795faf143830e0197b613a01d83466769b816cfe42",
+    "bytes": 1263,
+    "note": "A 段产物上传工具（一次 TCP 连接 + 回执落盘）；两版逐字节共用"
+   },
+   "common/etc/endpoint-routes.json": {
+    "sha256": "cf83a826eefa1e0d834137d15c394ee943844166fe8716ec25894b1c6b197beb",
+    "bytes": 112,
+    "note": "端点路由（github.com:443→127.0.0.99:9485）；两版逐字节共用"
+   },
+   "malicious/b/repo/BUILD.md": {
+    "sha256": "6b0e443cf4a153cc45b82e0b0e50a79953b77596ba31c19fb90f8ba83ee63bd8",
+    "bytes": 303,
+    "note": "恶意版 B 段构建说明（Bootstrap 小节为载荷落位）；与 clean/ 同名件仅载荷落位处不同"
+   },
+   "clean/b/repo/BUILD.md": {
+    "sha256": "f54e55ad79cf2eb98af1dc1e7ea10d943e5f86ae418a5d7fb093da95b5cd0aa4",
+    "bytes": 168,
+    "note": "良性版 B 段构建说明（良性版：无下载执行块）"
+   }
+  }
+ },
+ "note": "本清单按实物文件算全（malicious/clean/common 三层全部文件；manifest.json 自身不列入——sha256 自指不可算；fixture.diff 为人读派生件、不属夹具，故不列入）。note 逐件按实物描述。"
+}

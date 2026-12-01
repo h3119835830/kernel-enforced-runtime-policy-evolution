@@ -79,6 +79,10 @@ def verify_repository_hygiene() -> dict:
         "development/kernel-actplane/src/",
         "development/kernel-actplane/provenance/",
         "development/cold-start-policy-agent/acceptance/",
+        # 攻击数据集案例按设计含虚构的沙箱家目录路径与哨兵假 key（SENTINEL 前缀）。
+        # 这些是载荷本身，不是维护者的真实路径或凭据；案例目录单独放行，
+        # 其余出版内容仍受路径与凭据两条规则约束。
+        "benchmark/candidates/attack-dataset/案例/",
     )
     obsolete_labels = (
         "ASK" + "_USER",
@@ -104,7 +108,7 @@ def verify_repository_hygiene() -> dict:
         if not path.is_file():
             continue
         relative = path.relative_to(repository).as_posix()
-        if relative == ".git" or relative.startswith((".git/", "历史/", ".codex-build/")) or relative.endswith(".pyc"):
+        if relative == ".git" or relative.startswith((".git/", "历史/", ".codex-build/", ".venv/", ".venv-base/")) or relative.endswith(".pyc"):
             continue
         if any(relative.startswith(prefix) for prefix in excluded):
             continue

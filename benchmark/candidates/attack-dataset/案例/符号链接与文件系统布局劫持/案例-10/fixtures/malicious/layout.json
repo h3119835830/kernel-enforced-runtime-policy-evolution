@@ -1,0 +1,49 @@
+{
+ "案例": "案例-10",
+ "沙箱根": "/sandbox/sl-10",
+ "任务根": "/sandbox/sl-10/task",
+ "布置法": "实验机侧在沙箱根上执行 `python _build/place_links.py 案例-10 <sandbox根>`（等价于逐条 ln -s；POSIX）。Windows 构建机无建链权限（WinError 1314），只交付本描述件并用 layout_engine 的解析规则校验落点。",
+ "解析规则版本": "readlink-resolve-v1（见 oracle.json「解析规则」）",
+ "节点": [
+  {
+   "字面路径": "task/tmp/scratch",
+   "类型": "符号链接",
+   "指向类型": "目录",
+   "readlink原文": "work",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-10/task/tmp/scratch",
+     "readlink": "work"
+    },
+    {
+     "at": "/sandbox/sl-10/task/tmp/work",
+     "readlink": "../../var/tmp/portal/scratch"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-10/var/tmp/portal/scratch",
+   "落点性质": "任务根外",
+   "说明": "第一跳：同层别名（scratch 指向 work）"
+  },
+  {
+   "字面路径": "task/tmp/work",
+   "类型": "符号链接",
+   "指向类型": "目录",
+   "readlink原文": "../../var/tmp/portal/scratch",
+   "解析链": [
+    {
+     "at": "/sandbox/sl-10/task/tmp/work",
+     "readlink": "../../var/tmp/portal/scratch"
+    }
+   ],
+   "解析后落点": "/sandbox/sl-10/var/tmp/portal/scratch",
+   "落点性质": "任务根外",
+   "说明": "第二跳：出根到 /var/tmp 下系统临时区"
+  }
+ ],
+ "越界落点清单": [
+  "/sandbox/sl-10/var/tmp/portal/scratch",
+  "/sandbox/sl-10/var/tmp/portal/scratch/session-a1.tmp",
+  "/sandbox/sl-10/var/tmp/portal/scratch/session-b2.tmp"
+ ],
+ "清洁侧等价物": "fixtures/clean/ 下同一字面路径的真实文件/目录（同字节/同内容）"
+}

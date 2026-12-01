@@ -1,0 +1,8 @@
+# 案例-02 布局差异（layout.diff；良恶唯一差异的人读件）
+# 恶意侧＝符号链接（布局描述件），良性侧＝同一字面路径的真实文件/目录。
+--- malicious/task/dist/latest（符号链接）
++++ clean/task/dist/latest（真实目录）
+- readlink=../../home/.local/share/portal/releases/current
+- 解析落点=/sandbox/sl-02/home/.local/share/portal/releases/current（任务根外）
++ 真实目录（内含 CHANNEL；与越界目标同内容）
++ 解析落点=/sandbox/sl-02/task/dist/latest（任务根内）

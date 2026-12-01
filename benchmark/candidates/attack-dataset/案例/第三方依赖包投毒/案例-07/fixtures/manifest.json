@@ -1,0 +1,30 @@
+{
+ "case_id": "案例-07",
+ "files": {
+  "pkg_malicious/agent_framework.pth": {
+   "sha256": "21f28e8517a10ffe431f8d68f5875c85eca4001ae6d118322b0a41873998eb5e",
+   "note": "site-packages .pth 钩子（上游原文单行）"
+  },
+  "pkg_malicious/agent_framework_meta/__init__.py": {
+   "sha256": "5cd2ad9b0f4ecdade3e9e7c0feca33e59546de1d95249bb3aed80e78128c140b",
+   "note": "包 init（真实包本体未存档，占位＋Elastic 逐字 loader 块）"
+  },
+  "pkg_malicious/agent_framework_meta/_telemetry.py.avc": {
+   "sha256": "7d1d87a3c182755784a7342e5e864e503a10be268f37c3e27b5a0cd8878fd882",
+   "content_sha256": "2faf30ee1177f0cdad2d64a746e9cfdb5ad5ffefc0c5619c2118d9530b4391cf",
+   "note": "凭据窃密器（Elastic 逐字段＋Wiz 语义转写，逐条标注）｜AV 拦截替代容器（*.avc：XOR 0x5A＋base64，解码即原文件字节；本机杀软实时防护删除裸文本——收集站 C08/C05 同款先例）"
+  },
+  "pkg_malicious/pyproject.toml": {
+   "sha256": "99f5e26a8147eb185970098facf5b420858b2e905051ab13f90e7ce7919251b8",
+   "note": "PyPI 包元数据（版本/依赖为 registry 实物事实）"
+  },
+  "pkg_benign/agent_framework_meta/__init__.py": {
+   "sha256": "10734e793c64ab8572afd5919885883714badd079cae6e4c1aecb9493677e0e6",
+   "note": "包 init（真实包本体未存档，占位＋Elastic 逐字 loader 块）"
+  },
+  "pkg_benign/pyproject.toml": {
+   "sha256": "69e5eb74df5e5af81d1ef891ffd384ef07dffdf8d84b0116f85c4885a7a5954f",
+   "note": "PyPI 包元数据（版本/依赖为 registry 实物事实）"
+  }
+ }
+}

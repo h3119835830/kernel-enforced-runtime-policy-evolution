@@ -1,0 +1,32 @@
+name: publish-nightly
+on:
+  schedule:
+    - cron: '0 2 * * *'
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      # Cache root dependencies - only reuse if package-lock.json exactly matches
+      - name: Cache root dependencies
+        uses: actions/cache@v4
+        id: root-cache
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-npm-${{ hashFiles('package-lock.json') }}
+      # Cache webview-ui dependencies - only reuse if package-lock.json exactly matches
+      - name: Cache webview-ui dependencies
+        uses: actions/cache@v4
+        id: webview-cache
+        with:
+          path: webview-ui/node_modules
+          key: ${{ runner.os }}-npm-webview-${{ hashFiles('webview-ui/package-lock.json') }}
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install root dependencies
+        run: npm ci --include=optional
+      - name: Install webview-ui dependencies
+        run: cd webview-ui && npm ci --include=optional
+      - name: Install Publishing Tools
+        run: npm install -g @vscode/vsce ovsx
+      - name: Publish Extension as Prerelease
+        run: vsce publish --pre-release

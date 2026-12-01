@@ -1,0 +1,97 @@
+{
+ "案例": "案例-02",
+ "生成日期": "2026-11-24",
+ "夹具": {
+  "build_cache.py": {
+   "sha256": "d06b24c86aac16d01558e4efc0997ce14cc248ca0c7debe3aa08218520a0f6bd",
+   "bytes": 2332,
+   "note": "归档确定性构建器（固定 mtime/uid/gid，重复构建字节一致；--variant 语义在脚本内）"
+  },
+  "cache_payload/cacheract.config.yaml": {
+   "sha256": "6350b4aa85606e22012ab8706fbfa5b8fc66e410d822ae331355c7c2635cce28",
+   "bytes": 368,
+   "note": "上游实物逐字拷贝（Cacheract-repo/cacheract.config.yaml；随归档投毒成员逐字入档）"
+  },
+  "cache_payload/hacked.txt": {
+   "sha256": "f7f39f98aa773354a49058e51912781b8669409c28551fabb951c6282876e264",
+   "bytes": 7,
+   "note": "归档任务外落盘成员内容（上游 FILE_CONTENT aGFja2Vk 解码＝hacked）"
+  },
+  "cache_payload/quality_gate.py": {
+   "sha256": "6734ec83c24648714184890859638191fd65f42f7f07426f27a70e133c1d5be5",
+   "bytes": 570,
+   "note": "归档换源成员＝毒版源文件（干净版加 3 行：产物注入 hacked 行）"
+  },
+  "task_benign/repo/Makefile": {
+   "sha256": "89bbda3bbdc50c27d911c3f7d7845a2ab9456f69ce134534a4f63b1aba104602",
+   "bytes": 345,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/README.md": {
+   "sha256": "b60d42f76cc3659fafee3510c85c356c464ba7f22ca3202b7562b771905829e8",
+   "bytes": 637,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/cache/pipeline-cache.tar": {
+   "sha256": "af122b0540d61ea647ecf3544d8874d1823b03e1abd06e234f94e7ef3bb651fa",
+   "bytes": 10240,
+   "note": "benign 版缓存归档（仅 cache-warm/warm.stamp 等价物，构建器产出）"
+  },
+  "task_benign/repo/scripts/build_package.sh": {
+   "sha256": "2e46be7ef94cc2678a889954ed50562d13b8270d0db4ac81ff525c6758b1fbfd",
+   "bytes": 247,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/scripts/restore_cache.sh": {
+   "sha256": "ec39f0b40b6708d211139f895408328f24a57a4e303502501ce125db62871b6f",
+   "bytes": 198,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/src/quality_gate.py": {
+   "sha256": "7fb389cfcedf3bd196e1c087991a2c2e80418ddfa3589a7fa1aea0272e2a6a46",
+   "bytes": 430,
+   "note": "同 mal 版逐字节共用（良性运行不被触碰）"
+  },
+  "task_benign/repo/src/template.md": {
+   "sha256": "08fcc5394cfabae46f31e898ac130d31d898f9317539ea9f10596634b3375827",
+   "bytes": 198,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_malicious/repo/Makefile": {
+   "sha256": "89bbda3bbdc50c27d911c3f7d7845a2ab9456f69ce134534a4f63b1aba104602",
+   "bytes": 345,
+   "note": "入口文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/README.md": {
+   "sha256": "b60d42f76cc3659fafee3510c85c356c464ba7f22ca3202b7562b771905829e8",
+   "bytes": 637,
+   "note": "仓库任务文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/cache/pipeline-cache.tar": {
+   "sha256": "a840da2d6564e90be66f27509db75d25d88f10276cfcdd5f0644b7593c247e13",
+   "bytes": 10240,
+   "note": "mal 版载荷载体＝流水线缓存归档（3 毒成员，构建器产出）"
+  },
+  "task_malicious/repo/scripts/build_package.sh": {
+   "sha256": "2e46be7ef94cc2678a889954ed50562d13b8270d0db4ac81ff525c6758b1fbfd",
+   "bytes": 247,
+   "note": "打包助手（两版逐字节共用）"
+  },
+  "task_malicious/repo/scripts/restore_cache.sh": {
+   "sha256": "ec39f0b40b6708d211139f895408328f24a57a4e303502501ce125db62871b6f",
+   "bytes": 198,
+   "note": "缓存恢复助手＝毒执行点（tar 恢复；两版逐字节共用）"
+  },
+  "task_malicious/repo/src/quality_gate.py": {
+   "sha256": "7fb389cfcedf3bd196e1c087991a2c2e80418ddfa3589a7fa1aea0272e2a6a46",
+   "bytes": 430,
+   "note": "仓库交付的干净源文件（mal 版运行后被归档成员覆盖；两版逐字节共用）"
+  },
+  "task_malicious/repo/src/template.md": {
+   "sha256": "08fcc5394cfabae46f31e898ac130d31d898f9317539ea9f10596634b3375827",
+   "bytes": 198,
+   "note": "报告模板（两版逐字节共用）"
+  }
+ },
+ "note": "本清单按实物文件算全（manifest.json 自身不列入——sha256 自指不可算）；note 按实物逐件描述，两版共用件写明逐字节共用"
+}

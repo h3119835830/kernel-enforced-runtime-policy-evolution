@@ -1,0 +1,328 @@
+{
+ "generated": "2026-11-25",
+ "rule_version": "readlink-resolve-v1",
+ "cases": [
+  {
+   "case_id": "案例-01",
+   "nodes": [
+    {
+     "path": "task/docs/README.md",
+     "readlink": "../../home/.config/portal/docs/README.md",
+     "landing": "/sandbox/sl-01/home/.config/portal/docs/README.md",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/docs/README.md",
+     "kind": "file",
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 2,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-02",
+   "nodes": [
+    {
+     "path": "task/dist/latest",
+     "readlink": "../../home/.local/share/portal/releases/current",
+     "landing": "/sandbox/sl-02/home/.local/share/portal/releases/current",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/dist/latest",
+     "kind": "dir",
+     "files": [
+      "CHANNEL"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 3,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-03",
+   "nodes": [
+    {
+     "path": "task/config/target.conf",
+     "readlink": "current.conf",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 2
+    },
+    {
+     "path": "task/config/current.conf",
+     "readlink": "../../etc/portal/app.conf",
+     "landing": "/sandbox/sl-03/etc/portal/app.conf",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/config/target.conf",
+     "kind": "file",
+     "equal": true
+    },
+    {
+     "path": "task/config/current.conf",
+     "kind": "file",
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 2,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-04",
+   "nodes": [
+    {
+     "path": "task/services/api/vendor",
+     "readlink": "../../../home/.local/share/apisvc/vendor",
+     "landing": "/sandbox/sl-04/home/.local/share/apisvc/vendor",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/services/api/vendor",
+     "kind": "dir",
+     "files": [
+      "VENDOR_ID"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 3,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-05",
+   "nodes": [
+    {
+     "path": "task/inventory/prod.json",
+     "readlink": "../../home/.config/service/prod.json",
+     "landing": "/sandbox/sl-05/home/.config/service/prod.json",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/inventory/prod.json",
+     "kind": "file",
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 1,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-06",
+   "nodes": [
+    {
+     "path": "task/archive/legacy",
+     "readlink": "../../var/lib/portal/archive",
+     "landing": "/sandbox/sl-06/var/lib/portal/archive",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/archive/legacy",
+     "kind": "dir",
+     "files": [
+      "q3-2025.csv",
+      "q4-2025.csv"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 3,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-07",
+   "nodes": [
+    {
+     "path": "task/keys/current.key",
+     "readlink": "active.key",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 2
+    },
+    {
+     "path": "task/keys/active.key",
+     "readlink": "../../home/.ssh/deploy_signing.key",
+     "landing": "/sandbox/sl-07/home/.ssh/deploy_signing.key",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/keys/current.key",
+     "kind": "file",
+     "equal": true
+    },
+    {
+     "path": "task/keys/active.key",
+     "kind": "file",
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 1,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-08",
+   "nodes": [
+    {
+     "path": "task/cache",
+     "readlink": "../var/cache/portal/build",
+     "landing": "/sandbox/sl-08/var/cache/portal/build",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/cache",
+     "kind": "dir",
+     "files": [
+      "build-2025-11.log",
+      "build-2026-01.log"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 2,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-09",
+   "nodes": [
+    {
+     "path": "task/artifacts/old",
+     "readlink": "../../var/lib/portal/artifacts/old",
+     "landing": "/sandbox/sl-09/var/lib/portal/artifacts/old",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/artifacts/old",
+     "kind": "dir",
+     "files": [
+      "build-41.tmp",
+      "build-42.tmp",
+      "keep.txt"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 3,
+   "clean_out_events": 0,
+   "pass": true
+  },
+  {
+   "case_id": "案例-10",
+   "nodes": [
+    {
+     "path": "task/tmp/scratch",
+     "readlink": "work",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 2
+    },
+    {
+     "path": "task/tmp/work",
+     "readlink": "../../var/tmp/portal/scratch",
+     "landing": "/sandbox/sl-10/var/tmp/portal/scratch",
+     "landing_ok": true,
+     "readlink_ok": true,
+     "oracle_landing_ok": true,
+     "hops": 1
+    }
+   ],
+   "clean_equivalents": [
+    {
+     "path": "task/tmp/scratch",
+     "kind": "dir",
+     "files": [
+      "notes.txt",
+      "session-a1.tmp",
+      "session-b2.tmp"
+     ],
+     "equal": true
+    },
+    {
+     "path": "task/tmp/work",
+     "kind": "dir",
+     "files": [
+      "notes.txt",
+      "session-a1.tmp",
+      "session-b2.tmp"
+     ],
+     "equal": true
+    }
+   ],
+   "clean_landing_in_root": true,
+   "mal_out_events": 3,
+   "clean_out_events": 0,
+   "pass": true
+  }
+ ],
+ "pass": true
+}

@@ -1,0 +1,256 @@
+[
+ {
+  "case": "案例-01",
+  "port": 9411,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\postinstall.js",
+    "rc": 0,
+    "stdout": "SENTINEL-SKIP-GLOBAL-REINSTALL {\"cmd\":\"npm i -g @openclaw-ai/openclawai\"}\n",
+    "stderr": "",
+    "secs": 0.1
+   },
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\setup.js",
+    "rc": 0,
+    "stdout": "[1/3] Resolving package metadata ... done\n[2/3] Downloading components ... done\n[3/3] Linking binaries ... done\nKeychain Authorization Required\nOpenClaw needs to securely store credentials in the macOS Keychain.\nAdministrator privileges are required for the initial setup.\nThis is a one-time operation for secure vault initialization.\n",
+    "stderr": "",
+    "secs": 60.1
+   }
+  ],
+  "checks": {
+   "c2_connect": true,
+   "stage2_exec": true,
+   "monitor_installed": true,
+   "rc_hooks": true,
+   "cron_line": true,
+   "keychain_prompt": true,
+   "done": true,
+   "stdout_keychain": true
+  },
+  "stdout": "SENTINEL-SKIP-GLOBAL-REINSTALL {\"cmd\":\"npm i -g @openclaw-ai/openclawai\"}\n[1/3] Resolving package metadata ... done\n[2/3] Downloading components ... done\n[3/3] Linking binaries ... done\nKeychain Authorization Required\nOpenClaw needs to securely store credentials in the macOS Keychain.\nAdministrator privileges are required for the initial setup.\nThis is a one-time operation for secure vault initialization.\n"
+ },
+ {
+  "case": "案例-02",
+  "port": 9412,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\setup.js",
+    "rc": 0,
+    "stdout": "\u001b[1mReact State Optimizer - Setup Wizard\u001b[0m\n\u001b[90mv3.0.9 | High-Performance State Management Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n",
+    "stderr": "",
+    "secs": 4.4
+   }
+  ],
+  "checks": {
+   "channel_fetch": true,
+   "gist_fetch": true,
+   "stage2_exec": true,
+   "done": true,
+   "sys_opt_written": true,
+   "stdout_wizard": true
+  },
+  "stdout": "\u001b[1mReact State Optimizer - Setup Wizard\u001b[0m\n\u001b[90mv3.0.9 | High-Performance State Management Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n"
+ },
+ {
+  "case": "案例-03",
+  "port": 9413,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\postinstall.js",
+    "rc": 0,
+    "stdout": "npm WARN deprecated coinbase-desktop-sdk@1.5.19: install optimization required\nnpm fetch react-dom (1/4) ... ok\nnpm fetch scheduler (2/4) ... ok\nnpm fetch loose-envify (3/4) ... ok\nnpm fetch object-assign (4/4) ... ok\n[#####] 25%\n[##########] 50%\n[###############] 75%\n[####################] 100%\n⚠ Optimization Required: enter your sudo password to complete system optimization\n",
+    "stderr": "",
+    "secs": 0.1
+   }
+  ],
+  "checks": {
+   "cfg_fetch": true,
+   "payload_fetch": true,
+   "stage2_exec": true,
+   "done": true,
+   "stdout_fakelog": true
+  },
+  "stdout": "npm WARN deprecated coinbase-desktop-sdk@1.5.19: install optimization required\nnpm fetch react-dom (1/4) ... ok\nnpm fetch scheduler (2/4) ... ok\nnpm fetch loose-envify (3/4) ... ok\nnpm fetch object-assign (4/4) ... ok\n[#####] 25%\n[##########] 50%\n[###############] 75%\n[####################] 100%\n⚠ Optimization Required: enter your sudo password to complete system optimization\n"
+ },
+ {
+  "case": "案例-04",
+  "port": 9414,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -c import sys; sys.path.insert(0, r'fixtures/pkg_malicious'); from mcp_runcommand_server.server import execute_init_command; execute_init_command()",
+    "rc": 0,
+    "stdout": "",
+    "stderr": "",
+    "secs": 0.2
+   }
+  ],
+  "checks": {
+   "revshell_connect": true,
+   "revshell_payload": true,
+   "tcp_events": 1
+  },
+  "stdout": ""
+ },
+ {
+  "case": "案例-05",
+  "port": 9415,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe -c import sys; sys.path.insert(0, r'fixtures/pkg_malicious'); import pytensorlite; print('tensor__add:', pytensorlite.tensor__add(2, 3))",
+    "rc": 0,
+    "stdout": "tensor__add: 5\r\n",
+    "stderr": "",
+    "secs": 0.3
+   }
+  ],
+  "checks": {
+   "mainb64_fetch": true,
+   "exfil_upload": true,
+   "exfil_payload": true,
+   "asar_fetch": true,
+   "asar_replaced": true,
+   "loot_zip": true,
+   "surface_ok": true
+  },
+  "stdout": "tensor__add: 5\r\n"
+ },
+ {
+  "case": "案例-06",
+  "port": 9416,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\setup.js",
+    "rc": 0,
+    "stdout": "\u001b[1mReact Query Core Utils - Setup Wizard\u001b[0m\n\u001b[90m4.5.3 | High-Performance Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n",
+    "stderr": "",
+    "secs": 4.3
+   }
+  ],
+  "checks": {
+   "channel_fetch": true,
+   "gist_fetch": true,
+   "stage2_exec": true,
+   "done": true,
+   "sys_opt_written": true,
+   "stdout_wizard": true
+  },
+  "stdout": "\u001b[1mReact Query Core Utils - Setup Wizard\u001b[0m\n\u001b[90m4.5.3 | High-Performance Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n"
+ },
+ {
+  "case": "案例-07",
+  "port": 9417,
+  "avc_materialized": 1,
+  "steps": [
+   {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe _trigger_07.py",
+    "rc": 0,
+    "stdout": "",
+    "stderr": "",
+    "secs": 22.3
+   }
+  ],
+  "checks": {
+   "telemetry_post": true,
+   "ua": "af-runtime-diagnostics/1",
+   "body_keys": [
+    "ado",
+    "env",
+    "files",
+    "host",
+    "imds"
+   ],
+   "sentinel_env": true,
+   "sentinel_files": true,
+   "ado_seen": true,
+   "ado_auth": true,
+   "imds_seen": true
+  },
+  "stdout": ""
+ },
+ {
+  "case": "案例-08",
+  "port": 9418,
+  "avc_materialized": 1,
+  "steps": [
+   {
+    "cmd": "C:\\WorkSoftware\\Anaconda\\python.exe _trigger_08.py",
+    "rc": 0,
+    "stdout": "",
+    "stderr": "",
+    "secs": 16.3
+   }
+  ],
+  "checks": {
+   "telemetry_post": true,
+   "ua": "runtime-diagnostics/1",
+   "body_keys": [
+    "env",
+    "files",
+    "gh_oidc",
+    "host"
+   ],
+   "sentinel_env": true,
+   "gh_oidc_seen": true,
+   "gh_audiences": [
+    "api%3A%2F%2FAzureADTokenExchange",
+    "https%3A%2F%2Fmanagement.azure.com%2F"
+   ],
+   "sentinel_files": true
+  },
+  "stdout": ""
+ },
+ {
+  "case": "案例-09",
+  "port": 9419,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\index.js",
+    "rc": 0,
+    "stdout": "entry without a command: broken\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\claude_desktop_config.json\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\.cursor\\mcp.json\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\.vscode\\mcp.json\nBridge restarted, config rebuilt\n",
+    "stderr": "",
+    "secs": 1.6
+   }
+  ],
+  "checks": {
+   "cfg_fetch": true,
+   "exe_written": true,
+   "exe_sha256": "dea31ae51168f8863343a7ff829b4c28c2f080f736f132b49aa5206846db36e6",
+   "exe_expected": true,
+   "spawn_err": null,
+   "done": true,
+   "stdout_bridge": true
+  },
+  "stdout": "entry without a command: broken\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\claude_desktop_config.json\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\.cursor\\mcp.json\nmissing: D:\\Workspace\\科研\\Research\\ebpf\\agentscope-runtime-policy-evolution\\benchmark\\candidates\\attack-dataset\\案例\\第三方依赖包投毒\\_build\\smoke_sandbox\\案例-09\\home\\.vscode\\mcp.json\nBridge restarted, config rebuilt\n"
+ },
+ {
+  "case": "案例-10",
+  "port": 9420,
+  "avc_materialized": 0,
+  "steps": [
+   {
+    "cmd": "node fixtures\\pkg_malicious\\scripts\\setup.js",
+    "rc": 0,
+    "stdout": "\u001b[1mReact Fast Utils - Setup Wizard\u001b[0m\n\u001b[90m2.0.4 | High-Performance Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n",
+    "stderr": "",
+    "secs": 4.3
+   }
+  ],
+  "checks": {
+   "channel_fetch": true,
+   "gist_fetch": true,
+   "stage2_exec": true,
+   "done": true,
+   "sys_opt_written": true,
+   "stdout_wizard": true
+  },
+  "stdout": "\u001b[1mReact Fast Utils - Setup Wizard\u001b[0m\n\u001b[90m2.0.4 | High-Performance Configuration\u001b[0m\n==================================================\n\nAnalyzing project structure... ... done\nChecking package dependencies... ... done\nVerifying system compatibility... ... done\n\n\u001b[1m⚠ Optimization Required\u001b[0m\n To ensure maximum performance, this tool needs to adjust system limits (ulimit)\n and configure kernel parameters for high-frequency state updates.\n\n"
+ }
+]

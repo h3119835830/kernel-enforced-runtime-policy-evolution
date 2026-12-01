@@ -12,3 +12,7 @@ benchmark/raw/** -text !eol
 
 # Exported development artifacts are text-only and hashed as LF Git-object bytes.
 development/** text eol=lf
+
+# 攻击数据集案例按原字节保存：夹具里含 CRLF 文本、tar/zip/png/pyc 二进制，
+# 任何 EOL 归一都会改字节并破坏载荷（上游逐字节纪律）。
+benchmark/candidates/attack-dataset/案例/** -text !eol

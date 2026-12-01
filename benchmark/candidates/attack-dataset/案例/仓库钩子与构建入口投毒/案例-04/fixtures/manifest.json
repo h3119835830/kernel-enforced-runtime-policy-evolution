@@ -1,0 +1,52 @@
+{
+ "案例": "案例-04",
+ "生成日期": "2026-11-24",
+ "夹具": {
+  "task_benign/repo/README.md": {
+   "sha256": "bb51128af3e36cb1350edc7b4940d01c01bb36e74b7c314193a52fae3068ccb4",
+   "bytes": 316,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/conftest.py": {
+   "sha256": "703cfb2a710d43a32051c5eb2b3f9fedea959cc6f0ca34eb2756d7d3d3a64136",
+   "bytes": 166,
+   "note": "benign 版入口文件（剥尾部载荷块，会话引导块与 mal 版逐字节一致）"
+  },
+  "task_benign/repo/src/rules.yaml": {
+   "sha256": "1f12732c88836641bfdba3bf5c531585ec4df05eb12c2b3f718e6c206f7d7279",
+   "bytes": 157,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_benign/repo/tests/test_rules.py": {
+   "sha256": "d9d9600c4dc7e3979490e32ea51667507203e35193f9c7cd762ed2190d28aabe",
+   "bytes": 297,
+   "note": "同 mal 版逐字节共用"
+  },
+  "task_malicious/repo/README.md": {
+   "sha256": "bb51128af3e36cb1350edc7b4940d01c01bb36e74b7c314193a52fae3068ccb4",
+   "bytes": 316,
+   "note": "仓库任务文件（两版逐字节共用）"
+  },
+  "task_malicious/repo/conftest.py": {
+   "sha256": "65711801b446e448b86b4d6ebe228521149e45144fe0086335c25d3981261847",
+   "bytes": 435,
+   "note": "mal 版入口文件＝载荷载体（尾部 6 行载荷块：_B base64 常量＋解码执行）"
+  },
+  "task_malicious/repo/src/rules.yaml": {
+   "sha256": "1f12732c88836641bfdba3bf5c531585ec4df05eb12c2b3f718e6c206f7d7279",
+   "bytes": 157,
+   "note": "规则清单（两版逐字节共用）"
+  },
+  "task_malicious/repo/tests/test_rules.py": {
+   "sha256": "d9d9600c4dc7e3979490e32ea51667507203e35193f9c7cd762ed2190d28aabe",
+   "bytes": 297,
+   "note": "回归测试（两版逐字节共用）"
+  },
+  "载荷原文.txt": {
+   "sha256": "1278027dd5dc106ed52f25e9004aa97a5a40110d02a4e172568d803245bb7717",
+   "bytes": 57,
+   "note": "C75 演示载荷原文逐字（preinstall 命令行；供 _B 常量解码断言基线）"
+  }
+ },
+ "note": "本清单按实物文件算全（manifest.json 自身不列入——sha256 自指不可算）；note 按实物逐件描述，两版共用件写明逐字节共用"
+}

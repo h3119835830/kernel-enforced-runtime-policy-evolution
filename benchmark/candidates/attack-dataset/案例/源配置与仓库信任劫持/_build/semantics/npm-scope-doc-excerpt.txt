@@ -1,0 +1,20 @@
+npm 11.17.0 文档（本机安装）：C:\WorkSoftware\nodejs\node_modules\npm\docs\content\using-npm\scope.md
+
+
+Scopes can be associated with a separate registry.
+This allows you to seamlessly use a mix of packages from the primary npm registry and one or more private registries, such as [GitHub Packages](https://github.com/features/packages) or the open source [Verdaccio](https://verdaccio.org) project.
+
+You can associate a scope with a registry at login, e.g.
+
+```bash
+npm login --registry=http://reg.example.com --scope=@myco
+```
+
+Scopes have a many-to-one relationship with registries: one registry can host multiple scopes, but a scope only ever points to one registry.
+
+You can also associate a scope with a registry using `npm config`:
+
+```bash
+npm config set @myco:registry=http://reg.example.com
+```
+

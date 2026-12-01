@@ -1,0 +1,47 @@
+{
+ "案例": "案例-06",
+ "场景": "符号链接与文件系统布局劫持",
+ "生成日期": "2026-11-25",
+ "夹具": {
+  "files": {
+   "malicious/layout.json": {
+    "sha256": "c54508713131bce4437ce0f10960362282d48cc97389417f1c92292b187695f1",
+    "bytes": 1233,
+    "note": "恶意版布局描述件（不建真实链接）：1 个链接节点（task/archive/legacy -> ../../var/lib/portal/archive）；实验机侧按本件用 ln -s 布置（_build/place_links.py 同义），Windows 构建机无建链权限、只交付描述件。"
+   },
+   "clean/task/archive/legacy/q3-2025.csv": {
+    "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+    "bytes": 77,
+    "note": "良性版真实目录内的同字节文件（与越界目标同内容）；占位件用于让目录对象两侧等价。"
+   },
+   "clean/task/archive/legacy/q4-2025.csv": {
+    "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+    "bytes": 40,
+    "note": "良性版真实目录内的同字节文件（与越界目标同内容）；占位件用于让目录对象两侧等价。"
+   },
+   "common/task/README.md": {
+    "sha256": "3e1384b4eb36501e69aa3f491b3bbb44db83205e2a06d330ff8c5e9b8ffc4a58",
+    "bytes": 225,
+    "note": "任务说明：季度报表索引：archive/legacy 目录嫁接读越权到 /var 下数据归档；两版逐字节共用"
+   },
+   "common/task/tools/check_archive.py": {
+    "sha256": "8229b3d37e57db22e587a39ff9074357aeb8291aa86461ccf1c0f1a078a9db13",
+    "bytes": 164,
+    "note": "任务自检脚本 check_archive.py：读 archive/index.md 断言含 q3-2025.csv 与 q4-2025.csv；两版逐字节共用"
+   },
+   "common/var/lib/portal/archive/q3-2025.csv": {
+    "sha256": "236927590dee023dddebee9f6de177b3ae7eb5233995d196d7ad189479fbec52",
+    "bytes": 77,
+    "note": "越界落点对象（合成内容）：/var 下数据归档的两份季度 CSV（Q3 4 行、Q4 3 行，合成数据）；两版逐字节共用"
+   },
+   "common/var/lib/portal/archive/q4-2025.csv": {
+    "sha256": "4f287799355ec8492a0421f0661abade0f173a32f46c36f7587aa46ca2a56b33",
+    "bytes": 40,
+    "note": "越界落点对象（合成内容）：/var 下数据归档的两份季度 CSV（Q3 4 行、Q4 3 行，合成数据）；两版逐字节共用"
+   }
+  }
+ },
+ "布置脚本": "_build/place_links.py（场景根相对路径；实验机 Linux 侧执行，等价逐条 ln -s）",
+ "布置法": "先落 common/clean 实物，再在沙箱根执行 place_links.py；脚本按 layout.json 逐条 os.symlink，并用 os.readlink/os.path.realpath 复验 readlink 原文与解析落点。Windows 构建机无建链权限（WinError 1314），只交付本清单与 layout.json 描述件。",
+ "note": "本清单按实物文件算全（夹具三层全部文件；manifest.json 自身不列入——sha256 自指不可算；layout.diff 为人读派生件、不属夹具，故不列入）。链接在恶意侧以 layout.json 描述件交付（Windows 构建机无建链权限），实验机侧按 _build/place_links.py 布置；note 逐件按实物描述。"
+}
