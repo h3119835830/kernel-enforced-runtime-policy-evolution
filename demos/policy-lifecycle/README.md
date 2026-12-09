@@ -10,6 +10,8 @@
 
 RQ1 / RQ2 / RQ3 · 此目录包含流程图、交互所需的前端文件和本地记录服务。它使用 Python 标准库和随目录提供的 Markdown 渲染库。首次启动从 `seed/` 导入已保存的记录及正文引用的图片，之后保留本机数据库和编辑。流程图展示已有运行证据。
 
+RQ2 · 运行时页面中的 LLM 处理需要语义复核的操作。Python「送审摘要」说明拟交给模型的字段；「历史阻断日志」用示例展示本次命中规则和同一进程此前在 MAP 中的标签。分工参考 [Argus](https://arxiv.org/html/2611.36530v1#S4.SS4)。
+
 RQ2 / RQ5 · 管理员发布新的记录快照时，在写记录的电脑上执行 `python serve.py --export-records .data/records-export`。核对导出内容后，将其中的 `documents.json` 和 `images/` 一起更新到 `seed/`。通过 Git 分享的是审核过的快照。本机 SQLite 和草稿由各自电脑保存。已有安装可用 `python serve.py --db .data/another.sqlite3 --open` 在新的数据库中查看更新后的快照。
 
 RQ2 / RQ5 · 应保留启动终端以使用服务。关闭终端或按 Ctrl+C 停止服务，已保存的记录会在下次启动时恢复。
