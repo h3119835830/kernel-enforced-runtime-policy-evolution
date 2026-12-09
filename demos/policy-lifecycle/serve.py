@@ -41,8 +41,13 @@ def referenced_images(documents):
     return sorted({image_id for note in documents for image_id in NOTE_IMAGE_REF.findall(note['content'])})
 
 
-def load_snapshot(source):
-    snapshot = json.loads((source / 'documents.json').read_text(encoding='utf-8'))
+def document_fingerprint(note):
+    fields = json.dumps([note['title'], note['content']], ensure_ascii=False, separators=(',', ':'))
+    return hashlib.sha256(fields.encode('utf-8')).hexdigest()
+
+
+def load_snapshot(source, manifest):
+    snapshot = json.loads(manifest)
     documents = snapshot['notes']
     if snapshot.get('version') != 1 or not isinstance(documents, list):
         raise ValueError('Unsupported records snapshot')
@@ -66,7 +71,13 @@ def load_snapshot(source):
         if IMAGE_SUFFIX.get(mime) != path.suffix or hashlib.sha256(data).hexdigest() != image_id:
             raise ValueError(f'Record image does not match its reference: {image_id}')
         images.append((image_id, mime, data))
-    return documents, images
+    replaces = snapshot.get('replaces', {})
+    if not isinstance(replaces, dict) or any(
+        note_id not in ids or not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest)
+        for note_id, digest in replaces.items()
+    ):
+        raise ValueError('Invalid previous record fingerprints')
+    return documents, images, replaces
 
 
 def export_snapshot(database, destination):
@@ -108,22 +119,53 @@ class NotesStore:
                        '(id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL)')
 
     def initialize_from(self, seed):
-        if not (seed / 'documents.json').is_file():
+        manifest_path = seed / 'documents.json'
+        if not manifest_path.is_file():
             return
+        manifest = manifest_path.read_bytes()
+        publication = 'seed:' + hashlib.sha256(manifest).hexdigest()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS snapshot_metadata (name TEXT PRIMARY KEY)')
-            if db.execute("SELECT 1 FROM snapshot_metadata WHERE name='initial_seed'").fetchone():
+            if db.execute('SELECT 1 FROM snapshot_metadata WHERE name=?', (publication,)).fetchone():
                 return
+            initialized = db.execute("SELECT 1 FROM snapshot_metadata WHERE name='initial_seed'").fetchone()
             existing_notes = db.execute(
                 "SELECT 1 FROM documents WHERE id != 'issues' OR revision != 0 OR content != ''").fetchone()
             existing_images = db.execute('SELECT 1 FROM note_images LIMIT 1').fetchone()
-            if not existing_notes and not existing_images:
-                documents, images = load_snapshot(seed)
+            fresh = not (initialized or existing_notes or existing_images)
+            documents, images, replaces = load_snapshot(seed, manifest)
+            if fresh:
                 db.executemany('INSERT INTO note_images VALUES (?, ?, ?)', images)
                 db.executemany('INSERT OR REPLACE INTO documents(id, title, content, revision, updated_at) '
                                'VALUES (:id, :title, :content, :revision, :updated_at)', documents)
-            db.execute("INSERT INTO snapshot_metadata VALUES ('initial_seed')")
+            elif replaces:
+                db.executemany('INSERT OR IGNORE INTO note_images VALUES (?, ?, ?)', images)
+                for note in documents:
+                    self.install_published_note(db, note, replaces.get(note['id']))
+            db.execute("INSERT OR IGNORE INTO snapshot_metadata VALUES ('initial_seed')")
+            db.execute('INSERT INTO snapshot_metadata VALUES (?)', (publication,))
+
+    @staticmethod
+    def install_published_note(db, note, previous):
+        current = db.execute('SELECT title, content, revision FROM documents WHERE id=?',
+                             (note['id'],)).fetchone()
+        if current is not None:
+            if previous is None:
+                return
+            current_fingerprint = document_fingerprint(current)
+            latest = document_fingerprint(note)
+            if current_fingerprint == latest:
+                return
+            if current_fingerprint == previous:
+                revision = max(current['revision'] + 1, note['revision'])
+                db.execute('UPDATE documents SET title=?, content=?, revision=?, updated_at=? WHERE id=?',
+                           (note['title'], note['content'], revision, note['updated_at'], note['id']))
+                return
+            published_id = hashlib.sha256((note['id'] + ':' + latest).encode()).hexdigest()[:32]
+            note = {**note, 'id': published_id, 'title': note['title'][:114] + '（发布版）'}
+        db.execute('INSERT OR IGNORE INTO documents(id, title, content, revision, updated_at) '
+                   'VALUES (:id, :title, :content, :revision, :updated_at)', note)
 
     @contextmanager
     def connect(self):

@@ -9,7 +9,8 @@
   const draftPrefix = 'policy-lifecycle:notes:draft:';
   const selectedKey = 'policy-lifecycle:notes:selection';
   const notes = new Map(), drafts = new Map();
-  let current = null, revision = 0, busy = false, mode = 'read', renderTimer;
+  let current = null, revision = 0, copyId = null, busy = false, mode = 'read', renderTimer;
+  const conflictMessage = '记录已有新版本。你可以将当前草稿保存为副本。';
 
   function status(message, error = false) {
     get('issuesStatus').textContent = message;
@@ -31,13 +32,16 @@
   function dirty() {
     return current && (editor.value !== current.content || title.value !== current.title);
   }
+  function hasConflict() { return dirty() && revision !== current.revision; }
+  function draftState() { return {title:title.value, content:editor.value, revision, copyId}; }
   function putDraft(draft) {
     const id = current.id;
+    const previous = drafts.get(id);
     if (draft) drafts.set(id, draft);
     else drafts.delete(id);
     try {
       if (draft) localStorage.setItem(draftKey(id), JSON.stringify(draft));
-      else localStorage.removeItem(draftKey(id));
+      else if (localStorage.getItem(draftKey(id)) === JSON.stringify(previous)) localStorage.removeItem(draftKey(id));
       return true;
     } catch { return false; }
   }
@@ -49,7 +53,10 @@
   }
   function buttons() {
     get('issuesNew').disabled = busy;
-    get('issuesSave').disabled = busy || !dirty() || !title.value.trim();
+    const conflict = hasConflict();
+    get('issuesSave').disabled = busy || !dirty() || conflict || !title.value.trim();
+    get('issuesSaveCopy').hidden = !conflict;
+    get('issuesSaveCopy').disabled = busy || !title.value.trim();
     get('issuesInsertImage').disabled = busy || !current;
     get('issuesExport').disabled = busy || !current;
     get('issuesEdit').disabled = busy || !current;
@@ -105,7 +112,11 @@
       response = await fetch(path, {...options, cache: 'no-store', signal: AbortSignal.timeout(10000)});
     } catch { throw new Error('无法连接记录服务。草稿已保留，可稍后重试。'); }
     const value = await response.json().catch(() => { throw new Error('记录服务未启动。'); });
-    if (!response.ok) throw new Error(value.error || '读取或保存失败，请重试。');
+    if (!response.ok) {
+      const error = new Error(value.error || '读取或保存失败，请重试。');
+      error.status = response.status;
+      throw error;
+    }
     return value;
   }
   function blank(id) { return {id, title:'', content:'', revision:0, updated_at:null}; }
@@ -113,7 +124,8 @@
     current = doc;
     title.value = draft?.title ?? doc.title; editor.value = draft?.content ?? doc.content;
     revision = draft && dirty() ? draft.revision : doc.revision;
-    if (dirty()) status(revision === doc.revision ? '已恢复未保存草稿' : '记录已有新版本，当前显示草稿。', revision !== doc.revision);
+    copyId = /^[a-f0-9]{32}$/.test(draft?.copyId || '') ? draft.copyId : null;
+    if (dirty()) status(hasConflict() ? conflictMessage : '已恢复未保存草稿', hasConflict());
     else status(doc.updated_at ? '已保存 · ' + new Date(doc.updated_at).toLocaleString('zh-CN', {hour12:false}) : '尚未保存');
     rememberSelection(doc.id); render(); drawList(); buttons();
     preview.parentElement.scrollTop = 0;
@@ -159,9 +171,11 @@
     selectMode('edit'); status('新记录');
   });
   function changed() {
-    const cached = putDraft(dirty() ? {title:title.value, content:editor.value, revision} : null);
+    copyId = null;
+    const cached = putDraft(dirty() ? draftState() : null);
     buttons();
-    status(cached ? (dirty() ? '有未保存修改' : '内容与已保存版本一致') : '浏览器无法保留草稿，请保存或导出。', !cached);
+    const message = hasConflict() ? conflictMessage : dirty() ? '有未保存修改' : '内容与已保存版本一致';
+    status(cached ? message : '浏览器无法保留草稿，请保存或导出。', !cached || hasConflict());
     clearTimeout(renderTimer); renderTimer = setTimeout(render, 150);
   }
   title.addEventListener('input', changed); editor.addEventListener('input', changed);
@@ -207,19 +221,54 @@
     });
     if (modal.open) editor.focus();
   }
+  function writeNote(id, name, content, expectedRevision) {
+    return request('/api/notes/' + id, {method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({title:name, content, revision:expectedRevision})});
+  }
+  function acceptSave(value) {
+    putDraft(null); notes.set(value.id, {id:value.id, title:value.title}); show(value, null);
+  }
   function save() {
-    if (!current || !dirty() || !title.value.trim()) return;
+    if (!dirty() || hasConflict() || !title.value.trim()) return;
     whileBusy(async () => {
+      const draft = draftState();
+      const name = draft.title.trim();
       status('正在保存…');
-      const value = await request('/api/notes/' + current.id, {method:'PUT', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({title:title.value.trim(), content:editor.value, revision})});
-      putDraft(null); notes.set(value.id, {id:value.id, title:value.title}); show(value, null);
+      try { acceptSave(await writeNote(current.id, name, draft.content, draft.revision)); }
+      catch (error) {
+        if (error.status !== 409) throw error;
+        const latest = await request('/api/notes/' + current.id);
+        if (latest.title === name && latest.content === draft.content) {
+          acceptSave(latest);
+          return;
+        }
+        putDraft(draft); notes.set(latest.id, {id:latest.id, title:latest.title}); show(latest, draft);
+      }
+    });
+  }
+  function saveCopy() {
+    if (!hasConflict() || !title.value.trim()) return;
+    whileBusy(async () => {
+      copyId ??= crypto.randomUUID().replaceAll('-', '');
+      const draft = draftState();
+      putDraft(draft);
+      const suffix = '（草稿副本）';
+      const name = [...draft.title.trim()].slice(0, 120 - suffix.length).join('') + suffix;
+      status('正在保存副本…');
+      try { acceptSave(await writeNote(copyId, name, draft.content, 0)); }
+      catch (error) {
+        if (error.status !== 409) throw error;
+        const existing = await request('/api/notes/' + copyId);
+        if (existing.title !== name || existing.content !== draft.content) throw error;
+        acceptSave(existing);
+      }
     });
   }
   get('issuesClose').addEventListener('click', () => modal.close());
   get('issuesRead').addEventListener('click', () => selectMode('read'));
   get('issuesEdit').addEventListener('click', () => selectMode('edit'));
   get('issuesSave').addEventListener('click', save);
+  get('issuesSaveCopy').addEventListener('click', saveCopy);
   get('issuesReload').addEventListener('click', () => {
     if (!dirty() || window.confirm('放弃这篇记录的未保存修改并重新载入？')) openNote(current.id, true);
   });
